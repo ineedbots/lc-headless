@@ -965,3 +965,24 @@ def test_walk_replans_around_a_refused_crossing_and_arrives_via_the_alternate():
         assert walk._avoid_doors == [[3217, 3218]]
         assert primary.ops == ['Open']
         assert alternate.ops == ['Close']
+
+
+def test_arrival_at_the_door_approach_hands_off_on_the_first_tick():
+    with TransportWorld() as world:
+        transport = {'kind': 'door', 'loc_name': 'Door', 'action': 'Open', 'loc_x': 3202, 'loc_z': 3200}
+        world.route = [{'x': 3200, 'z': 3200, 'level': 0}, {'x': 3202, 'z': 3200, 'level': 0},
+                       {'x': 3203, 'z': 3200, 'level': 0, 'transport': transport}]
+        door = Entity(world, 'Door', ['Open'], Tile(3202, 3200))
+        handoff = []
+        def open_door(action):
+            handoff.append((world.ticks, world.here))
+            world.events.append(('open', door))
+            return True
+        door.on_interact = open_door
+        world.loc_items = [door]
+        walk = walker._Traversal()
+        assert world.run(walk.walk_to(Tile(3203, 3200), radius=0, timeout_ms=10000,
+                                     use_teleport_catalog=False, bank_item_counts={}))
+        assert handoff == [(1, Tile(3202, 3200))]
+        assert world.here == Tile(3203, 3200)
+        assert world.interactions == [('Door', 'Open')]

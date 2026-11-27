@@ -8,6 +8,8 @@ is promoted to `master` and its CI checks pass.
 ### Highlights
 
 - Add batched local reachability checks and enforce explicit walked-step limits.
+- Hand off world routes on the first acknowledged arrival tick near destinations
+  and transport approaches.
 
 - Add exact-ID bank deposits and equipping, optional bounded deposit batches,
   and correct route selection when a cheaper shortcut competes with a teleport.

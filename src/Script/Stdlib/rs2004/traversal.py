@@ -929,7 +929,17 @@ class _Traversal:
                     say(f'no tile ahead of route tile {path_idx} can be walked to; repathing')
                     return 'repath'
 
-            yield from execution.delay_ticks(2)
+            boundary = tiles[crossing - 1] if crossing > 0 else tiles[-1]
+            near_dest = me.level == dest.level and walkgeom.chebyshev(me, dest) <= radius + 2
+            near_boundary = me.level == boundary.level and walkgeom.chebyshev(me, boundary) <= 2
+            if near_dest or near_boundary:
+                yield from execution.delay_ticks(1)
+                now = local_tile()
+                if not _same(now, me) and (_arrived(dest, radius) or _same(now, boundary)):
+                    continue
+                yield from execution.delay_ticks(1)
+            else:
+                yield from execution.delay_ticks(2)
         return 'failed'
 
     def _try_walk(self, tiles, i, me, click):

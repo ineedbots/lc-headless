@@ -313,3 +313,34 @@ def test_walk_ignores_reachability_messages_before_its_click_or_after_moving():
             assert walk.last_outcome == 'arrived'
             assert len(world.requests) == 1 and len(world.clicks) == 1
             assert not any(["the server can't reach" in line for line in world.logs])
+
+
+def test_nearby_arrival_hands_off_on_the_first_acknowledged_tick():
+    for distance, expected in [(2, 1), (10, 2)]:
+        with WalkWorld() as world:
+            walk = walker._Traversal()
+            assert world.run(walk.walk_to(Tile(3200 + distance, 3200), radius=0, timeout_ms=10000))
+            assert world.ticks == expected
+            assert world.clicks == [(3200 + distance, 3200, False)]
+            assert walk.last_outcome == 'arrived'
+
+
+def test_boundary_polling_keeps_two_ticks_without_a_confirmed_arrival():
+    for mode in ['stationary', 'partial', 'other-floor']:
+        with WalkWorld() as world:
+            world.move = False
+            def advance():
+                assert len(world.clicks) == 1
+                if world.ticks == 1:
+                    if mode == 'partial':
+                        world.here = Tile(3201, 3200)
+                    elif mode == 'other-floor':
+                        world.here = Tile(3202, 3200, 1)
+                else:
+                    world.here = Tile(3202, 3200)
+            world.on_wait = advance
+            walk = walker._Traversal()
+            assert world.run(walk.walk_to(Tile(3202, 3200), radius=0, timeout_ms=10000))
+            assert world.ticks == 2
+            assert [wait.count for wait in world.waits] == [1, 1]
+            assert walk.last_outcome == 'arrived'

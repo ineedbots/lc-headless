@@ -540,3 +540,24 @@ watchdog in `test_quest_engine_edge_workflows.py`; it did not reach the end of
 the suite. An isolated rerun passes all 1,499 assertions without changing the
 watchdog. The complete Release ported suite also passes (2,934 assertions).
 Full aggregate Debug, coverage, Linux and live acceptance remain open.
+
+
+### Arrival-boundary polling
+
+Ported #935 (`877e9f1e`) WalkExecutor polling near the destination and the next
+transport approach/terminal. The follower observes one server tick, then resumes
+early only when the player moved and arrival or the exact boundary tile is
+confirmed. Otherwise it waits the second tick. Far-away route following and
+recovery waits retain their previous cadence. Direct navigation continues to
+follow upstream's existing two-tick loop.
+
+Runtime regressions exercise the complete follower and a real door handler over
+simulated scene updates: a nearby destination completes at tick one with one
+click, a distant destination retains two ticks, stationary/partial/wrong-floor
+updates wait two ticks, and a door receives its Open action only after the exact
+approach is observed at tick one. Ordinary Python passes 1,502 native assertions
+in both Debug and Release; the full Release ported suite passes 2,934 assertions.
+Both Windows build configurations and changed-file dialect/whitespace checks
+pass. Remaining validation and
+live/cross-platform acceptance are tracked in #166; earlier aggregate Debug
+failures are still recorded.

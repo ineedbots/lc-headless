@@ -34,6 +34,11 @@ yield from direct_navigator.walk_to(Tile(3222, 3218), radius=1)
 
 ## `traversal`
 
+Near a destination or transport approach, the follower checks movement after one
+server tick. It can hand off at that tick when movement confirms arrival or the
+exact approach tile; otherwise it retains its two-tick follow cadence. A sent
+walk click alone does not confirm arrival.
+
 Walks anywhere on the map. The route comes from a search over the whole world, built from the cache at startup together with rs2b0t's walker data (`client.navDirectory`): doors, gates, stairs, ladders, the Al Kharid toll, ships, and other crossings. The walker then follows it as rs2b0t's does: it clicks the furthest tile ahead it can walk to, takes each crossing when it reaches it, and plans again when the world disagrees, such as a door that won't open, a stall, or a step off the route.
 
 ```python
