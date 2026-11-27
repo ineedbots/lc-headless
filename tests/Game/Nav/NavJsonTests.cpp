@@ -1,5 +1,6 @@
 #include "pch.hpp"
 #include "Game/Nav/NavJson.hpp"
+#include "Game/Nav/Type/NavState_s.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -22,6 +23,18 @@ TEST_CASE("Minimal navigation JSON preserves unset state and policy", "[NavJson]
     CHECK_FALSE(request.options.policy.useTeleports.has_value());
     CHECK_FALSE(request.options.policy.useShips.has_value());
     CHECK_FALSE(request.options.policy.useShortcuts.has_value());
+}
+
+TEST_CASE("Navigation JSON preserves quest points and defaults missing counts to zero", "[NavJson]")
+{
+    auto json = Json{{"from", {1, 2, 0}}, {"to", {3, 4, 0}}, {"state", Json::object()}};
+    CHECK(NavJson::ParseRequest(json.dump()).options.state->questPoints == 0);
+
+    const auto points = GENERATE(0, 31, 32);
+    json["state"]["quest_points"] = points;
+    CHECK(NavJson::ParseRequest(json.dump()).options.state->questPoints == points);
+    json["state"]["quest_points"] = "32";
+    CHECK_THROWS_AS(NavJson::ParseRequest(json.dump()), std::invalid_argument);
 }
 
 TEST_CASE("Navigation output objects do not change the request tile array contract", "[NavJson]")

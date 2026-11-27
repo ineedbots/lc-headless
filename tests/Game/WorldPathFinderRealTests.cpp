@@ -130,6 +130,27 @@ TEST_CASE("WorldPathFinder plans routes across the real map", "[RealCache]")
     }
 }
 
+TEST_CASE("WorldPathFinder enforces the real Champions' Guild quest point boundary", "[RealCache]")
+{
+    for (const auto entering : {true, false})
+    {
+        const auto from = NavPoint_s{.x = 3191, .z = entering ? 3363 : 3362};
+        const auto to = NavPoint_s{.x = 3191, .z = entering ? 3362 : 3363};
+        auto state = MakeState(0);
+        state.questPoints = 31;
+
+        const auto refused = Find(from, to, state);
+        CHECK_FALSE(refused.ok);
+
+        state.questPoints = 32;
+
+        const auto path = Find(from, to, state);
+        REQUIRE(path.ok);
+        CHECK(path.waypoints.back().point == to);
+        CHECK(Has(GetHops(path), "Open Door"));
+    }
+}
+
 TEST_CASE("WorldPathFinder leaves the essence mine by the portal back to the wizard who sent you in", "[RealCache]")
 {
     constexpr auto MINE = NavPoint_s{.x = 2910, .z = 4832, .level = 0};

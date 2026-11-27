@@ -6,7 +6,7 @@ pathFollowPolicy.ts, exec/questLock.ts, data/postQuestTalks.ts and data/specialC
 thirdparty/rs2b0t). The walker that uses them is traversal.
 
 A route's waypoints are anything with x, z, level and transport, the transport a dict as the core plans it. A
-state is world_state()'s dict: members, skills, items, worn, quests, free_slots, can_slash_web and
+state is world_state()'s dict: members, quest_points, skills, items, worn, quests, free_slots, can_slash_web and
 essence_exit_return.
 """
 
@@ -250,6 +250,9 @@ def meets_requires(requires, state):
         return (True, None)
     if requires.get('members') == True and not state.get('members'):
         return (False, 'members-only')
+    minimum = requires.get('minQuestPoints')
+    if minimum is not None and state.get('quest_points', 0) < minimum:
+        return (False, f"need {minimum} quest points (have {state.get('quest_points', 0)})")
     slots = requires.get('freeSlots')
     if slots is not None and state.get('free_slots', 0) < slots:
         return (False, f"need {slots} free inventory slots (have {state.get('free_slots', 0)})")

@@ -293,6 +293,23 @@ TEST_CASE("WorldPathFinder plans a teleport only when the policy and the account
     CHECK(fixture.Find(At(1, 1), At(60, 1), options).cost == 59);
 }
 
+TEST_CASE("WorldPathFinder applies quest point gates decoded from graph data", "[WorldPathFinder]")
+{
+    const auto cache = MakeCache();
+    const auto navigation = Navigation{cache, R"json([
+        {"kind":"stair", "from":{"x":3210,"z":3210,"level":0},
+         "to":{"x":3210,"z":3210,"level":1}, "cost":1,
+         "requires":{"minQuestPoints":32}}
+    ])json",
+                                       "[]"};
+    const auto points = GENERATE(0, 31, 32);
+    auto options = NavFindOptions_s{.state = NavState_s{.questPoints = points}};
+    options.policy.useTeleports = false;
+
+    const auto path = WorldPathFinder::FindPath(navigation, At(10, 10), At(10, 10, 1), options);
+    CHECK(path.ok == (points >= 32));
+}
+
 TEST_CASE("WorldPathFinder prefers a cheaper shortcut even with a teleport available", "[WorldPathFinder]")
 {
     const auto cache = MakeCache();

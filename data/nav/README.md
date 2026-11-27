@@ -14,6 +14,22 @@ To refresh it from an rs2b0t checkout, run `bun tools/nav/export_rs2b0t.ts <rs2b
 The current upstream baseline is `27e57fa331656df5a0d9b7b1cd1f4ec0c44519bb`.
 Use that revision when regenerating a local engine correction without an upstream refresh.
 
+Selective overlays from upstream [`877e9f1e` (#935)](https://github.com/rs2b2t/rs2b0t/commit/877e9f1e5899a6a4f14398685b286252828dc462)
+add the Champions' Guild 32-quest-point gate in both directions, exact guild
+landings with entrance dialogue settling, and failure landing tiles for the four
+Brimhaven Dungeon stepping-stone/log crossings. The exporter retains these
+overlays when run against the pinned baseline. They do not advance the overall
+data baseline. Guild gates and failure coordinates were checked against the local
+revision-289 server scripts; live acceptance for these overlays remains pending.
+
+`minQuestPoints` is a numeric requirement on graph edges and guild crossings;
+route-state JSON uses `quest_points`, defaulting to zero when omitted from a
+supplied state. The crossing executor also checks the current quest points.
+`retryOnGameMessage` allows bounded retries after a fresh failure message, with
+`landingTile` requiring an exact failure landing before retry. The reviewed
+message patterns are literal phrases matched without regard to case; arbitrary
+regular expressions are not supported by the Python executor.
+
 `NavGraphJson` decodes graph files separately from graph indexing. It preserves
 required fields, contextual teleport costs, and the walkability check before
 optional edge metadata is decoded. Graph points use objects with an optional

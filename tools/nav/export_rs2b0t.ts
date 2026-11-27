@@ -119,6 +119,29 @@ const EDGE_ADDITIONS = [
 ];
 edges.push(...EDGE_ADDITIONS);
 
+// Selective #935 overlays, retained when regenerating the older pinned baseline.
+for (const edge of edges) {
+    const row = edge as { locX?: number; locZ?: number; from: { level: number }; requires?: object };
+    if (row.locX === 3191 && row.locZ === 3363 && row.from.level === 0) {
+        row.requires = { ...(row.requires ?? {}), minQuestPoints: 32 };
+    }
+}
+
+const QUEST_POINT_CROSSINGS = [true, false].map(entering => ({
+    x: 3191, z: 3363, level: 0, locName: 'Door', action: 'Open',
+    toTile: { x: 3191, z: entering ? 3362 : 3363, level: 0 },
+    arrivalRadius: 0, exactApproach: true, minQuestPoints: 32,
+    settleDialogueAfterArrival: entering,
+    label: entering ? "Champions' Guild entrance" : "Champions' Guild exit"
+}));
+
+const RETRY_LANDINGS = new Map([
+    ['Brimhaven Dungeon stepping stones south', { x: 2648, z: 9562, level: 0 }],
+    ['Brimhaven Dungeon stepping stones north', { x: 2648, z: 9557, level: 0 }],
+    ['Brimhaven Dungeon log balance east', { x: 2681, z: 9507, level: 0 }],
+    ['Brimhaven Dungeon log balance west', { x: 2688, z: 9508, level: 0 }]
+]);
+
 const write = (name: string, value: unknown) => {
     const text = JSON.stringify(plain(value));
     fs.writeFileSync(path.join(outDir, name), text + '\n');
@@ -140,7 +163,16 @@ const CROSSING_ADDITIONS = [
     // Shilo Village: the climb out of Bervirius' tomb is an Agility roll, and a fall drops the climber back beside it.
     { x: 2764, z: 9376, level: 0, locName: 'Climbing rocks', action: 'Climb', toTile: { x: 2765, z: 2976, level: 0 }, arrivalRadius: 2, retryOnGameMessage: { message: { pattern: 'you fall!', flags: 'i' }, attempts: 4, reason: 'Agility roll failed' }, label: "Bervirius' tomb climbing rocks (phase 17d)" },
 ];
-write('crossings.json', [...SPECIAL_CROSSINGS, ...CROSSING_ADDITIONS]);
+const reviewedCrossings = [
+    ...SPECIAL_CROSSINGS.filter(crossing => !(crossing.x === 3191 && crossing.z === 3363 && crossing.level === 0)),
+    ...QUEST_POINT_CROSSINGS, ...CROSSING_ADDITIONS
+].map(crossing => {
+    const landingTile = RETRY_LANDINGS.get(crossing.label);
+    return landingTile && crossing.retryOnGameMessage
+        ? { ...crossing, retryOnGameMessage: { ...crossing.retryOnGameMessage, landingTile } }
+        : crossing;
+});
+write('crossings.json', reviewedCrossings);
 write('danger_zones.json', KNOWN_DANGER_ZONES);
 write('banks.json', BANK_LOCATIONS.map((bank: { tile: { x: number; z: number; level: number }; approach?: { x: number; z: number; level: number } }) => ({
     ...bank,

@@ -19,6 +19,7 @@ struct NavRequires_s
     };
 
     bool members = false;
+    std::optional<s32> minQuestPoints;
     std::optional<s32> freeSlots;
     std::vector<Amount_s> skills;
     std::vector<Amount_s> items;

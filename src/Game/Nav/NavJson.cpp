@@ -52,6 +52,7 @@ namespace
     {
         auto state = NavState_s{
             .members = json.value("members", false),
+            .questPoints = json.value("quest_points", 0),
             .skills = ReadCounts(json, "skills"),
             .items = ReadCounts(json, "items"),
             .worn = ReadCounts(json, "worn"),

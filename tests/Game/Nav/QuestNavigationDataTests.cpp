@@ -5,6 +5,42 @@
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
 
+TEST_CASE("Champions' Guild graph gates and scripted landings agree in both directions", "[Navigation]")
+{
+    const auto directory = std::filesystem::path{RS2004_SOURCE_DIR} / "data" / "nav";
+    const auto edgeText = FileUtils::ReadText(directory / "edges.json");
+    const auto crossingText = FileUtils::ReadText(directory / "crossings.json");
+    REQUIRE(edgeText.has_value());
+    REQUIRE(crossingText.has_value());
+
+    const auto edges = nlohmann::json::parse(*edgeText);
+    const auto crossings = nlohmann::json::parse(*crossingText);
+    auto directions = 0;
+
+    for (const auto& edge : edges)
+    {
+        if (edge.value("locId", -1) != 1805)
+        {
+            continue;
+        }
+
+        ++directions;
+        CHECK(edge.at("requires").at("minQuestPoints") == 32);
+
+        const auto crossing = std::ranges::find_if(crossings, [&edge](const nlohmann::json& row)
+        {
+            return row.at("x") == 3191 && row.at("z") == 3363 && row.at("level") == 0 && row.value("toTile", nlohmann::json{}) == edge.at("to");
+        });
+        REQUIRE(crossing != crossings.end());
+        CHECK(crossing->at("minQuestPoints") == 32);
+        CHECK(crossing->at("arrivalRadius") == 0);
+        CHECK(crossing->at("exactApproach") == true);
+        CHECK(crossing->at("settleDialogueAfterArrival") == (edge.at("to").at("z") == 3362));
+    }
+
+    CHECK(directions == 2);
+}
+
 // rs2b0t's shieldofarrav-doors.test.ts, on the exported graph this client actually uses.
 TEST_CASE("Shield of Arrav drives its locked doors while the street door stays routable", "[Navigation]")
 {

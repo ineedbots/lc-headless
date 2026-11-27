@@ -107,8 +107,16 @@ handoffs and contextual stall restart reasons. New runtime and native lifecycle
 tests cover these shared operations. Bank opening retains its existing interface
 contract; callers needing inventories use the explicit readiness helper.
 
+The next navigation slice carries quest points from the live varp through Python
+snapshots, route-state JSON, native and Python requirements, and crossing
+execution. Both Champions' Guild directions require 32 points and exact
+landings; entry also settles the greeting. Brimhaven Dungeon failure messages
+allow bounded retries after the exact failure landing, with exact approach
+recovery where the crossing requires it. Selective #935 data overlays regenerate
+from the old baseline without changing the existing local corrections.
+
 These are partial P1/P2 deliveries. Downstream consumer migrations, remaining
-transport gates/local probes, P3-P8 and final P9 acceptance remain pending. The implemented/data baseline stays
+transport reconciliation/local probes, P3-P8 and final P9 acceptance remain pending. The implemented/data baseline stays
 at the previous endpoint. No live or cross-platform acceptance is claimed here.
 
 | Package | Deliverable | Dependencies | Suggested PR split |
@@ -464,4 +472,20 @@ native stall-restart tests pass in both Debug and Release.
 The updated complete Release ported aggregate passes with 2,934 assertions; the
 ordinary stdlib suite passes with 1,491. Full dialect lint and pinned formatting
 also pass. Detailed slice results are recorded in #166.
+
+The quest-point/crossing slice passes 44 focused native navigation/data cases
+(10,198 assertions) in Debug and Release. The ordinary embedded Python suite
+passes in Debug and Release (1,496 assertions), including snapshots, both guild directions,
+exact arrivals, delayed/missing failure landings, bounded retries and stale or
+absent failure messages. Revision-289 real-cache guild routes pass in both
+directions at 32 points and report unreachable at 31 (8 assertions). Exporting
+the old pinned baseline reproduces all tracked navigation data with only the
+reviewed overlays. These cache checks do not exercise live server movement or
+dialogue. The previously recorded full Debug failures remain unresolved.
+The full Release run exercised 1,044 registered checks, including the passing
+ported aggregate. Its only failure was the new optional-cache test nesting a
+skip inside an assertion. That test setup is corrected: the CTest rerun skips
+cleanly without cache configuration and the configured-cache rerun passes all
+8 assertions. There are no remaining Release failures from that run. Full
+dialect lint, pinned formatting and port-tool unit checks pass.
 Coverage, Linux and live acceptance remain outstanding.
