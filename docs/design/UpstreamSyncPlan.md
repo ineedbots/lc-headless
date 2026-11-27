@@ -611,3 +611,26 @@ configurations and changed-file dialect/whitespace checks pass. This
 reduces native searches in the recovery scan; no new latency measurement or
 end-to-end performance claim is made for this caller. Remaining validation is
 tracked in #166; earlier aggregate Debug watchdog failures remain recorded.
+
+
+### Normal walk-target fallback batching
+
+Normal selection retains the first individual candidate probe. Only when that
+probe or its dispatch fails does it batch the remaining candidates. Dispatches
+still run far-to-near, capped at the next transport approach, and keep the
+existing terminal fallback when eligible. Other-floor and unloaded candidates
+are excluded. A successful first candidate needs no batch. The callback and its
+answers live entirely within a synchronous selection helper, so every later
+decision observes fresh state. Shared batch serialization is also used by the
+forward-recovery selector without changing its window or fallback policy.
+
+Added complete-follower regressions for first-candidate success without a batch,
+multiple rejected clicks in order, an unreachable first target, transport/floor/
+scene exclusions and terminal fallback with an empty regular window. Debug and
+Release builds and both ordinary Python suites pass (1,508 assertions). Dialect
+lint and whitespace checks pass. Full Windows Release CTest passes with zero
+failures across 1,047 registered checks, including the ported aggregate; optional
+cache cases skip without configuration. Prior targeted revision-289 cache
+results are recorded above. No new end-to-end performance claim
+is made. Coverage, Linux, live acceptance and the earlier full Debug aggregate
+watchdog failures remain outstanding.

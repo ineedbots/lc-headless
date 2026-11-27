@@ -310,10 +310,8 @@ def _clickable(tile):
     return tile.level == _core.get_level() and _core.in_scene(tile.x, tile.z) and _core.is_reachable(tile.x, tile.z)
 
 
-def _forward_recovery_index(tiles, me, path_idx, limit_idx):
-    window = PROGRESS_WINDOW + 20
-    candidates = tiles[path_idx + 1:min(path_idx + window, limit_idx) + 1]
-    targets = [tile for tile in candidates if tile.level == me.level and not _same(tile, me) and _core.in_scene(tile.x, tile.z)]
+def _clickable_answers(candidates, level):
+    targets = [tile for tile in candidates if tile.level == level and _core.in_scene(tile.x, tile.z)]
     answers = {}
     if targets:
         found = json.loads(_core.local_reach(json.dumps({'targets': [[t.x, t.z, t.level] for t in targets],
@@ -321,6 +319,13 @@ def _forward_recovery_index(tiles, me, path_idx, limit_idx):
         for i in range(len(targets)):
             tile = targets[i]
             answers[(tile.x, tile.z, tile.level)] = found[i]
+    return answers
+
+
+def _forward_recovery_index(tiles, me, path_idx, limit_idx):
+    window = PROGRESS_WINDOW + 20
+    candidates = tiles[path_idx + 1:min(path_idx + window, limit_idx) + 1]
+    answers = _clickable_answers([tile for tile in candidates if not _same(tile, me)], me.level)
     return walkgeom.find_forward_recovery_index(tiles, me, path_idx,
         lambda tile: answers.get((tile.x, tile.z, tile.level), False), CORRIDOR, window, limit_idx)
 
@@ -913,11 +918,8 @@ class _Traversal:
             if need_click:
                 limit_idx = crossing - 1 if crossing != -1 else len(tiles) - 1
                 steps = TARGET_STEPS + random.randint(-TARGET_JITTER, TARGET_JITTER)
-                chosen = walkgeom.select_client_walk_target(tiles, path_idx, steps, limit_idx, me.level, _clickable, lambda i: self._try_walk(tiles, i, me, click))
-                if chosen == -1:
-                    starve = walkgeom.starved_terminal_index(tiles, me, _clickable)
-                    if starve != -1 and (crossing == -1 or path_idx == len(tiles) - 1) and self._try_walk(tiles, starve, me, click):
-                        chosen = starve
+                chosen = self._select_walk_target(tiles, path_idx, steps, limit_idx, me, click,
+                                                  crossing == -1 or path_idx == len(tiles) - 1)
                 if chosen != -1:
                     click_idx = chosen
                     clicks += 1
@@ -956,6 +958,35 @@ class _Traversal:
             else:
                 yield from execution.delay_ticks(2)
         return 'failed'
+
+    def _select_walk_target(self, tiles, path_idx, steps, limit_idx, me, click, allow_terminal):
+        top = min(path_idx + steps, limit_idx, len(tiles) - 1)
+        candidates = tiles[path_idx + 1:top + 1]
+        if allow_terminal:
+            candidates = candidates + [tiles[-1]]
+        answers = {}
+        batched = [False]
+
+        def clickable(tile):
+            key = (tile.x, tile.z, tile.level)
+            if key in answers:
+                return answers[key]
+            if not answers:
+                answers[key] = _clickable(tile)
+                return answers[key]
+            if not batched[0]:
+                remaining = [target for target in candidates if (target.x, target.z, target.level) not in answers]
+                answers.update(_clickable_answers(remaining, me.level))
+                batched[0] = True
+            return answers.get(key, False)
+
+        chosen = walkgeom.select_client_walk_target(tiles, path_idx, steps, limit_idx, me.level,
+                                                    clickable, lambda i: self._try_walk(tiles, i, me, click))
+        if chosen == -1 and allow_terminal:
+            starve = walkgeom.starved_terminal_index(tiles, me, clickable)
+            if starve != -1 and self._try_walk(tiles, starve, me, click):
+                chosen = starve
+        return chosen
 
     def _try_walk(self, tiles, i, me, click):
         tile = tiles[i]
