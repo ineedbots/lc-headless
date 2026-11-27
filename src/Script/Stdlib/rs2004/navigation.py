@@ -209,13 +209,19 @@ def is_openable_obstacle(name, actions, obstacles):
 
 
 def _openable_near(obstacles, after, dest):
-    def openable_in_range(loc):
-        return is_openable_obstacle(loc.name, loc.actions(), obstacles) and loc.distance() <= ESCAPE_RADIUS and reachability.can_reach(loc.tile(), True)
-
-    toward = locs.query().where(openable_in_range).where(lambda l: after is None or toward_dest(l.tile(), after, dest)).nearest()
-    if toward is not None:
-        return toward
-    return locs.query().where(openable_in_range).nearest()
+    candidates = locs.query().where(lambda loc: is_openable_obstacle(loc.name, loc.actions(), obstacles)
+                                   and loc.distance() <= ESCAPE_RADIUS).results()
+    if not candidates:
+        return None
+    reachable = reachability.route_probe([loc.tile() for loc in candidates], adjacent_ok=True)
+    available = [candidates[i] for i in range(len(candidates)) if reachable[i]]
+    toward = [loc for loc in available if after is None or toward_dest(loc.tile(), after, dest)]
+    pool = toward if toward else available
+    best = None
+    for loc in pool:
+        if best is None or loc.distance() < best.distance():
+            best = loc
+    return best
 
 
 def _shut_at(tile, obstacles):

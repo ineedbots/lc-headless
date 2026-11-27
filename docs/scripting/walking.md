@@ -241,6 +241,11 @@ The route from `start` to `dest`, as a `Route`. `policy`, `use_teleport_catalog`
 
 ### `walk_opening(dest, radius, obstacles, log=None, door_step_ticks=None)`
 
+Each blocked-door decision reads the candidates once and checks their adjacent
+reachability in one native batch. It prefers a reachable door toward the
+destination, then falls back to the nearest reachable candidate, preserving
+scene order for ties. A later decision reads the scene and collision again.
+
 **Wait.** Walks to within `radius` of `dest`, and each time a walk stops short, opens the nearest shut obstacle within 14 tiles that `obstacles` names, such as `['door', 'gate']`, matched by part of the name: one toward `dest` when there is one. With `door_step_ticks`, it waits that many ticks after a door swings and steps through it. `True` on arrival. [`banking.open`](bank.md#banking)'s `obstacles` walks this way.
 
 | Function | Gives |

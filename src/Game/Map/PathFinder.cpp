@@ -346,17 +346,7 @@ std::vector<bool> PathFinder::CanReachMany(const WorldMap& map, const Tile_s& st
 
     const auto& area = map.GetBuildArea();
     const auto& collision = map.GetCollision(start.level);
-    auto search = Search{collision};
-    search.Start({.x = start.x - area.baseX, .z = start.z - area.baseZ});
-
-    while (const auto tile = search.Next())
-    {
-        if (search.Distance(*tile) < maxSteps)
-        {
-            search.Expand(*tile);
-        }
-    }
-
+    auto routes = std::vector<std::pair<std::size_t, RouteTarget_s>>{};
     for (auto i = std::size_t{0}; i < targets.size(); ++i)
     {
         const auto& target = targets[i];
@@ -365,27 +355,42 @@ std::vector<bool> PathFinder::CanReachMany(const WorldMap& map, const Tile_s& st
             continue;
         }
 
-        const auto local = LocalTile_s{.x = target.x - area.baseX, .z = target.z - area.baseZ};
-        if (search.Distance(local) != NO_DISTANCE)
-        {
-            results[i] = true;
-            continue;
-        }
+        routes.emplace_back(i, RouteTarget_s{.kind = adjacent ? RouteKind_e::Area : RouteKind_e::Tile, .tile = {.x = target.x - area.baseX, .z = target.z - area.baseZ}});
+    }
 
-        if (!adjacent)
-        {
-            continue;
-        }
+    if (routes.empty())
+    {
+        return results;
+    }
 
-        for (const auto [dx, dz] : {std::pair{-1, 0}, {1, 0}, {0, -1}, {0, 1}})
+    auto search = Search{collision};
+    search.Start({.x = start.x - area.baseX, .z = start.z - area.baseZ});
+
+    while (const auto tile = search.Next())
+    {
+        for (auto it = routes.begin(); it != routes.end();)
         {
-            const auto x = local.x + dx;
-            const auto z = local.z + dz;
-            if (CollisionMap::Contains(x, z) && search.Distance({.x = x, .z = z}) != NO_DISTANCE && collision.CanReachArea(x, z, local.x, local.z, 1, 1, 0))
+            const auto& [index, route] = *it;
+            const auto local = LocalTile_s{.x = route.tile.x, .z = route.tile.z};
+            if (HasArrived(collision, *tile, local, route))
             {
-                results[i] = true;
-                break;
+                results[index] = true;
+                it = routes.erase(it);
             }
+            else
+            {
+                ++it;
+            }
+        }
+
+        if (routes.empty())
+        {
+            break;
+        }
+
+        if (search.Distance(*tile) < maxSteps)
+        {
+            search.Expand(*tile);
         }
     }
 

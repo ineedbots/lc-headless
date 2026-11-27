@@ -509,3 +509,34 @@ movement and scene clearing. The complete ordinary Python suite passes in both
 Pinned formatting, changed-module dialect lint and manual C++ spacing checks
 pass. Full suites, coverage, platform and live acceptance for this foundation
 remain pending; the earlier full Debug aggregate failures remain recorded.
+
+
+### Door selection batch migration
+
+`walk_opening` now enumerates openable candidates in range once and checks all
+of them in one adjacent-reachability batch. Direction preference, nearest-door
+fallback and scene-order ties are preserved. Empty candidate sets issue no
+native search. Every later decision refreshes the scene and collision snapshot.
+Native batches stop when all valid targets are answered and remove resolved
+targets from further checks, avoiding repeated work when a candidate is blocked.
+Other route-selection consumers and arrival polling remain pending.
+
+The opt-in `[ReachProbeTiming]` native case compares batch answers against
+individual entity probes and records 64 decisions per scenario. A Windows
+Release run on the synthetic QueryWorld fixture measured:
+
+| Candidates | Individual total | Batch total |
+|---|---:|---:|
+| 8 nearby reachable tiles | 3,132 us | 619 us |
+| 8 tiles, one unreachable | 15,572 us | 13,301 us |
+
+These are local native measurements, excluding Python/JSON and fleet scheduling;
+no end-to-end latency or live performance claim follows. The timing case passes
+88 assertions; ordinary native PathFinder/ReachQuery cases pass 868 assertions
+in both configurations. Release ordinary Python passes 1,499 assertions. Pinned
+formatting, changed-module dialect lint and manual C++ spacing checks pass.
+A concurrent Debug ordinary run hit the existing one-second quest-import
+watchdog in `test_quest_engine_edge_workflows.py`; it did not reach the end of
+the suite. An isolated rerun passes all 1,499 assertions without changing the
+watchdog. The complete Release ported suite also passes (2,934 assertions).
+Full aggregate Debug, coverage, Linux and live acceptance remain open.

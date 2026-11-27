@@ -90,6 +90,20 @@ class NavigationWorld:
                 return door.reachable
         return self.adjacent
 
+    def local_reach(self, text):
+        request = json.loads(text)
+        self.probes.append(('batch', request['targets']))
+        results = []
+        for row in request['targets']:
+            reachable = self.adjacent
+            for door in self.scene:
+                if door.x == row[0]:
+                    reachable = door.reachable
+                    break
+            results.append(reachable and row[2] == self.position.level)
+        return json.dumps(results)
+
+
     def scene_flags(self, x, z):
         return self.flags
 
@@ -345,3 +359,28 @@ def test_step_through_reports_when_movement_does_not_land():
         world.run(navigation._step_through(Tile(105, 100), before, 0, world.logs.append))
         assert world.direct_walks == [Tile(106, 100)]
         assert '(not crossed)' in world.logs[-1]
+
+
+def test_door_selection_batches_once_preserves_preference_and_refreshes():
+    with NavigationWorld() as world:
+        behind = Door(world, 92)
+        toward = Door(world, 106)
+        tied = Door(world, 106)
+        unreachable = Door(world, 101)
+        unreachable.reachable = False
+        irrelevant = Door(world, 102, 'Bank booth')
+        far = Door(world, 130)
+        world.scene = [behind, toward, tied, unreachable, irrelevant, far]
+        select = navigation._openable_near
+        assert select(['door'], world.position, Tile(110, 100)) is toward
+        assert world.probes == [('batch', [[92, 100, 0], [106, 100, 0], [106, 100, 0], [101, 100, 0]])]
+        toward.reachable = False
+        tied.reachable = False
+        assert select(['door'], world.position, Tile(110, 100)) is behind
+        world.position = Tile(104, 100)
+        world.scene = [behind]
+        assert select(['door'], world.position, Tile(120, 100)) is behind
+        world.scene = []
+        before = len(world.probes)
+        assert select(['door'], world.position, Tile(120, 100)) is None
+        assert len(world.probes) == before

@@ -55,3 +55,56 @@ TEST_CASE("ReachQuery batches bounded distances and observes movement", "[ReachQ
     world.map.Clear();
     CHECK(query.CanReachMany(targets, false, 100) == std::vector<bool>{false, false, false, false});
 }
+
+TEST_CASE("Local reach batches agree with individual probes and report timing", "[.][ReachProbeTiming]")
+{
+    const auto world = QueryWorld{};
+    const auto query = ReachQuery{world.state, world.map};
+
+    for (const auto count : {1, 8, 32})
+    {
+        for (const auto blocked : {false, true})
+        {
+            auto targets = std::vector<Tile_s>{};
+            for (auto i = 0; i < count; ++i)
+            {
+                targets.push_back(W::Offset(i % 8 - 5, 4));
+            }
+
+            if (blocked)
+            {
+                targets.back() = W::Offset(3, 0);
+            }
+
+            const auto batch = query.CanReachMany(targets, true, 10816);
+            for (auto i = std::size_t{0}; i < targets.size(); ++i)
+            {
+                CHECK(batch[i] == query.CanReachEntity(targets[i]));
+            }
+
+            auto serialHits = 0;
+            auto batchHits = 0;
+            const auto serialStart = std::chrono::steady_clock::now();
+            for (auto repeat = 0; repeat < 64; ++repeat)
+            {
+                for (const auto& target : targets)
+                {
+                    serialHits += query.CanReachEntity(target) ? 1 : 0;
+                }
+            }
+
+            const auto batchStart = std::chrono::steady_clock::now();
+            for (auto repeat = 0; repeat < 64; ++repeat)
+            {
+                const auto found = query.CanReachMany(targets, true, 10816);
+                batchHits += static_cast<s32>(std::ranges::count(found, true));
+            }
+
+            const auto end = std::chrono::steady_clock::now();
+            UNSCOPED_INFO(std::format("{} targets, blocked={}: serial {} us; batch {} us (64 decisions)", count, blocked,
+                                      std::chrono::duration_cast<std::chrono::microseconds>(batchStart - serialStart).count(),
+                                      std::chrono::duration_cast<std::chrono::microseconds>(end - batchStart).count()));
+            CHECK(serialHits == batchHits);
+        }
+    }
+}
