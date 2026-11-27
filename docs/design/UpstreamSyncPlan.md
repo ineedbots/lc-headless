@@ -489,3 +489,23 @@ cleanly without cache configuration and the configured-cache rerun passes all
 8 assertions. There are no remaining Release failures from that run. Full
 dialect lint, pinned formatting and port-tool unit checks pass.
 Coverage, Linux and live acceptance remain outstanding.
+
+
+### Bounded local probe foundation
+
+Added `reachability.route_probe(destinations, adjacent_ok=False, max_steps=None)`
+as a synchronous batch query. One native breadth-first search supplies ordered
+exact/adjacent reachability results using the existing collision rules, bounded
+by inclusive walked-step distance. Explicit `can_reach(max_steps=...)` now uses
+that search. Calls observe current position and map state; no persistent probe
+survives movement or collision updates. Existing callers without a bound retain
+their previous behavior. Batch migration of route-selection consumers and route
+cost/expansion measurements remain pending; no speed improvement is claimed.
+
+Debug and Release builds pass. Focused PathFinder/ReachQuery suites pass in both
+(868 assertions in 13 cases), including detours, limits, floors, adjacency,
+movement and scene clearing. The complete ordinary Python suite passes in both
+(1,498 assertions), exercising the native binding, ordering and invalid budgets.
+Pinned formatting, changed-module dialect lint and manual C++ spacing checks
+pass. Full suites, coverage, platform and live acceptance for this foundation
+remain pending; the earlier full Debug aggregate failures remain recorded.

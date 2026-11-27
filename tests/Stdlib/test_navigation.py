@@ -84,3 +84,37 @@ def test_bank_actions_pause_one_tick_or_now_and_then_two():
     assert bank_pace_ticks(lambda: 0.1) == 2
     assert bank_pace_ticks(lambda: 0.5) == 1
     assert bank_pace_ticks() in [1, 2]
+
+
+def test_bounded_probe_rejects_invalid_budgets_and_preserves_destination_order():
+    import rs2004.navigation as nav
+    from helpers import FakeModule
+    from coverage_world import PatchWorld
+    calls = []
+    def probe(request):
+        import json
+        calls.append(json.loads(request))
+        return '[true, false]'
+    with PatchWorld() as world:
+        world.patch(nav, '_core', FakeModule(local_reach=probe))
+        world.patch(nav, 'game', FakeModule(tile=lambda: Tile(3200, 3200)))
+        assert nav.reachability.route_probe([Tile(3200, 3200), Tile(3205, 3200)], True, 4) == [True, False]
+        assert calls[0]['max_steps'] == 4 and calls[0]['adjacent'] is True
+        assert calls[0]['targets'] == [[3200, 3200, 0], [3205, 3200, 0]]
+        for value in [-1, 10817, 1.5, True]:
+            caught = False
+            try:
+                nav.reachability.can_reach(Tile(3200, 3200), max_steps=value)
+            except ValueError:
+                caught = True
+            assert caught
+
+
+def test_route_probe_native_binding_fails_closed_without_a_loaded_scene():
+    import rs2004.navigation as nav
+    from helpers import FakeModule
+    from coverage_world import PatchWorld
+    with PatchWorld() as world:
+        world.patch(nav, 'game', FakeModule(tile=lambda: Tile(3200, 3200)))
+        assert nav.reachability.route_probe([Tile(3200, 3200), Tile(3200, 3200, 1)], max_steps=0) == [False, False]
+        assert nav.reachability.can_reach(Tile(3200, 3200), max_steps=0) is False

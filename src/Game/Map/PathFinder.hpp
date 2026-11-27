@@ -36,6 +36,8 @@ public:
 
     PathFinder() = delete;
 
+    [[nodiscard]] static std::vector<bool> CanReachMany(const WorldMap& map, const Tile_s& start, std::span<const Tile_s> targets, bool adjacent, s32 maxSteps);
+
     // The waypoints the webclient would send: the turning points of a shortest route, from the first turn
     // after the start to the stop tile, as absolute tiles on the start's level, cut to MAX_WAYPOINTS. When
     // the start already reaches the target, the start is the one waypoint. nullopt when nothing reaches

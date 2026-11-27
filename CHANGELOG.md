@@ -7,6 +7,8 @@ is promoted to `master` and its CI checks pass.
 
 ### Highlights
 
+- Add batched local reachability checks and enforce explicit walked-step limits.
+
 - Add exact-ID bank deposits and equipping, optional bounded deposit batches,
   and correct route selection when a cheaper shortcut competes with a teleport.
 - Resume acknowledged dialogue, shop and handoff actions sooner, wait for delayed

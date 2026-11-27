@@ -43,6 +43,8 @@ class Reachability:
 
     def can_reach(self, dest, adjacent_ok=False, max_steps=None):
         """Whether a walk from where you stand ends on dest, or with adjacent_ok beside it."""
+        if max_steps is not None:
+            return self.route_probe([dest], adjacent_ok, max_steps)[0]
         dest = _tile(dest)
         me = game.tile()
         if me is None or me.level != dest.level:
@@ -50,6 +52,19 @@ class Reachability:
         if adjacent_ok:
             return _core.can_reach_entity(dest.x, dest.z)
         return _core.is_reachable(dest.x, dest.z)
+
+    def route_probe(self, destinations, adjacent_ok=False, max_steps=None):
+        """Reachability answers from one fresh, bounded search; results follow destination order."""
+        if max_steps is None:
+            max_steps = 104 * 104
+        if not isinstance(max_steps, int) or isinstance(max_steps, bool) or max_steps < 0 or max_steps > 104 * 104:
+            raise ValueError('max_steps must be an integer from 0 to 10816')
+        tiles = [_tile(dest) for dest in destinations]
+        me = game.tile()
+        if me is None:
+            return [False for tile in tiles]
+        return json.loads(_core.local_reach(json.dumps({'targets': [[t.x, t.z, t.level] for t in tiles],
+                                                      'adjacent': adjacent_ok, 'max_steps': max_steps})))
 
     def can_step(self, a, b):
         """Whether one step from a to its neighbour b is open."""

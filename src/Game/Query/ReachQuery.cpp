@@ -40,6 +40,11 @@ bool ReachQuery::CanStep(const Tile_s& from, const Tile_s& to) const
     return PathFinder::CanStep(m_map, from, to);
 }
 
+std::vector<bool> ReachQuery::CanReachMany(std::span<const Tile_s> targets, bool adjacent, s32 maxSteps) const
+{
+    return PathFinder::CanReachMany(m_map, GetPosition(), targets, adjacent, maxSteps);
+}
+
 std::optional<std::vector<Tile_s>> ReachQuery::FindPath(const Tile_s& tile) const
 {
     return InteractionRoutes::FindWalkRoute(m_map, GetPosition(), tile);

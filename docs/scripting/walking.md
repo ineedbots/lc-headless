@@ -195,6 +195,7 @@ Probes of the loaded area, on your level, from the collision flags of the scene 
 | Method | Gives |
 |---|---|
 | `reachability.can_reach(dest, adjacent_ok=False, max_steps=None)` | Whether a walk from where you stand ends on `dest`, or with `adjacent_ok`, beside it. `max_steps` caps the search |
+| `reachability.route_probe(destinations, adjacent_ok=False, max_steps=None)` | Returns a list of reachability booleans in destination order using one native search of the loaded scene |
 | `reachability.can_step(a, b)` | Whether one step from `a` to its neighbour `b` is open: no wall between them, and nothing on `b` |
 | `reachability.line_of_sight(a, b, size=1)` | Whether the server's sight ray from `a` reaches a body of `size` tiles whose south-west tile is `b`, as ranged and magic attacks need. Walls and scenery that block range stop it; scenery that only blocks walking doesn't |
 | `reachability.walkable(dest)` | Whether `dest` is loaded and nothing stands on it |
@@ -206,6 +207,17 @@ target = npcs.query().name('Hill Giant').nearest()
 if target is not None and reachability.line_of_sight(game.tile(), target.tile(), target.size):
     game.cast_on_npc('Wind strike', target)
 ```
+
+
+`route_probe` runs synchronously against the current player position and collision
+map. Its returned booleans describe that call; call again after movement, a scene
+update or a yield. No persistent probe is cached. `max_steps` is an inclusive
+walked-step distance (diagonals count as one), from 0 to 10816; `None` allows the
+whole loaded scene. Zero tests the starting tile or its usable adjacent target.
+Targets outside the loaded scene or on another floor return `False`. Invalid
+budgets raise `ValueError`. `can_reach` now honors explicit `max_steps` through
+the same bounded search, while omitted budgets retain its existing behavior.
+
 
 ## `navigator`
 

@@ -14,6 +14,7 @@
 #include "BindingSupport.hpp"
 
 #include <pocketpy.h>
+#include <nlohmann/json.hpp>
 
 namespace
 {
@@ -54,6 +55,23 @@ namespace
         {
             const auto& context = BindingSupport::GetContext();
             return BindingSupport::ReturnBool(context.GetReach().IsReachable(context.ToTile(PyArgs::ToCoord(py_arg(0), "x"), PyArgs::ToCoord(py_arg(1), "z"))));
+        });
+    }
+
+    bool LocalReach(int, py_StackRef argv) noexcept
+    {
+        return BindingSupport::Guard([argv]
+        {
+            const auto request = nlohmann::json::parse(PyValue::ToString(py_arg(0), "request"));
+            auto targets = std::vector<Tile_s>{};
+            for (const auto& row : request.at("targets"))
+            {
+                targets.push_back({.x = row.at(0).get<s32>(), .z = row.at(1).get<s32>(), .level = row.at(2).get<s32>()});
+            }
+
+            const auto result = BindingSupport::GetContext().GetReach().CanReachMany(targets, request.value("adjacent", false), request.at("max_steps").get<s32>());
+            PyValue::FromString(py_retval(), nlohmann::json(result).dump());
+            return true;
         });
     }
 
@@ -175,6 +193,7 @@ void NavigationBindings::Add(std::vector<BoundFunction_s>& functions)
                                           {"can_reach_ground_item(x, z)", CanReachGroundItem},
                                           {"can_reach_loc(id, x, z)", CanReachLoc},
                                           {"is_reachable(x, z)", IsReachable},
+                                          {"local_reach(request)", LocalReach},
                                           {"find_path(x, z)", FindPath},
                                           {"find_world_path(request)", FindWorldPath},
                                           {"nav_data(name)", GetNavData},

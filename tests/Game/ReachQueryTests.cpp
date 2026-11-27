@@ -35,3 +35,23 @@ TEST_CASE("ReachQuery reaches each kind of target by its own rule", "[ReachQuery
     CHECK(query.CanReachLoc(W::Offset(1, -2), W::DOOR));
     CHECK_FALSE(query.CanReachLoc(W::Offset(1, -2), W::TREE));
 }
+
+TEST_CASE("ReachQuery batches bounded distances and observes movement", "[ReachQuery]")
+{
+    auto world = QueryWorld{};
+    const auto query = ReachQuery{world.state, world.map};
+    const auto targets = std::array{W::Offset(0, 0), W::Offset(0, 5), W::Offset(0, 5, 1), W::Offset(3, 0)};
+    CHECK(query.CanReachMany(targets, false, 0) == std::vector<bool>{true, false, false, false});
+    CHECK_FALSE(query.CanReachMany(targets, false, 4)[1]);
+    CHECK(query.CanReachMany(targets, false, 5)[1]);
+    CHECK_FALSE(query.CanReachMany(targets, false, 100)[3]);
+    CHECK(query.CanReachMany(targets, true, 4)[1]);
+
+    const auto detour = std::array{W::Offset(5, 0)};
+    CHECK_FALSE(query.CanReachMany(detour, false, 5)[0]);
+    CHECK(query.CanReachMany(detour, false, 10)[0]);
+    world.state.localPlayer.tile = W::Offset(0, 5);
+    CHECK(query.CanReachMany(targets, false, 0) == std::vector<bool>{false, true, false, false});
+    world.map.Clear();
+    CHECK(query.CanReachMany(targets, false, 100) == std::vector<bool>{false, false, false, false});
+}
