@@ -200,6 +200,10 @@ class TransportWorld:
     def is_reachable(self, x, z):
         return self.passable
 
+    def local_reach(self, text):
+        request = json.loads(text)
+        return json.dumps([row[2] == self.here.level and self.is_reachable(row[0], row[1]) for row in request['targets']])
+
     def walk_tile(self, x, z, level):
         return [1 if self.passable else 0, 0]
 

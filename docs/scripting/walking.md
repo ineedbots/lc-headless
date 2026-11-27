@@ -39,6 +39,11 @@ server tick. It can hand off at that tick when movement confirms arrival or the
 exact approach tile; otherwise it retains its two-tick follow cadence. A sent
 walk click alone does not confirm arrival.
 
+On the first stall-recovery attempt, forward route candidates share one exact
+reachability search. The scan stops at the next transport approach and covers
+at most 46 route tiles. It retains the furthest reachable choice and the nearby
+corridor fallback. Each later recovery decision reads the current scene again.
+
 Walks anywhere on the map. The route comes from a search over the whole world, built from the cache at startup together with rs2b0t's walker data (`client.navDirectory`): doors, gates, stairs, ladders, the Al Kharid toll, ships, and other crossings. The walker then follows it as rs2b0t's does: it clicks the furthest tile ahead it can walk to, takes each crossing when it reaches it, and plans again when the world disagrees, such as a door that won't open, a stall, or a step off the route.
 
 ```python

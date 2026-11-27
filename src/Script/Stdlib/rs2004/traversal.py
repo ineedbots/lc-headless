@@ -310,6 +310,21 @@ def _clickable(tile):
     return tile.level == _core.get_level() and _core.in_scene(tile.x, tile.z) and _core.is_reachable(tile.x, tile.z)
 
 
+def _forward_recovery_index(tiles, me, path_idx, limit_idx):
+    window = PROGRESS_WINDOW + 20
+    candidates = tiles[path_idx + 1:min(path_idx + window, limit_idx) + 1]
+    targets = [tile for tile in candidates if tile.level == me.level and not _same(tile, me) and _core.in_scene(tile.x, tile.z)]
+    answers = {}
+    if targets:
+        found = json.loads(_core.local_reach(json.dumps({'targets': [[t.x, t.z, t.level] for t in targets],
+                                                       'adjacent': False, 'max_steps': 104 * 104})))
+        for i in range(len(targets)):
+            tile = targets[i]
+            answers[(tile.x, tile.z, tile.level)] = found[i]
+    return walkgeom.find_forward_recovery_index(tiles, me, path_idx,
+        lambda tile: answers.get((tile.x, tile.z, tile.level), False), CORRIDOR, window, limit_idx)
+
+
 def _approachable(tile):
     return tile.level == _core.get_level() and _core.can_reach_entity(tile.x, tile.z)
 
@@ -846,7 +861,7 @@ class _Traversal:
 
             if idle >= self._follow.stall_ticks:
                 recover_limit = crossing - 1 if crossing != -1 else len(tiles) - 1
-                recover = walkgeom.find_forward_recovery_index(tiles, me, path_idx, _clickable, CORRIDOR, PROGRESS_WINDOW + 20, recover_limit) if stall_retries == 0 else -1
+                recover = _forward_recovery_index(tiles, me, path_idx, recover_limit) if stall_retries == 0 else -1
                 phase = walkgeom.stall_phase(stall_retries, recover, game.in_combat())
                 if phase == 'recover':
                     target = tiles[recover]

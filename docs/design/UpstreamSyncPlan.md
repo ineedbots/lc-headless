@@ -591,3 +591,23 @@ regeneration baseline. It does not advance overall implementation parity or
 claim live acceptance. Remaining batch consumers, full latest suites, earlier
 aggregate Debug watchdog failures, coverage, Linux and live P2 acceptance remain
 open.
+
+
+### Forward stall-recovery batching
+
+Migrated the follower's first forward-recovery scan to one exact native batch
+for its existing candidate window (46 route tiles at most, capped at the next
+transport approach). Other floors, the player's current tile and unloaded tiles
+are excluded from native targets. The existing geometry selector still decides
+the furthest reachable tile or corridor fallback; its fallback behavior is
+unchanged even when the batch contains no reachable target. Each synchronous
+decision returns only the selected index; answers never survive a yield.
+
+Regressions cover bounded request contents, complete follower recovery, blocked
+and newly unblocked targets, unloaded/floor exclusions, refreshed position and
+empty batches. Ordinary Python passes 1,504 assertions in Debug and Release;
+the complete Release ported suite passes 2,934 assertions. Both Windows build
+configurations and changed-file dialect/whitespace checks pass. This
+reduces native searches in the recovery scan; no new latency measurement or
+end-to-end performance claim is made for this caller. Remaining validation is
+tracked in #166; earlier aggregate Debug watchdog failures remain recorded.
