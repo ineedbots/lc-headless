@@ -634,3 +634,47 @@ cache cases skip without configuration. Prior targeted revision-289 cache
 results are recorded above. No new end-to-end performance claim
 is made. Coverage, Linux, live acceptance and the earlier full Debug aggregate
 watchdog failures remain outstanding.
+
+
+### P2 acceptance follow-up
+
+Normal fallback batching is committed as `0cfc08e`. Added a chained-shortcut
+regression whose first landing is farther from the goal, covering all shortcut/
+teleport policy combinations. WorldPathFinder passes in Debug and Release
+(259 assertions in 24 cases). A separate real-cache route smoke test passes on
+revisions 225, 274 and 289 in both configurations (9 assertions).
+
+Added a reproducible [navigation live suite](../../e2e/navigation/README.md) using
+the existing fresh-account harness, and included its scripts in CI dialect lint.
+The final local-289 run passed the 31/32-point guild boundary, actual server
+refusal, entrance greeting, both corrected staircase directions and guild exit.
+A second scratch account observed two real agility failures in one crossing and
+recovered within the four-attempt budget without repathing. Ten-tick samples
+were 6,009/6,014 ms; both accounts logged out cleanly. The suite records SHAs,
+binary/script hashes, preparation and elapsed times. Earlier setup failures
+are preserved and excluded from passing evidence. Initial test setup was fixed
+to set quest points after login and await crossing completion before teleporting.
+
+Fresh normal Debug CTest completed 1,047 registered checks with one failure:
+the ported aggregate hit the unchanged 300-second CTest timeout, after its
+AccountLeveler members-combat file reported a watchdog timeout. This matches the
+[#85](https://github.com/ineedbots/lc-headless/issues/85) validation limitation;
+ordinary stdlib passed in that run. No timeout or coverage floor was weakened.
+
+Windows script coverage used the existing documented coverage preset and its
+timeout allowances. Full CTest passed 1,048 checks including the aggregate
+(756.47 s); total test time was 921 s. While collection ran, additional meaningful
+crossing guards were added for absent doors, failed exact approaches, stuck
+failure dialogue and interruption during recovery. A supplemental full ordinary
+suite was collected into the same raw-profile directory. Those guards pass in
+ordinary Debug, Release and the coverage runtime (1,511 assertions). The final
+report is complete (`partial=false`): 79,395/81,148 executable lines, 97.84%,
+and all 443 modules meet the unchanged 95% per-file floor. Navigation is 99.55%
+and traversal 96.07%. Report: `build/windows-script-coverage/script-coverage/`.
+
+Both full Windows builds, pinned formatting (638 files), changed-spec/E2E dialect
+lint and whitespace checks pass. The coverage-tool unit checks pass (8 tests,
+1 platform-dependent skip). Linux/native coverage remain unavailable locally:
+Docker's Linux engine is stopped and WSL lists only docker-desktop, without a
+Linux development toolchain. These results do not clear normal Debug aggregate
+acceptance or advance the overall upstream baseline. P3-P9 remain pending.

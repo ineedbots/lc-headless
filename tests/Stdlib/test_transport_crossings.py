@@ -990,3 +990,85 @@ def test_arrival_at_the_door_approach_hands_off_on_the_first_tick():
         assert handoff == [(1, Tile(3202, 3200))]
         assert world.here == Tile(3203, 3200)
         assert world.interactions == [('Door', 'Open')]
+
+
+def test_absent_open_doors_require_acknowledged_landing_and_settle_greetings():
+    for mode in ['arrive', 'refused', 'already-arrived', 'no-greeting']:
+        with TransportWorld() as world:
+            approach = Tile(3200, 3200)
+            goal = Tile(3201, 3200)
+            world.passable = True
+            world.walk_ack = mode != 'refused'
+            transport = {'kind': 'door', 'loc_name': 'Door', 'action': 'Open', 'loc_x': 3200, 'loc_z': 3200}
+            step = PathTile(goal.x, goal.z, 0, transport)
+            settle = mode != 'no-greeting'
+            crossing = {'locName': 'Door', 'action': 'Open', 'toTile': {'x': goal.x, 'z': goal.z, 'level': 0},
+                        'arrivalRadius': 0, 'settleDialogueAfterArrival': settle}
+            opened = [False]
+            def advance():
+                if settle and not opened[0] and world.here == goal:
+                    opened[0] = True
+                    world.dialogue.open = True
+                    world.dialogue.lines = ['Welcome']
+            world.on_advance = advance
+            if mode in ['already-arrived', 'no-greeting']:
+                world.here = goal
+                advance()
+            result = world.run(walker._Traversal()._special_crossing(approach, step, crossing, world.logs.append))
+            assert result == (mode != 'refused')
+            if result:
+                assert world.here == goal and not world.dialogue.open
+                assert world.dialogue.continued == (1 if settle else 0)
+            assert world.interactions == []
+
+
+def test_failure_dialogue_is_bounded_and_interruptible_before_retrying():
+    from helpers import FakeModule
+    for interrupted in [False, True]:
+        with TransportWorld() as world:
+            approach = Tile(3200, 3200)
+            transport = {'kind': 'shortcut', 'loc_name': 'Stone', 'action': 'Jump-from', 'loc_x': 3200, 'loc_z': 3200}
+            step = PathTile(3205, 3200, 0, transport)
+            crossing = {'locName': 'Stone', 'action': 'Jump-from', 'toTile': {'x': 3205, 'z': 3200, 'level': 0},
+                        'arrivalRadius': 0, 'retryOnGameMessage': {'message': 'you fall!', 'attempts': 4}}
+            stone = Entity(world, 'Stone', ['Jump-from'])
+            def fail(action):
+                world.events.append(('message', 'You fall!'))
+                world.events.append(('dialogue', ([] if interrupted else ['Unexpected option'], ['Fall'])))
+                return True
+            stone.on_interact = fail
+            world.loc_items = [stone]
+            world.saved.append((walker, 'event_signal', walker.event_signal))
+            walker.event_signal = FakeModule(pending=lambda: interrupted and world.ticks >= 2)
+            def advance():
+                if interrupted and world.ticks >= 2:
+                    world.dialogue.open = True
+            world.on_advance = advance
+            assert not world.run(walker._Traversal()._special_crossing(approach, step, crossing, world.logs.append))
+            assert world.interactions == [('Stone', 'Jump-from')]
+            assert world.ticks == (2 if interrupted else 13)
+
+
+def test_exact_crossing_approach_failure_or_missing_door_never_claims_a_crossing():
+    from helpers import FakeModule
+    for disappear in [False, True]:
+        with TransportWorld() as world:
+            approach = Tile(3201, 3200)
+            transport = {'kind': 'door', 'loc_name': 'Door', 'action': 'Open', 'loc_x': 3201, 'loc_z': 3200}
+            step = PathTile(3202, 3200, 0, transport)
+            crossing = {'locName': 'Door', 'action': 'Open', 'exactApproach': True,
+                        'toTile': {'x': 3202, 'z': 3200, 'level': 0}, 'arrivalRadius': 0}
+            world.loc_items = [Entity(world, 'Door', ['Open'], approach)]
+            def navigate(target, radius, timeout):
+                assert target == approach and radius == 0
+                yield execution.Ticks(1)
+                if disappear:
+                    world.here = approach
+                    world.loc_items = []
+                    world.passable = True
+                return disappear
+            world.saved.append((walker, 'direct_navigator', walker.direct_navigator))
+            walker.direct_navigator = FakeModule(walk_to=navigate)
+            assert not world.run(walker._Traversal()._special_crossing(Tile(3201, 3200), step, crossing, world.logs.append))
+            assert world.interactions == []
+            assert world.here != Tile(3202, 3200)

@@ -331,6 +331,36 @@ TEST_CASE("WorldPathFinder prefers a cheaper shortcut even with a teleport avail
     CHECK(path.cost == (shortcuts ? 2 : 10));
 }
 
+TEST_CASE("WorldPathFinder follows cheaper chained shortcuts whose first landing is farther from the goal", "[WorldPathFinder]")
+{
+    const auto cache = MakeCache();
+    const auto navigation = Navigation{cache, R"json([
+        {"kind":"shortcut", "from":{"x":3201,"z":3210,"level":0},
+         "to":{"x":3201,"z":3260,"level":0}, "cost":1},
+        {"kind":"shortcut", "from":{"x":3201,"z":3260,"level":0},
+         "to":{"x":3250,"z":3210,"level":0}, "cost":1}
+    ])json",
+                                       R"json([
+        {"teleportId":"goal", "family":"spell", "to":{"x":3250,"z":3210,"level":0}, "cost":10}
+    ])json"};
+    const auto shortcuts = GENERATE(true, false);
+    const auto teleports = GENERATE(true, false);
+    auto options = NavFindOptions_s{};
+    options.policy.useShortcuts = shortcuts;
+    options.policy.useTeleports = teleports;
+
+    const auto path = WorldPathFinder::FindPath(navigation, At(1, 10), At(50, 10), options);
+    REQUIRE(path.ok);
+    CHECK(path.cost == (shortcuts ? 2 : (teleports ? 10 : 49)));
+
+    if (shortcuts)
+    {
+        REQUIRE(path.waypoints.size() == 3);
+        CHECK(path.waypoints[1].point == At(1, 60));
+        CHECK(path.waypoints.back().point == At(50, 10));
+    }
+}
+
 TEST_CASE("WorldPathFinder ends beside a goal that can't be stood on, and reports what stops it", "[WorldPathFinder]")
 {
     const auto fixture = Fixture{};

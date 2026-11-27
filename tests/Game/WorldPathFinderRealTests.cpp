@@ -9,6 +9,7 @@
 #include "Game/Nav/WorldPathFinder.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 namespace
 {
@@ -69,6 +70,22 @@ namespace
     {
         return std::ranges::find(hops, hop) != hops.end();
     }
+}
+
+TEST_CASE("WorldPathFinder routes between free towns across supported cache revisions", "[RealCache]")
+{
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto& cache = RealCache::Require(revision);
+    const auto navigation = Navigation{cache, std::filesystem::path{RS2004_SOURCE_DIR} / "data" / "nav"};
+    auto options = NavFindOptions_s{.state = NavState_s{}};
+    options.policy.useTeleports = false;
+
+    const auto target = NavPoint_s{.x = 3253, .z = 3420, .level = 0};
+    const auto path = WorldPathFinder::FindPath(navigation, {.x = 3222, .z = 3218, .level = 0}, target, options);
+    CAPTURE(static_cast<s32>(revision));
+    REQUIRE(path.ok);
+    CHECK(path.cost > 200);
+    CHECK(path.waypoints.back().point == target);
 }
 
 TEST_CASE("WorldPathFinder plans routes across the real map", "[RealCache]")
