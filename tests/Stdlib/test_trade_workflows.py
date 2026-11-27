@@ -135,6 +135,9 @@ class TradeWorld:
         elif kind == 'close':
             self.mode = 'closed'
 
+    def tick(self):
+        return self.now // 500
+
     def run(self, task):
         for guard in range(40):
             try:

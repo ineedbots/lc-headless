@@ -394,7 +394,7 @@ def run_handoff(partner, rendezvous, id, name, giving, label, log):
     while _core.step_time() < deadline:
         # Why: the engine shuts the offer screen a tick before it opens the confirm, so one frame with neither up is the handover.
         if not trade.active():
-            yield from execution.delay_ticks(3)
+            yield from execution.delay_until_ticks(lambda: trade.active() or (handoff.confirmed and not giving and handoff.landed()), 3)
             if not trade.active():
                 break
         who = trade.partner()
@@ -437,7 +437,10 @@ def run_handoff(partner, rendezvous, id, name, giving, label, log):
 
     # Why: the pack view only comes back once the window is gone, so nothing is measured before then.
     yield from execution.delay_until(lambda: not trade.active(), SCREEN_MS)
-    yield from execution.delay_ticks(2)
+    if giving:
+        yield from execution.delay_ticks(2)
+    else:
+        yield from execution.delay_until_ticks(handoff.landed, 2)
     if not handoff.landed():
         log(f'{label} did not move a {name} (offered={offered} confirmed={handoff.confirmed})')
         return False

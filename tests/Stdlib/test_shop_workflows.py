@@ -138,3 +138,37 @@ def test_shop_close_confirms_closed_state_and_is_idempotent():
     with ShopWorld() as world:
         assert world.run(market.shop.close()) and not world.open
         assert world.run(market.shop.close())
+
+
+def test_completed_shop_batches_do_not_sleep_an_extra_tick():
+    for selling in [False, True]:
+        with ShopWorld() as world:
+            task = market.shop.sell('Logs', 10) if selling else market.shop.buy('Logs', 10)
+            assert world.run(task) == 10
+            assert len(world.waits) == 1
+            assert isinstance(world.waits[0], market.execution.Update)
+
+
+class PartialShopWorld(ShopWorld):
+    def __init__(self):
+        ShopWorld.__init__(self)
+        self.first_batch = True
+
+    def advance(self):
+        pending = self.transfers
+        if self.first_batch and len(pending) > 1:
+            self.first_batch = False
+            self.transfers = pending[:1]
+            ShopWorld.advance(self)
+            self.transfers = pending[1:]
+        else:
+            ShopWorld.advance(self)
+
+
+def test_partial_shop_updates_settle_before_another_batch_is_sent():
+    with PartialShopWorld() as world:
+        assert world.run(market.shop.buy('Logs', 25)) == 25
+        assert world.clicks == [(1, 'Buy 10'), (1, 'Buy 10'), (1, 'Buy 5')]
+        assert world.count('Logs') == 45
+        assert len(world.waits) == 2
+        assert isinstance(world.waits[-1], market.execution.Ticks)

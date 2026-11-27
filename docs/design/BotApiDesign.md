@@ -608,6 +608,8 @@ through `8b7db422`, including quest recovery, Cosmic/JiveRC, multilocs, three-ti
 MuleCrafter meeting/banking modes, MuleDepot and WildyAgility retry timing. This is a pinned scope,
 not a claim about upstream's current tip. The [review in PR #68](https://github.com/ineedbots/lc-headless/pull/68) extends the
 pinned endpoint to `27e57fa3` and also inventories the local fork through `af3235b4`.
+The [next upstream implementation plan](UpstreamSyncPlan.md) inventories all 213 commits after
+`27e57fa3` through `2fb49e8a`; its proposed work does not advance the implemented baseline.
 Upstream code/data are MIT licensed; retain provenance and
 the notice in `thirdparty/rs2b0t/LICENSE` when porting. Later upstream review is [#29](https://github.com/ineedbots/lc-headless/issues/29).
 

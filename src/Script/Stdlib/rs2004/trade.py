@@ -14,7 +14,7 @@ from rs2004 import execution
 from rs2004.entities import npcs, players
 from rs2004.items import inventory
 
-__all__ = ['shop', 'trade', 'shop_op_batch', 'parse_trade_partner_header', 'SELL_STACK_STEP']
+__all__ = ['shop', 'trade', 'shop_op_batch', 'buy_with_restock_wait', 'parse_trade_partner_header', 'SELL_STACK_STEP']
 
 OPEN_TIMEOUT_MS = 3000
 LAND_TIMEOUT_MS = 3000
@@ -83,7 +83,7 @@ def _use(item, label):
     return op != -1 and _core.inv_button(item, op)
 
 
-def shop_op_batch(ops, verb, remaining):
+def _shop_batch(ops, verb, remaining):
     """The option numbers, 1 to 5, of the clicks that buy or sell remaining, 10s then 5s then 1s, as many as
     the engine runs in a tick."""
     batch = []
@@ -102,7 +102,12 @@ def shop_op_batch(ops, verb, remaining):
                 batch.append(i + 1)
                 break
         left -= step
-    return batch
+    return batch, remaining - left
+
+
+def shop_op_batch(ops, verb, remaining):
+    """The option numbers of a batch that fits the engine's per-tick operation budget."""
+    return _shop_batch(ops, verb, remaining)[0]
 
 
 def _held_by_name(name):
@@ -111,6 +116,28 @@ def _held_by_name(name):
 
 def _held_by_id(id):
     return inventory.count_by_id(id)
+
+
+def buy_with_restock_wait(name, quantity, max_ticks):
+    """Buys stock now or after a bounded restock wait, returning actual arrivals."""
+    if quantity <= 0:
+        return 0
+    bought = yield from shop.buy(name, quantity)
+    if bought > 0 or not shop.is_open():
+        return bought
+    wanted = name.strip().lower()
+
+    def in_stock():
+        return any([item.name.lower() == wanted and item.count > 0 for item in shop.stock()])
+
+    if in_stock():
+        yield from execution.delay_until_ticks(lambda: not shop.is_open(), max_ticks)
+        return 0
+    changed = yield from execution.delay_until_ticks(lambda: not shop.is_open() or in_stock(), max_ticks)
+    if changed and shop.is_open():
+        bought = yield from shop.buy(name, quantity)
+        return bought
+    return 0
 
 
 class _Shop:
@@ -146,6 +173,24 @@ class _Shop:
         """The shop's items, as InvItems with name, id, count and slot."""
         return [item for item in _items(self.stock_com()) if item.name is not None]
 
+    def _trade_batch(self, item, verb, wanted, held):
+        batch, quantity = _shop_batch(item._ops, verb, wanted)
+        if not batch:
+            return 0
+        before = held()
+
+        def changed():
+            return held() - before if verb == 'buy' else before - held()
+
+        for op in batch:
+            _core.inv_button(item, op)
+        yield from execution.delay_until(lambda: changed() != 0, LAND_TIMEOUT_MS)
+        delta = changed()
+        if delta >= quantity:
+            return delta
+        yield from execution.delay_ticks(1)
+        return max(0, changed())
+
     def _trade(self, item, verb, wanted, held):
         """Clicks batches of 10s, 5s and 1s on item until wanted have moved, giving how many did."""
         moved = 0
@@ -153,16 +198,7 @@ class _Shop:
             current = item()
             if current is None or current.count == 0:
                 break
-            batch = shop_op_batch(current._ops, verb, wanted - moved)
-            if not batch:
-                break
-            before = held()
-            for op in batch:
-                _core.inv_button(current, op)
-            yield from execution.delay_until(lambda: held() != before, LAND_TIMEOUT_MS)
-            # A batch lands over a tick; let it settle before counting.
-            yield from execution.delay_ticks(1)
-            got = abs(held() - before)
+            got = yield from self._trade_batch(current, verb, wanted - moved, held)
             if got <= 0:
                 break
             moved += got
@@ -206,15 +242,7 @@ class _Shop:
             item = self._side_item(name, pick)
             if item is None:
                 break
-            batch = shop_op_batch(item._ops, 'sell', SELL_STACK_STEP)
-            if not batch:
-                break
-            before = _held_by_name(name)
-            for op in batch:
-                _core.inv_button(item, op)
-            yield from execution.delay_until(lambda: _held_by_name(name) != before, LAND_TIMEOUT_MS)
-            yield from execution.delay_ticks(1)
-            gone = before - _held_by_name(name)
+            gone = yield from self._trade_batch(item, 'sell', SELL_STACK_STEP, lambda: _held_by_name(name))
             if gone <= 0:
                 break
             sold += gone

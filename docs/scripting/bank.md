@@ -51,8 +51,9 @@ Item names match whole, without regard to case. Option names match without regar
 | Method | Gives or does |
 |---|---|
 | `bank.deposit(name, op='Deposit 1')` | Uses the option on the backpack item beside the bank once. Doesn't wait |
+| `bank.deposit_x_by_id(id, count)` | **Wait.** Deposits exactly `count` of the item ID using All, 1/5/10 or X, then verifies the backpack quantity. Returns `False` on insufficient stock, refusal, timeout or bank closure. Nonpositive counts succeed without clicking |
 | `bank.deposit_inventory()` | **Wait.** Deposits everything |
-| `bank.deposit_all_matching(matches)` | **Wait.** Deposits each stack for which `matches(name, id)` is true, a stack at a time with its Deposit All option, waiting up to 2 seconds for each to go. A nameless item is passed as `''`. Handles up to 32 stacks a call |
+| `bank.deposit_all_matching(matches, batch_size=1)` | **Wait.** Deposits matching stacks with Deposit All, serially by default or in batches of 5 distinct IDs. Waits up to 2 seconds for every dispatched slot/count to change. Batches of 5 stop on incomplete acknowledgement; serial mode retains its bounded retry behavior. Bank closure stops either mode. A nameless item is passed as `''`. Handles up to 32 rounds a call; other batch sizes raise `ValueError` |
 
 `matches` is usually one of the [deposit rules](#deposit-rules):
 
@@ -162,7 +163,7 @@ self.add(
 | `purge_pack_at_bank(keep, stand=None, destination=None, prefer_nearby=None, booth_name='Bank booth', booth_op='Use-quickly', obstacles=None, log=None)` | **Wait.** rs2b0t's start-of-run cleanup: banks everything but the `keep` names, so a bot can start with a pack of junk. `True` when nothing needed banking or the backpack is clear; `False` when the bank couldn't be opened or junk is left |
 | `bank_pace_ticks(rand=None)` | rs2b0t's pause between bank actions: 2 ticks about a third of the time, else 1, so an open, a scan and a close never land on one tick. `rand` stands in for `random.random` |
 | `bank_pace(log=None)` | **Wait.** Pauses that long |
-| `wait_bank_ready(log=None)` | **Wait.** Waits up to 7 ticks for the open bank's items, pacing as rs2b0t does. `False` once it's closed |
+| `wait_bank_ready(log=None)` | **Wait.** Waits up to 4.2 seconds for both bank inventories, including a confirmed empty bank. Returns `False` on timeout or closure; an unread open bank does not count as ready |
 | `withdraw_coins(need, inv_coins, bank_coins, coin_name='Coins', log=None)` | **Wait.** With the bank open, withdraws coins until the backpack holds `need`. `False` when the bank has none or the withdraw fails |
 
 ## Sorting the bank

@@ -1,0 +1,467 @@
+# rs2b0t upstream implementation plan
+
+Plan the relevant changes after `27e57fa331656df5a0d9b7b1cd1f4ec0c44519bb`
+in small, independently validated changes to this C++/pocketpy client. Correctness
+fixes and shared operations come first; expanded AccountLeveler behavior and the
+new Shades of Mort'ton bot follow their dependencies.
+
+## Review boundary
+
+| Item | Pinned value |
+|---|---|
+| Review date | 2026-11-27 |
+| Upstream repository and branch | [rs2b2t/rs2b0t, main](https://github.com/rs2b2t/rs2b0t) |
+| Previous endpoint, excluded | `27e57fa331656df5a0d9b7b1cd1f4ec0c44519bb` |
+| New endpoint, included | `2fb49e8a2a6f40878d7d68e4567eab09fe24a640` |
+| Commit range | `27e57fa..2fb49e8a`: 213 commits, verified against upstream HEAD |
+| Application inspected | `df075172d27045af50f531fd4901f1bdeb1d0d2a` on `develop` |
+| Review inventory | [Every commit and its disposition](UpstreamSyncCommits.md) |
+
+The range changes 1,278 files. Several squash commits contain much more work
+than their titles suggest, particularly [#935](https://github.com/rs2b2t/rs2b0t/commit/877e9f1e),
+[#1005](https://github.com/rs2b2t/rs2b0t/commit/b821607a),
+[#1013](https://github.com/rs2b2t/rs2b0t/commit/0820ac54) and
+[#1311](https://github.com/rs2b2t/rs2b0t/commit/5e9e3c23).
+Review their constituent behavior and tests rather than treating each as one port.
+The inventory covers commit subjects and changed paths; the work packages below
+identify the behavioral comparisons and acceptance still needed.
+
+This is an implementation proposal. It does not advance the implemented API or
+the [navigation data baseline](../../data/nav/README.md), and it does not claim
+behavioral parity with the new endpoint. Later upstream commits belong to a new
+review range. GitHub Issues remain the execution backlog: search existing open
+and closed issues, then record each accepted package's scope and acceptance before
+implementation, following [DevelopmentWorkflow.md](DevelopmentWorkflow.md).
+
+## Confirmed differences and local equivalents
+
+| Finding in the inspected application | Consequence and planned action |
+|---|---|
+| `WorldPathFinder.cpp` bounds the heuristic using a teleport landing's walking distance even when cheaper long transports exist | The same class of overestimate addressed in upstream #1074 is present. P2 establishes cheapest legal route behavior before optimizing the heuristic. |
+| `NavState_s` and `NavRequires_s` have no quest-point fields | P2 carries the Champions' Guild 32-QP gate through state snapshots, JSON, planning and execution before accepting the new crossings. |
+| `Reachability.can_reach(..., max_steps=...)` currently ignores `max_steps`; route selection can repeat individual searches | P2 adds a native bounded probe and verifies its semantics and lifetime. |
+| `bank` has no `deposit_x_by_id` or deposit batching parameter; `equipment` has no shared `equip_by_id` | P1 adds acknowledged operations needed by new teleport, loadout and production behavior. |
+| QuestEngine and BankFletcher still use nonempty bank lists in several readiness decisions | P1/P3/P5 distinguish an acknowledged empty bank from an unread bank. |
+| SmithingBot counts Chainbody as two bars and identifies the hammer by a name substring | P5 requires three bars and an exact tool identity; a finished warhammer must be deposited. |
+| BankFletcher can reject a final stringing load when strings are carried but absent from the bank | P5 ports #1108 and tests both stringing modes. |
+| Combat styles omit `minimum`; autocast immediately rejects an unattached staff tab | P4 adds lowest-stat selection and bounded attachment waiting. |
+| Random-event hazard recovery always waits 60 ticks | P1 resumes when the original hazard disappears, retaining the timeout and scene-readiness guard. |
+| AccountLeveler targets at most 60 and has no new hard-clue, supplier-only or utility-magic modules | P7 adds these capabilities in stages, with explicit settings and persistent recovery. |
+| No ShadesOfMortton bot is registered locally | P8 is a new bot port, separate from the existing Mort'ton quest. |
+| MuleDepot already admits an empty supplier batch and advances after an unsupplyable batch | #1050 has a local equivalent in `depot/tasks.py`; verify the outcome without duplicating the fix. |
+| `pause()` preserves the startup generator while `_starting` is true | Compare #1047 with the existing startup gate; retain native lifecycle behavior and existing coverage. |
+| `WalkMap` already indexes populated squares in an unordered map; `JagArchive` uses the declared unpacked size and native decompression | No TypeScript slot-array or JAG decoder port is needed for #1203/#1048/#1200. |
+
+The existing export audit against the new checkout reports **205 missing names**:
+
+```text
+python -I tools/port/coverage.py ../rs2b0t --all
+```
+
+These are surface findings, not 205 confirmed bugs. They include new behavior,
+new names for existing helpers, public declaration changes and browser-only
+exports such as URL settings and navigation workers. P9 resolves each finding
+with an implementation, an exact replacement anchor or a justified exclusion.
+The audit cannot establish behavioral parity or detect every missing bot.
+
+## Porting decisions
+
+- Preserve revisions 225, 274 and 289. Upstream's current target is 289; new
+  content IDs, dialogue, shops and transports need revision/content checks.
+  Unsupported content must report a useful reason rather than loop.
+- Keep the native cache, graph, transports, account lifecycle and cooperative
+  pocketpy scheduling. Port browser/worker changes only when they reveal a
+  corresponding native behavior defect.
+- Preserve local live fixes, especially Death Plateau's iron-bar sourcing and
+  Harold recovery, Watchtower's shaman circuit and protected dragon hunt, paired
+  Hero's Quest recovery, knife-only webs and engine-specific navigation edges.
+  Current source and tests take precedence over historical design examples.
+- Keep existing script names, imports and settings compatible where possible.
+  Add snake_case APIs and update `.pyi` stubs and user references in the same PR.
+  Preserve MIT provenance and `thirdparty/rs2b0t/LICENSE`.
+- Extend AccountLeveler's selectable target to 70 while keeping the current
+  default of 60. Add hard-clue farming and supplier-only modes as explicit
+  choices. Make selling after the target opt-in so existing runs retain their
+  completion behavior. Document these differences from upstream's defaults.
+- Keep the current account limit and explicit server/world configuration.
+  Market integration uses the known world ID and configured partner; it must
+  tolerate absent or differently configured player markets. No desktop wall,
+  browser profile, hosted-world catalog or rendering implementation is needed.
+- Adopt useful shared helpers at the Python/native boundary where they fit.
+  Do not recreate every upstream abstraction solely to match exported names.
+  Keep broad mechanical extraction separate from behavior changes and coordinate
+  with [#83](https://github.com/ineedbots/lc-headless/issues/83).
+
+## Implementation order
+
+Implementation is tracked in [#166](https://github.com/ineedbots/lc-headless/issues/166).
+The first slice adds P1's exact-ID deposits/equipping and optional five-ID deposit
+batches, preserving serial retry behavior. It also corrects P2's unsafe heuristic
+when long transports and teleports coexist. A native regression reproduced the
+old cost-10 choice over a legal cost-2 shortcut before the fix.
+
+The next slice adds bounded scene-target lookup, acknowledged dialogue and shop
+batch timing, bounded shop restock waiting, bank readiness without pacing,
+hazard-disappearance recovery, staff-tab attachment waiting, faster verified
+handoffs and contextual stall restart reasons. New runtime and native lifecycle
+tests cover these shared operations. Bank opening retains its existing interface
+contract; callers needing inventories use the explicit readiness helper.
+
+These are partial P1/P2 deliveries. Downstream consumer migrations, remaining
+transport gates/local probes, P3-P8 and final P9 acceptance remain pending. The implemented/data baseline stays
+at the previous endpoint. No live or cross-platform acceptance is claimed here.
+
+| Package | Deliverable | Dependencies | Suggested PR split |
+|---|---|---|---|
+| P1 | Acknowledged bank/item operations and bounded action timing | None | Bank/item API; timing and recovery |
+| P2 | Correct routes, transport gates and bounded local probes | P1 for bank-related timing only | Route correctness; graph/crossing metadata; local probes |
+| P3 | Quest shared operations and substantive quest fixes | P1; P2 for route-dependent cases | Shared contracts; focused quest groups |
+| P4 | Combat styles, fighter transitions and clue handoff | P1; P2 for teleport support | Combat helpers; fighters; clue lifecycle |
+| P5 | Production, gathering, agility and runecrafting fixes | P1; relevant P2/P4 helpers | Production; gathering/agility; JiveRC |
+| P6 | Market and trade reliability | P1 | Market core and paired bot flows |
+| P7 | AccountLeveler expansion | P1-P6 as consumed by each slice | Controller/training; hard clues; optional market supply |
+| P8 | Shades of Mort'ton minigame bot | P1/P2; applicable P4/P5 helpers | Policies/supplies; temple/expedition/controller |
+| P9 | Final catalog/export audit, integrated acceptance and provenance | Each accepted package | Closeout after staged validation |
+
+P2 route correctness can start independently of P1. P8 does not require
+AccountLeveler. Each PR carries its own relevant tests and documentation; P9 is
+the integration check, not a reason to postpone validation.
+
+### P1: Bank, items and action completion
+
+Source: primarily #935, with shared-operation changes in #1005/#1013 and the
+later bank/shop extractions. Local owners: `rs2004/bank.py`, `items.py`,
+`dialogue.py`, `reach.py`, `tabs.py`, `random_events.py`, `catalogs/partner.py`
+and `upkeep.py`.
+
+Implement or adapt:
+
+1. `bank.deposit_x_by_id(id, count)` with correct All/1/5/10/X selection,
+   count-dialog handling, closure detection and acknowledged inventory delta.
+   Bound partial failures; never report success merely because an action queued.
+2. Optional deposit batching, defaulting to the current serial behavior and
+   bounded to the supported operation budget. Deduplicate IDs, re-read changed
+   slots/counts and stop when a batch makes no progress.
+3. Shared exact-ID equipping, respecting the native inventory model while the
+   bank is open. Reuse withdrawal-to-target and nearest-bank helpers where useful.
+4. Readiness consumers that accept a confirmed empty bank without accepting an
+   unread bank. Replace extra sleeps only when an existing acknowledgement
+   already establishes completion.
+5. Bounded scene-target lookup, dialogue continuation/choice completion,
+   shop-restock waiting and shop batch completion. A full batch may return at
+   once; partial batches still need settling before quantities are recounted.
+6. Hazard disappearance checks and bot-provided stall details in restart/log
+   reasons. Compare startup/resume with the native gate before adding code.
+
+Acceptance: empty versus delayed bank snapshots; same-name/different-ID items;
+count-dialog refusal; bank closure; partial/unchanged deposit batches; failed
+equipping; partial shop updates; delayed dialogue and scene targets; random-event
+interruption; early hazard disappearance and timeout. Exercise meaningful cases
+inside pocketpy, with fake-server coverage where acknowledgements cross C++.
+
+### P2: Navigation correctness and transport data
+
+Source: #935, #1074 (`d48ead09`), #1253 (`c939612d`) and relevant navigation-tool
+integrity changes. Local owners: `src/Game/Nav/`, `src/Game/Map/`,
+`NavigationBindings`, `rs2004/navigation.py`, `traversal.py`, `walkgeom.py`,
+`tools/nav/export_rs2b0t.ts` and `data/nav/`.
+
+Implement or adapt:
+
+1. Reproduce #1074 with synthetic maps: a cheaper nearby shortcut must win even
+   when a legal teleport exists. Cover chained shortcuts whose first landing is
+   farther from the goal, policy-disabled transports, changed essence returns,
+   different floors, blocked goals and expansion limits. Start with a provably
+   admissible lower bound; port the more elaborate shortcut-aware bound only
+   when tests and native route measurements justify it.
+2. Carry quest points through `NavState_s`, `NavRequires_s`, their serializers,
+   snapshot bindings and the special-crossing executor. Gate both Champions'
+   Guild directions consistently with the inspected server content, including
+   unknown/below-threshold state. Test 31 and 32 QP and exact landing behavior.
+3. Support retry landing metadata for Brimhaven stepping stones and log balance.
+   Recognize the failure landing before retrying and keep retry budgets bounded.
+4. Compare the removed staircase entries and generated approach/reverse rules
+   with local cache collision and engine placements. Retain local stair fixes,
+   Observatory dialogue, tomb, web and other validated additions.
+5. Add one native bounded local reach search reused during each route decision,
+   exposed as `reachability.route_probe` or an equivalent batch query. Honor
+   `max_steps`; invalidate the probe after movement or collision/scene changes.
+   Preserve exact versus adjacent reachability and loaded-scene bounds.
+6. Adopt arrival-boundary polling where it saves a tick without skipping movement
+   acknowledgement. Keep unreachable outcomes, failed teleport suppression,
+   crossing blacklists and route-funding recovery intact.
+
+Generate candidate graph files to an ignored scratch directory. Validate all
+files and local corrections before replacing tracked outputs; a failed export
+must preserve the last good dataset. The application does not need the upstream
+collision-pack worker or raw-map generator, but imported edge provenance must
+reflect their validated output.
+
+Acceptance: focused `WorldPathFinderTests`, `NavRequirementsTests`, navigation
+JSON/data tests, local reach tests and embedded walker/crossing specs; real-cache
+route checks for available revisions. Measure representative native route
+costs/expansions and shared-loop impact before accepting performance claims.
+Live checks cover the guild gate, a failed agility crossing and a local corrected
+route, using scratch accounts.
+
+### P3: Quest behavior and shared contracts
+
+Source: #935/#1005/#1013/#1311 and later quest helpers/catalog consolidations.
+Local owners: `rs2004/quests/engine/`, `quests/exec/`, `quests/defs/`,
+`quests/journal_text.py`, `gear.py` and `food.py`.
+
+Implement or adapt:
+
+1. Compare snapshot helpers, exact-ID bank planning, journal readers, step
+   builders and gear/food retention with existing collaborators. Preserve unknown
+   bank state, unnoted quantities, equipment-slot occupancy, reserved slots and
+   per-VM isolation. Keep unneeded constructor-only helpers internal or record
+   exact replacement mappings rather than adding public wrappers.
+2. Apply ready-bank handling to QuestEngine. Reconcile shared dialogue/scene waits
+   across quest legs while retaining timeouts, cancellation and truthful outcomes.
+3. Temple of Ikov: support usable strung yew/magic bows by ID; require the actual
+   bow's Ranged level; retain ice arrows and bridge weight rules. Do not mark
+   preparation complete while bank/journal state is unknown, or require the
+   original bow after the warrior stage.
+4. Death Plateau: reconcile resumed supply requirements, Harold's room/dialogue,
+   mechanism and secret-path changes with our later local fixes. Preserve
+   iron-bar acquisition and tests from [#139](https://github.com/ineedbots/lc-headless/issues/139).
+5. Family Crest/Chronozon: compare spider interference, spell/style selection and
+   dialogue recovery. Compare barcrawl read retries, Digsite tray behavior and
+   the additional buy-step alternative with their existing local outcomes.
+6. Review the remaining quest diffs by actual behavior. Shared lookups for nails,
+   food, tiered equipment, pickaxes, bows and jungle herbs must retain each
+   quest's thresholds and item identity. Preserve local Watchtower and paired
+   Hero's Quest fixes; avoid wholesale retranslating finished definitions.
+
+Acceptance: snapshot/decision cases plus runtime success, refusal, missing supply,
+interrupted dialogue and restart outcomes for changed legs. Use the existing
+`Scene` harness. Rerun the affected live quest phases at 600 ms, particularly
+Ikov, Death Plateau, Family Crest and Watchtower; retain current E2E evidence for
+untouched definitions. A helper extraction alone does not require replaying all
+63 quests before every PR, but final integration must exercise the full embedded
+quest suite.
+
+### P4: Combat, autocast and clue lifecycle
+
+Source: #935, #1311 and relevant shared combat extractions. Local owners:
+`rs2004/tabs.py`, `hunting/`, `clues/`, bot task helpers and the corresponding
+combat scripts.
+
+Implement or adapt:
+
+1. Add `minimum` melee style, resolving current levels on each selection. Ties
+   prefer Attack, then Strength, then Defence. Prefer Controlled/shared XP when
+   a weapon lacks the lowest skill's dedicated style, then the supported defensive
+   fallback. Preserve existing explicit-style behavior.
+2. Share autocast arming with bounded staff-tab attachment wait and retry/backoff.
+   Apply target-aware dragon melee style before attacks and after equipment changes.
+3. AutoFighter: track the engaged NPC identity and death separately from stale
+   combat state; reacquire after eating/potions; reattack stalled fights; bank
+   before an unprepared travel; report actual kills once. Add optional boost
+   potions, preserving food/escape-cast slots and all potion dose sizes.
+4. Add shared bank-teleport stock/cast/depart behavior using P1's exact deposits
+   and P2's legal route selection. Preserve activity rune reserves, restore only
+   temporary withdrawals after failure, honor origin restrictions and fall back
+   to walking. Apply it where upstream changed combat/agility trips.
+5. Port clue requirement reporting and the `requirements-needed` handoff, bounded
+   final retry and optional discard behavior. Restore stripped gear before handing
+   control back. Suppress re-looting a discarded clue at its tile for the intended
+   cooldown. Keep standalone behavior compatible; AccountLeveler opts in.
+6. FireGiant must favor the NPC actually attacking the player and eat the last
+   carried food when required. Propagate shared eating/style/loot-name behavior
+   to JiveDragons/JiveDemons/JiveKBD, GreenDragon, MossGiant and other affected
+   fighters without losing local death/safespot handling.
+
+Acceptance: style ties and spear fallback; delayed staff tab; NPC disappearance
+and slot reuse; kill/death distinction; potion interruption; food/rune depletion;
+failed teleports with exact rollback; clue completion, prerequisites, abandonment,
+gear restoration and repeat-loot suppression. Include existing guardian and
+dragon/KBD scenarios. Live AutoFighter/FireGiant runs must show multiple fights,
+last-food handling and a completed restock cycle at normal tick speed.
+
+### P5: Existing production and travel bots
+
+Source: #935/#1013/#1311, #1071, #1108 and subsequent shared catalog/helpers.
+
+- **SmithingBot:** three bars per chainbody, exact hammer identity and finished
+  warhammer deposit. Test fewer than three bars and a backpack containing only a
+  warhammer whose name includes "hammer".
+- **BankFletcher:** ready-bank decisions and final carried strings in string and
+  cut+string modes. Use one readiness rule without changing depletion/finish reasons.
+- **Bank standing production:** compare Alcher/Superheater shared magic behavior,
+  fire-staff selection, cast/ore batch sizing, PotionMaker bank recipes, GemCutter
+  and HerbCleaner eligibility, jewellery counts, tanned-leather IDs and Withdraw-X
+  choice. Share calculations that affect both planning and actual withdrawals.
+- **Gathering:** preserve/port flax pocket escape, spinning-wheel progress and
+  ladder operations; fire-plot wait/space decisions; target and tool acquisition;
+  GnomeMagicChopper's full-pack fruit handling. Keep
+  [#59](https://github.com/ineedbots/lc-headless/issues/59)'s chopped-count concern
+  distinct unless the reviewed change demonstrably resolves it.
+- **Agility:** Brimhaven teleport restock, settled-failure retries, training hops
+  and intact plank-row selection. Re-read entry/outer plank state before each
+  click. Shared Gnome/Wilderness lap tracking must preserve finishing the current
+  lap and our recovery behavior. Compare Edgeville monkey-bar restocking too.
+- **Runecrafting:** JiveRC Solo mode and law-rune travel, including banking worn
+  and carried forbidden Entrana gear, noted essence accounting and owned talisman
+  requirements. Preserve existing paired Cosmic/Mule behavior.
+- **MuleDepot:** verify our existing empty/unsupplyable-batch advancement against
+  #1050; add code only for an uncovered behavioral difference.
+
+Acceptance: focused embedded regressions for changed depletion, partial-load,
+full-pack, interrupted batch and travel cases. Live scratch scenarios cover
+chainbody/warhammer banking, final-string loads, Brimhaven plank selection,
+Gnome fruit pack pressure and a solo law-rune cycle. Reuse current pair harnesses
+when changing mule or runner paths.
+
+### P6: Market core and trade verification
+
+Source: #935, #1088, #1103, #1126, #1154 and later market alias/set helpers.
+Local owners: `rs2004/market/`, `trade.py`, `catalogs/partner.py`,
+`scripts/bots/market_maker.py` and `jive_market_dumper.py`.
+
+Unify applicable spread, eligible-price-row and sale-quantity calculations across
+quotes and appraisals. Support the rune plateskirt set alternative and consistent
+item/plural normalization. Batch MarketMaker deposits while retaining its float;
+batch MarketDumper offers and verify quantities on confirmation and receipt.
+Keep same-name/noted item selection and all existing partner/price/quantity checks.
+Shared shop price curves must preserve current rounding and buyout budgets.
+
+Acceptance: simulated quote/import/alias/set cases, partial fills, same-name IDs,
+interrupted trades, bank withdrawals and exact receipt. Use paired scratch bots
+for protocol acceptance; do not use public player trades as test fixtures.
+Browser order-book editors, price-book panels and desktop storage are excluded.
+
+### P7: AccountLeveler in three implementation slices
+
+Source: principally #935, with the final shared calculations from #1013/#1311
+and #1318. Local owners: `scripts/bots/account_leveler/`, `leveler.py` and
+[account-leveler.md](../scripting/account-leveler.md).
+
+**Controller and training:** extend the target range to 70; port higher-level
+recipes, banked alchemy/superheat selection, prayer/bone policy, potion production,
+helmets/rune upgrades, dragonhide/bow selection and law-talisman recovery. Honor
+real preparation budgets, exact IDs and shared recipe quantities. Reconcile
+upstream task rotation with our progression/funding behavior; keep needed
+prerequisites queued under their original objective. Add crowd detection and
+persistent camp cooldowns, pausing detection for banks/clues and preserving the
+upstream exceptions for fishing/Wilderness dragon hunting. Preserve state loading
+from older progress records and the current funding/death/lap recovery fixes.
+
+**Hard clues:** prioritize eligible banked clues/caskets at bank checks; add a
+hard-clue farming mode, camp and melee/gear goals, requirement-driven training,
+supported quest preparation and wilderness policy. Use P4's explicit handoff;
+blocked requirements must permit another plan, and failed trails must not produce
+an endless discard/re-loot loop.
+
+**Optional market supply:** generalize the existing optional axe purchase to
+supported supply purchases, affordability/reserves, whole-lot/partial-fill policy
+and persistent seller cooldowns. Add supplier-only and opt-in post-target sales,
+production rotation, thousand-unit lots and resource reserves. Keep each behavior
+conditional on a known supported world/partner and allow ordinary training when
+the seller is absent. Do not require a player market for the planner to work.
+
+Acceptance: pure planner decisions and controller/runtime outcomes for old state
+records, blocked suppliers, crowding, target/session transitions, real supplied
+quantities, utility magic, potion doses, prerequisite recovery, clue lifecycle and
+failed sales. Run separate normal-tick scratch scenarios for 60-70 progression,
+a hard trail with a missing prerequisite, crowd relocation and paired market
+supply. Report any methods that remain unavailable on older revisions.
+
+### P8: Shades of Mort'ton minigame
+
+Port the new bot as `scripts/bots/shades.py` with a cohesive
+`shades_of_mortton/` package, following the `leveler.py` naming precedent so
+pocketpy distinguishes the entry file from its package. Reusable
+operations belong in the embedded stdlib; bot-specific policies stay with the bot.
+
+Preserve the upstream prerequisites: Firemaking 80, Hitpoints 50, completed
+Shades of Mort'ton and Priest in Peril, and a melee weapon/armour setup. Additional
+gathering skills are required only when their missing supplies must be sourced.
+Implement local supply gathering/shopping, serum, temple repair/access and sacred
+oil, pyre processing, tiered shade combat, key progression, silver-chest runs and
+loot processing. Prayer potions and high alchemy remain explicit settings with
+their current upstream defaults; expose useful progress through headless reports.
+
+Acceptance: translate relevant upstream policy and controller outcomes into
+pocketpy specs, including pack pressure, oil/dose combination, interrupted temple
+work, unavailable supplies, combat/death and chest/key transitions. Live scratch
+acceptance must complete a self-supplied expedition through pyres and a silver
+chest, followed by restocking, at 600 ms. Keep this separate from proving the
+existing Mort'ton quest completes.
+
+### P9: Catalogs, audit and final acceptance
+
+Update exporters and shared tables only as their consumers are implemented.
+Compare candidate output against the current data and engine corrections; avoid
+unrelated regenerated churn. Preserve data sources and exact upstream SHAs.
+Consolidated bows, dragonhide, gems, herbs, potion secondaries, smelting quantities,
+bank stands and cooking/gathering locations should have one appropriate local
+source, with revision-aware availability where needed.
+
+Resolve the 205 audit findings individually. Add narrow replacement mappings for
+native or differently named helpers and narrow browser exclusions for the new
+worker/decode/URL-setting surfaces. Do not hide gameplay gaps in a blanket
+allow-list. Check new bot presence explicitly because the name audit alone does
+not prove a runnable port. Shared fixture refactors and TypeScript declarations
+do not require matching C++/Python abstractions.
+
+Keep API review and data provenance distinct: update the reviewed endpoint after
+all commits have a disposition; advance the implemented/data checkpoint only
+after the accepted work and corresponding data are validated. If a feature is
+deferred, record its commit/package and issue explicitly before claiming the
+range is handled.
+
+## Validation and delivery
+
+Use focused existing runtime specs during each package, then the relevant normal
+Debug and Release suites. Build/setup, optional cache variables, coverage and
+test selection follow [Building.md](../Building.md); C++ changes also require a
+manual [blank-line review](CONVENTIONS.md#blank-lines).
+
+```text
+cmake --preset windows-msvc
+cmake --build --preset windows-debug --parallel
+ctest --preset windows-debug --output-on-failure
+cmake --build --preset windows-release --parallel
+ctest --preset windows-release --output-on-failure
+python -I tools/port/lint.py src/Script/Stdlib scripts tests/Stdlib
+python -I tools/port/coverage.py ../rs2b0t --all
+python -B -m unittest discover -s tools/port
+```
+
+Run Linux Debug/Release CI as applicable, plus the established native coverage,
+stdlib coverage and sanitizer workflows for affected native code. New or split
+embedded stdlib files must meet the existing 95% per-file coverage floor. Bot
+scripts are outside that trace and need outcome-based runtime tests of their own.
+Update stubs, public reference pages and the changelog with delivered behavior.
+
+For live acceptance, use the [existing E2E setup](../../e2e/README.md) with
+scratch configuration/accounts. Record client/upstream/engine SHAs, revision,
+600 ms tick duration, seeded prerequisites and logs. Cache tests skipped without
+their variables are not cache-backed evidence. Keep old-revision smoke routes
+and unsupported-content outcomes in scope without promising content that those
+revisions do not contain.
+
+The original planning review used static source/history comparison and the export
+audit above. Implementation validation for the first P1/P2 slice is tracked in
+[#166](https://github.com/ineedbots/lc-headless/issues/166): Debug builds, focused
+Release tests, the embedded bank/equipment cases, the ordinary stdlib suite and
+revision-289 real-cache routes. Native format and Python dialect checks pass.
+The parallel Debug suite encountered a one-second quest-import watchdog timeout;
+the complete ordinary stdlib suite then passed separately (1,489 assertions).
+The complete ported suite passed in Release (2,927 assertions). The parallel
+Debug run completed all 1,039 registered checks but failed the ordinary stdlib
+import watchdog and timed out the aggregate ported suite at 300 seconds, with
+AccountLeveler selection specs reporting watchdog deadlines. These Debug results
+remain unresolved; the separate passes do not make the full Debug run green.
+The complete Release application, library and test runner now build after the
+running binary was stopped. The remaining 1,038 Release CTest checks pass with
+the ported Python aggregate tested separately. The selected Debug AccountLeveler
+integration file passes in isolation without changing watchdog limits; the prior
+aggregate Debug failure is still recorded. New action-completion, autocast and
+native stall-restart tests pass in both Debug and Release.
+The updated complete Release ported aggregate passes with 2,934 assertions; the
+ordinary stdlib suite passes with 1,491. Full dialect lint and pinned formatting
+also pass. Detailed slice results are recorded in #166.
+Coverage, Linux and live acceptance remain outstanding.

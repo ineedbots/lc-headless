@@ -47,6 +47,14 @@ MIN_FLEE_DIST = 4
 RING_STEP = 2
 
 
+def _loc_hazard(id):
+    if id == GAS_CHEST_LOC_ID:
+        return 'poisonous gas'
+    if id in SMOKING_ROCK_IDS:
+        return 'smoking rock'
+    return None
+
+
 def _chebyshev(ax, az, bx, bz):
     return max(abs(ax - bx), abs(az - bz))
 
@@ -478,7 +486,16 @@ class _RandomEvents:
             if _core.is_reachable(tile.x, tile.z):
                 yield from direct_navigator.walk_to(tile, 1, 15000)
                 break
-        yield from execution.delay_ticks(60)
+        def disappeared():
+            if not game.ingame() or at is None:
+                return False
+            location = at
+            if name == 'whirlpool':
+                return not npcs.query().id(*WHIRLPOOL_NPC_IDS).where(lambda npc: npc.tile() == location).exists()
+            hazard = name
+            return not locs.query().where(lambda loc: loc.tile() == location and _loc_hazard(loc.id) == hazard).exists()
+
+        yield from execution.delay_until_ticks(disappeared, 60)
         return True
 
     def _hijack(self, say):

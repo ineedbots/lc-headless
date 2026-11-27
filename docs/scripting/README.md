@@ -192,7 +192,8 @@ For working on a script, `--watch` reloads it whenever you save it, and `--debug
 | `WRONG_SIDE` | [walking](walking.md#game_messages) |
 | `deposit_all_except`, `deposit_matcher`, `matches_common_bank_loot`, `is_disposable_gather_junk`, `withdraw_op` | [bank](bank.md#deposit-rules) |
 | `parse_bank_strategy`, `should_bank_now`, `resolve_bank_open_route`, `open_bank_access`, `purge_pack_at_bank`, `bank_pace`, `bank_pace_ticks`, `wait_bank_ready`, `withdraw_coins` | [bank](bank.md#helpers) |
-| `shop_op_batch`, `parse_trade_partner_header` | [shops-and-trades](shops-and-trades.md) |
+| `shop_op_batch`, `buy_with_restock_wait`, `parse_trade_partner_header` | [shops-and-trades](shops-and-trades.md) |
+| `find_scene_target` | [waiting](waiting.md#find_scene_targetread-max_ticks2) |
 | `parse_duel_partner_header`, `fight_arena_at`, `in_duel_challenge_area`, `clue_duel_name`, `leave_clue_duel` | [shops-and-trades](shops-and-trades.md#duel) |
 | `sort_bank`, `plan_bank_sort`, `sortable_bank_items`, `find_quest_junk` | [bank](bank.md#sorting-the-bank) |
 | `parse_combat_style`, `try_parse_combat_style`, `parse_interface_combat_style`, `resolve_combat_style`, `parse_range_style`, `describe_combat_style`, `resolve_split_combat_settings` | [side-tabs](side-tabs.md#combat-style-functions) |
@@ -203,4 +204,4 @@ For working on a script, `--watch` reloads it whenever you save it, and `--debug
 
 ### Hooks
 
-Lifecycle: `on_start`, `on_stop`, `on_pause`, `on_resume`, `on_progress_report` ([script-structure](script-structure.md#lifecycle-hooks)). Upkeep: `grind_targets`, `ignored_randoms`, `lamp_skill`, `recovery_anchor` ([upkeep](upkeep.md)). Events: `on_<event>` for each [event](events.md#the-full-list-of-names).
+Lifecycle: `on_start`, `on_stop`, `on_pause`, `on_resume`, `on_progress_report` ([script-structure](script-structure.md#lifecycle-hooks)). Upkeep: `grind_targets`, `ignored_randoms`, `lamp_skill`, `recovery_anchor`, `stall_details` ([upkeep](upkeep.md)). Events: `on_<event>` for each [event](events.md#the-full-list-of-names).

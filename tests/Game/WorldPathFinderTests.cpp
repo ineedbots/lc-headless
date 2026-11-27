@@ -293,6 +293,27 @@ TEST_CASE("WorldPathFinder plans a teleport only when the policy and the account
     CHECK(fixture.Find(At(1, 1), At(60, 1), options).cost == 59);
 }
 
+TEST_CASE("WorldPathFinder prefers a cheaper shortcut even with a teleport available", "[WorldPathFinder]")
+{
+    const auto cache = MakeCache();
+    const auto navigation = Navigation{cache, R"json([
+        {"kind":"shortcut", "from":{"x":3201,"z":3211,"level":0},
+         "to":{"x":3250,"z":3210,"level":0}, "cost":1,
+         "locName":"Tunnel", "action":"Enter"}
+    ])json",
+                                       R"json([
+        {"teleportId":"goal", "family":"spell", "to":{"x":3250,"z":3210,"level":0}, "cost":10}
+    ])json"};
+    const auto shortcuts = GENERATE(true, false);
+    auto options = NavFindOptions_s{};
+    options.policy.useTeleports = true;
+    options.policy.useShortcuts = shortcuts;
+
+    const auto path = WorldPathFinder::FindPath(navigation, At(1, 10), At(50, 10), options);
+    REQUIRE(path.ok);
+    CHECK(path.cost == (shortcuts ? 2 : 10));
+}
+
 TEST_CASE("WorldPathFinder ends beside a goal that can't be stood on, and reports what stops it", "[WorldPathFinder]")
 {
     const auto fixture = Fixture{};

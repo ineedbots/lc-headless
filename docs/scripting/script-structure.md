@@ -115,6 +115,7 @@ Override these to change how the client's upkeep treats the bot. A module-level 
 | `ignored_randoms()` | `[]` | Random-event names to leave alone. See [Random events](upkeep.md#random-events) for the names |
 | `lamp_skill()` | The [Global](settings.md#global-settings) `lamp_skill`, `'strength'` by default | The skill a genie's lamp is rubbed for |
 | `recovery_anchor()` | `None` | Where the bot works, as a `Tile`, for the [stall guard](upkeep.md#the-stall-guard) to walk back to. `None` means restart the bot instead |
+| `stall_details()` | `''` | Short synchronous diagnostic context for the [stall guard](upkeep.md#the-stall-guard), included in its log and restart reason |
 
 ## `LoopingBot`
 

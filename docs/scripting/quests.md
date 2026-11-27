@@ -15,6 +15,7 @@ Each step takes a `log` function for its progress lines, such as a bot's `self.l
 | `talk_through(npc_name, prefer, log, gap_ms=None)` | **Wait.** `open_dialogue`, then `drive_dialog`. `True` once the dialogue closed |
 | `open_dialogue(npc_name, log)` | **Wait.** Talks to the nearest NPC of that name with a Talk option, opening a door it stands behind. `True` once a dialogue is up |
 | `drive_dialog(prefer, log, gap_ms=None)` | **Wait.** Clicks through the open dialogue, choosing the first option holding a `prefer` fragment, and the last option when none does, until the dialogue closes or stays quiet for `gap_ms` (1.5 seconds by default, `DIALOG_GAP_MS`). Stops when a random event is pending |
+| `after_dialogue_action(advanced, fallback_ticks)` | **Wait.** Continues immediately when an acknowledged action already exposed the next continuation or option page; otherwise waits `fallback_ticks`. Shared by the dialogue drivers |
 | `talk_strict(npc_name, prefer, log)` | **Wait.** Like `talk_through`, but stops instead of guessing when no option matches: several ogres offer "I have come to kill you" as the alternative |
 | `talk_choosing_by(npc_name, rules, prefer, log)` | **Wait.** For a dialogue whose right answer depends on what the NPC said: the first `LineRule` whose `when_line` is in the NPC's last line picks the option, else `prefer` does, else it stops |
 | `pick_preferred(options, prefer)` | The first option holding a preferred fragment, trying the fragments in order, by part and without regard to case, or `None` |

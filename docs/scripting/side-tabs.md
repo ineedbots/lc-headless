@@ -131,7 +131,7 @@ Autocasting from a staff.
 |---|---|
 | `autocast.armed()` | Autocast is on |
 | `autocast.staff_tab_attached()` | The combat tab is a staff's, with its Choose Spell button |
-| `autocast.arm(spell, log=None)` | **Wait.** Opens the spell chooser, chooses `spell`, and turns autocast on, waiting up to 3 seconds at each step. `False`, with a line to `log`, when the spell isn't an autocast spell, no staff is wielded, or your Magic level is too low |
+| `autocast.arm(spell, log=None)` | **Wait.** Waits up to 3 ticks for a newly wielded staff's combat tab, then opens the spell chooser, chooses `spell`, and turns autocast on, waiting up to 3 seconds at each step. `False`, with a line to `log`, when the spell isn't an autocast spell, no staff is wielded, or your Magic level is too low |
 
 `AUTOCAST_SPELLS` lists the spells, in the chooser's order: `'wind strike'`, `'water strike'`, `'earth strike'`, `'fire strike'`, `'wind bolt'`, `'water bolt'`, `'earth bolt'`, `'fire bolt'`, `'wind blast'`, `'water blast'`, `'earth blast'`, `'fire blast'`, `'wind wave'`, `'water wave'`, `'earth wave'`, `'fire wave'`.
 

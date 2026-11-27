@@ -7,6 +7,11 @@ is promoted to `master` and its CI checks pass.
 
 ### Highlights
 
+- Add exact-ID bank deposits and equipping, optional bounded deposit batches,
+  and correct route selection when a cheaper shortcut competes with a teleport.
+- Resume acknowledged dialogue, shop and handoff actions sooner, wait for delayed
+  scene targets and staff tabs, and include bot context in stall restart reasons.
+
 - Subscribe to live account progress reports over the optional HTTP listener's
   WebSocket endpoint, with snapshots, filters and bounded delivery.
   Receive live logout completion events, including temporary relogs and

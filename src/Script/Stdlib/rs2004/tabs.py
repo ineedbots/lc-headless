@@ -500,7 +500,8 @@ class _Autocast:
         if wanted not in AUTOCAST_SPELLS:
             say(f'{repr(spell)} is not an autocast spell')
             return False
-        if not self.staff_tab_attached():
+        attached = yield from execution.delay_until_ticks(self.staff_tab_attached, 3)
+        if not attached:
             say('the combat tab is not a staff\'s: is a staff wielded?')
             return False
         staff_tab = _tab(COMBAT_TAB)

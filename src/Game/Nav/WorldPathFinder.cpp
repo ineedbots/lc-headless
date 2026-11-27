@@ -439,8 +439,7 @@ namespace
                 return std::max(0, Chebyshev(x, z, goal.x, goal.z) - goalSlack);
             };
 
-            // The cheapest teleport and the walk from its landing is a lower bound from anywhere, since a
-            // teleport works from any tile; without one, long hops make the walking distance an overestimate.
+            // A teleport's landing walk is a lower bound only when no transport can shorten that walk.
             auto teleportFloor = std::optional<s32>{};
             for (const auto& hop : m_teleports)
             {
@@ -450,13 +449,18 @@ namespace
 
             const auto heuristic = [&](s32 x, s32 z)
             {
+                if (m_graph.HasLongEdges())
+                {
+                    return 0;
+                }
+
                 const auto walk = distance(x, z);
                 if (teleportFloor)
                 {
                     return std::min(walk, *teleportFloor);
                 }
 
-                return m_graph.HasLongEdges() ? 0 : walk;
+                return walk;
             };
 
             const auto push = [&](u32 node, s32 cost)

@@ -108,6 +108,10 @@ class AbstractBot:
         """Where the bot works, as a Tile, for the stall guard to walk back to; None to restart it instead."""
         return None
 
+    def stall_details(self):
+        """Optional diagnostic context included in stall logs and restart reasons."""
+        return ''
+
     def _dispose_subscriptions(self):
         for unsubscribe in self._subscriptions or []:
             unsubscribe()

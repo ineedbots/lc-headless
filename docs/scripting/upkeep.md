@@ -16,7 +16,7 @@ Once a server tick, the client asks `random_events` whether an event needs answe
 | Genie, drunken dwarf, mysterious old man, sandwich lady, frog | `'dialog'` | The NPC's name, lower case, such as `'genie'` | Talks to it and goes through the dialogue |
 | Strange plant | `'pick'` | `'strange plant'` | Picks its fruit once it can be picked |
 | A hostile event that has hit you: swarm, river troll, rock golem, zombie, shade, watchman, tree spirit | `'evade'` | The NPC's name, lower case | Runs 20 tiles away until it's gone, then walks back. It chases until you're 15 tiles from where it appeared |
-| Poisonous gas chest, smoking rocks, whirlpools | `'hazard'` | `'poisonous gas'`, `'smoking rock'` or `'whirlpool'` | Steps away and waits a minute |
+| Poisonous gas chest, smoking rocks, whirlpools | `'hazard'` | `'poisonous gas'`, `'smoking rock'` or `'whirlpool'` | Steps away, then waits for that hazard to disappear from its original tile, up to 60 ticks. An unread scene retains the wait |
 | An ent you're chopping | `'hijack'` | `'ent'` | Steps off it |
 | The mime's stage | `'mime'` | `'mime'` | Copies each emote he performs |
 | The maze | `'maze'` | `'maze'` | Opens the doors on the route to the centre, read from the cache's map, then touches the shrine |
@@ -87,7 +87,7 @@ def on_start():
 Watches for progress: a change of tile, any experience gained, or [`execution.note_progress()`](waiting.md#executionnote_progress). After the account's `stallMinutes` (10) without any, it steps in:
 
 - When the bot's `recovery_anchor()` gives a `Tile` that's more than 8 tiles away or on another level, it walks back there with `traversal.walk_resilient`.
-- Otherwise, or if that walk fails, it restarts the bot: `on_stop` with the reason `"the stall guard restarted the bot"`, then `BOT`'s `create()` makes a new bot and `on_start` runs again. A module's globals stay as they were.
+- Otherwise, or if that walk fails, it restarts the bot: `on_stop` receives the stall reason, including elapsed minutes, tile and optional `stall_details()` context. Then `BOT`'s `create()` makes a new bot and `on_start` runs again. A module's globals stay as they were.
 
 It steps in once, then not again for 15 minutes. Time spent logged out, a gap of more than 5 seconds between ticks (such as a relog), and time a random event takes aren't stalls. `"stallMinutes": 0` turns it off.
 
@@ -99,6 +99,10 @@ def recovery_anchor():
 ```
 
 A bot that waits a long time on purpose, such as a mule standing by a bank, should call `execution.note_progress()` while it waits.
+
+`stall_details()` is an optional bot method or module-level function returning a
+short string such as the camp and current target. The same diagnostic appears in
+the stall log and restart reason. It runs synchronously and cannot wait.
 
 ### `recovery_hints`
 

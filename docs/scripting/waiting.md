@@ -18,6 +18,13 @@ Calling a wait without `yield from` does nothing: it only makes a generator obje
 
 ## Functions
 
+### `find_scene_target(read, max_ticks=2)`
+
+**Wait.** Calls `read()` immediately, then once per tick while it returns `None`,
+up to `max_ticks` retries. Returns the target or `None`. Use after travel when an
+NPC or scenery may arrive a tick after the player. Available as a builtin and
+from `rs2004.reach`.
+
 ### `execution.delay(ms)`
 
 Waits at least `ms` milliseconds of wall-clock time. Gives `None`.
