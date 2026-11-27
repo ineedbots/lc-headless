@@ -50,6 +50,11 @@ for (const fix of STAIR_FIXES) {
         throw new Error(`stair fix for loc ${fix.locId} at (${fix.locX},${fix.locZ}) '${fix.action}' matches no edge`);
     }
     Object.assign(stair, fix.from ? { from: fix.from } : {}, fix.to ? { to: fix.to } : {});
+    // A corrected older row may now equal an existing valid approach. Keep the
+    // original valid row, as upstream does when removing the obsolete approach.
+    if (stairs.some((other: unknown) => other !== stair && JSON.stringify(other) === JSON.stringify(stair))) {
+        stairs.splice(stairs.indexOf(stair), 1);
+    }
 }
 
 const DOOR_DIR: Record<string, [number, number]> = { N: [0, 1], E: [1, 0], S: [0, -1], W: [-1, 0] };

@@ -41,6 +41,34 @@ TEST_CASE("Champions' Guild graph gates and scripted landings agree in both dire
     CHECK(directions == 2);
 }
 
+TEST_CASE("Champions' Guild has one corrected staircase edge in each direction", "[Navigation]")
+{
+    const auto text = FileUtils::ReadText(std::filesystem::path{RS2004_SOURCE_DIR} / "data" / "nav" / "edges.json");
+    REQUIRE(text.has_value());
+
+    const auto edges = nlohmann::json::parse(*text);
+    auto up = 0;
+    auto down = 0;
+
+    for (const auto& edge : edges)
+    {
+        if (edge.value("locX", 0) != 3188 || edge.value("locZ", 0) != 3355)
+        {
+            continue;
+        }
+
+        const auto ascending = edge.at("action") == "Climb-up";
+        ascending ? ++up : ++down;
+        CHECK(edge.at("locId") == (ascending ? 1722 : 1723));
+        CHECK(edge.at("from") == nlohmann::json{{"x", 3188}, {"z", ascending ? 3358 : 3354}, {"level", ascending ? 0 : 1}});
+        CHECK(edge.at("to") == nlohmann::json{{"x", 3188}, {"z", ascending ? 3354 : 3358}, {"level", ascending ? 1 : 0}});
+        CHECK(edge.at("cost") == 6);
+    }
+
+    CHECK(up == 1);
+    CHECK(down == 1);
+}
+
 // rs2b0t's shieldofarrav-doors.test.ts, on the exported graph this client actually uses.
 TEST_CASE("Shield of Arrav drives its locked doors while the street door stays routable", "[Navigation]")
 {

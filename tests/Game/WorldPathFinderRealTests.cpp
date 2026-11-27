@@ -151,6 +151,23 @@ TEST_CASE("WorldPathFinder enforces the real Champions' Guild quest point bounda
     }
 }
 
+TEST_CASE("WorldPathFinder uses the corrected guild staircase in both directions", "[RealCache]")
+{
+    for (const auto ascending : {true, false})
+    {
+        const auto from = NavPoint_s{.x = 3188, .z = ascending ? 3358 : 3354, .level = ascending ? 0 : 1};
+        const auto to = NavPoint_s{.x = 3188, .z = ascending ? 3354 : 3358, .level = ascending ? 1 : 0};
+        auto state = MakeState(0);
+        state.questPoints = 32;
+
+        const auto path = Find(from, to, state);
+        REQUIRE(path.ok);
+        CHECK(path.cost == 6);
+        CHECK(path.waypoints.back().point == to);
+        CHECK(Has(GetHops(path), ascending ? "Climb-up Staircase" : "Climb-down Staircase"));
+    }
+}
+
 TEST_CASE("WorldPathFinder leaves the essence mine by the portal back to the wizard who sent you in", "[RealCache]")
 {
     constexpr auto MINE = NavPoint_s{.x = 2910, .z = 4832, .level = 0};

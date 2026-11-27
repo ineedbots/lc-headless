@@ -22,6 +22,16 @@ overlays when run against the pinned baseline. They do not advance the overall
 data baseline. Guild gates and failure coordinates were checked against the local
 revision-289 server scripts; live acceptance for these overlays remains pending.
 
+The #935 removal of two obsolete Champions' Guild stair approaches is also
+reconciled. Applying our local fixes to the old baseline made those rows duplicate
+the valid inside-guild approaches. The exporter now drops a corrected row when
+an identical original row already exists. The graph keeps one edge per direction,
+between `(3188,3358,0)` and `(3188,3354,1)`, at cost 6. The other local corrections
+are preserved. All five files regenerate byte-identically from the pinned
+baseline and reviewed endpoint `2fb49e8a2a6f40878d7d68e4567eab09fe24a640` with our
+overlays. This is exported-data agreement, not an overall implementation or
+live-acceptance checkpoint. Revision-289 cache routes validate both directions.
+
 `minQuestPoints` is a numeric requirement on graph edges and guild crossings;
 route-state JSON uses `quest_points`, defaulting to zero when omitted from a
 supplied state. The crossing executor also checks the current quest points.

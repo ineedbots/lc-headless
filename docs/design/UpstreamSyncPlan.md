@@ -561,3 +561,33 @@ Both Windows build configurations and changed-file dialect/whitespace checks
 pass. Remaining validation and
 live/cross-platform acceptance are tracked in #166; earlier aggregate Debug
 failures are still recorded.
+
+
+### Transport and staircase data reconciliation
+
+Compared all five exported tables from baseline `27e57fa` and reviewed endpoint
+`2fb49e8a` in scratch directories. The remaining graph-data delta from #935 is
+the removal of two obsolete Champions' Guild approaches. Our local correction
+had already moved those endpoints inside the guild, leaving duplicate valid
+rows. The exporter now removes a corrected row when an identical original row
+exists, retaining one up and one down edge. Only those two duplicate rows were
+removed from tracked data; no unique edge, crossing, bank, teleport or danger
+zone changed. Both revisions now regenerate all five files byte-identically
+with the existing local overlays. The upstream `addEdges` approach/reverse
+compilation method is unchanged across the reviewed range.
+
+Added raw-data uniqueness/endpoint checks and revision-289 cache routes for both
+stair directions at cost 6. The Scavvo cache fixture now supplies its 32-point
+prerequisite explicitly and verifies refusal at 31, rather than relying on the
+empty account's snapshot. Scavvo, Observatory, Shilo tomb and Elemental Workshop
+cache corrections pass. Release native navigation/data/real-map cases pass
+10,056 assertions in 35 cases, plus 24 assertions in those four Python cache
+cases. Debug passes the combined 39 cases (10,080 assertions). Both full Windows
+build configurations, pinned formatting across 638 files, changed-spec dialect
+lint, whitespace and manual C++ spacing checks pass.
+
+This reconciles the reviewed transport/stair data delta and preserves the older
+regeneration baseline. It does not advance overall implementation parity or
+claim live acceptance. Remaining batch consumers, full latest suites, earlier
+aggregate Debug watchdog failures, coverage, Linux and live P2 acceptance remain
+open.
