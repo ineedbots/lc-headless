@@ -30,7 +30,7 @@ SWING_SETTLE_MS = 12000
 
 SETTINGS = {
     'loadout': LOADOUT_SETTING,
-    'food': SettingDef('string', FALLBACK_FOOD, 'Food', help='Food to eat and restock when the loadout does not specify food.'),
+    'food': SettingDef('string', '', 'Food', help='Food to eat and restock when the loadout does not specify food.'),
     'food_amount': SettingDef('number', 20, 'Food to withdraw', 5, 28),
     'min_food': SettingDef('number', 1, 'Bank below food count', 0, 28,
                            help='minimum food to have before heading into the dungeon; 0 = never bank for food (used at startup and during dungeon restocks)'),
@@ -97,9 +97,13 @@ def open_nearest_gate(log):
         log(f"Gate found but no \"Open\" action (actions: [{', '.join(gate.actions())}]); likely already open")
         return
     log(f'Opening gate: {ops[0]} @ {gate.tile().x},{gate.tile().z}')
-    gate.interact(ops[0])
-    # The gate swings before the walk goes through it.
-    yield from execution.delay_ticks(4)
+    tile = gate.tile()
+    if gate.interact(ops[0]):
+        def opened():
+            gate_tile = tile
+            return locs.query().name('Gate').action(ops[0]).where(lambda loc: loc.tile() == gate_tile).nearest() is None
+
+        yield from execution.delay_until_ticks(opened, 4)
 
 
 def climb_dungeon_ladder(log):
@@ -142,8 +146,11 @@ def exit_dungeon_to_surface(log):
             op = swing_op(bars.actions()) or (bars.actions()[0] if len(bars.actions()) > 0 else None)
             if op:
                 log(f"Swinging back: {op} on '{bars.name}' @ {bars.tile().x},{bars.tile().z}")
-                bars.interact(op)
-                yield from execution.delay(SWING_SETTLE_MS)
+                if not bars.interact(op):
+                    return False
+                settled = yield from execution.delay_until(lambda: game.tile() is not None and MONKEYBARS_APPROACH.distance_to(game.tile()) <= 1 and not game.animating(), SWING_SETTLE_MS)
+                if not settled:
+                    return False
     log('Exiting dungeon; approaching wilderness gate')
     yield from traversal.walk_resilient(WILDERNESS_GATE, radius=3)
     yield from open_nearest_gate(log)
@@ -183,8 +190,10 @@ class EatFood(Task):
             ate = yield from execution.delay_until(lambda: skills.effective('hitpoints') > before, 3000)
             if ate:
                 self.bot.eats += 1
-        # Eating has a 3-tick delay, so the next swing waits it out.
-        yield from execution.delay_ticks(3)
+                if self.need_eat():
+                    yield from execution.delay_ticks(3)
+            else:
+                return
 
 
 class BankAndRestock(Task):
@@ -372,7 +381,7 @@ class EdgevilleMonkeyBars(TaskBot):
             self.log('Death detected')
 
     def food_name(self):
-        return script_food(self.settings, self.settings.str('food', FALLBACK_FOOD))
+        return self.settings.str('food', '').strip() or script_food(self.settings, FALLBACK_FOOD)
 
     def restock_mode(self):
         return self.settings.str('restock_mode', RESTOCK_DEATH)

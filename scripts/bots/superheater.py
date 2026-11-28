@@ -4,7 +4,8 @@
 
 import _core
 from rs2004.execution import event_signal
-from rs2004.catalogs import STAFF_RUNES, ContinueDialog
+from rs2004.catalogs import ContinueDialog
+from rs2004.bank_magic import FIRE_STAVES, pick_fire_staff, funded_casts, recipe_batch
 
 BOOTH = {'name': 'Bank booth', 'op': 'Use-quickly'}
 MAGIC_TAB = 6
@@ -46,31 +47,14 @@ BLURITE = Recipe('Blurite', 13, [('Blurite ore', 1)])
 BAR_OPTIONS = [r.bar for r in RECIPES] + [BLURITE.bar]
 
 
-def _fire_staves():
-    # Why: Staff of fire comes first, so a bank that has one withdraws it before a battlestaff.
-    staves = [FIRE_STAFF]
-    for staff, runes in STAFF_RUNES.items():
-        if staff.lower() != FIRE_STAFF.lower() and len([r for r in runes if r.lower() == FIRE_RUNE]) > 0:
-            staves.append(staff)
-    return staves
-
-
-FIRE_STAVES = _fire_staves()
-
 SETTINGS = {
+    'use_fire_runes': SettingDef('boolean', False, 'Use fire runes instead of a staff'),
     'goldsmith_gauntlets': SettingDef('boolean', True, 'Goldsmith gauntlets'),
     'fast_bank': SettingDef('boolean', True, 'Instant bank leg'),
     'bar': SettingDef('string', 'Bronze', 'Bar to smelt', options=BAR_OPTIONS, help='withdraw plan + coal ratio are derived from this; cast onto the primary ore'),
     'natures': SettingDef('number', NATURES_DEFAULT, 'Nature runes to keep in the pack', NATURES_MIN, 1000,
                           help='topped up whenever the pack count drops below this; keep it above the casts-per-trip so a short bank stock never stalls the run'),
 }
-
-
-def pick_fire_staff(has):
-    for name in FIRE_STAVES:
-        if has(name):
-            return name
-    return None
 
 
 def recipe_for_bar(bar):
@@ -85,14 +69,14 @@ def ores_per_bar(recipe):
     return sum([per for _, per in recipe.ingredients])
 
 
-def bars_per_trip(recipe):
+def bars_per_trip(recipe, use_fire_runes=False):
     """Full bars a 27-slot trip makes: bronze 13, steel 9, mithril 5, rune 3."""
-    return SUPERHEAT_SLOTS // ores_per_bar(recipe)
+    return (SUPERHEAT_SLOTS - (1 if use_fire_runes else 0)) // ores_per_bar(recipe)
 
 
-def withdraw_set(recipe):
+def withdraw_set(recipe, use_fire_runes=False):
     """(ore, count) to withdraw for one trip."""
-    trips = bars_per_trip(recipe)
+    trips = bars_per_trip(recipe, use_fire_runes)
     return [(ore, trips * per) for ore, per in recipe.ingredients]
 
 
@@ -154,7 +138,7 @@ class EnsureGear(Task):
         self.bot = bot
 
     def validate(self):
-        return not must_yield() and pick_fire_staff(equipment.contains) is None
+        return not must_yield() and not self.bot.use_fire_runes and pick_fire_staff(equipment.contains) is None
 
     def execute(self):
         bot = self.bot
@@ -231,7 +215,7 @@ class Restock(Task):
         bot.status = 'restocking'
         if inventory.used() > 0:
             before = inventory.used()
-            yield from bank.deposit_all_matching(lambda name, id: name.lower() != NATURE_RUNE.lower())
+            yield from bank.deposit_all_matching(lambda name, id: name.lower() != NATURE_RUNE.lower() and not (bot.use_fire_runes and name.lower() == 'fire rune'))
             yield from execution.delay_ticks(1)
             cleared = before - inventory.used()
             if cleared > 0:
@@ -239,6 +223,11 @@ class Restock(Task):
         topped = yield from self.top_up_natures()
         if not topped:
             return
+        if bot.use_fire_runes:
+            casts = min(inventory.count(NATURE_RUNE), bars_per_trip(bot.recipe, True))
+            need = casts * 4 - inventory.count('Fire rune')
+            if need > 0:
+                yield from bank.withdraw_x('Fire rune', need)
         withdrawn = yield from self.withdraw_ores()
         if not withdrawn:
             return
@@ -247,7 +236,7 @@ class Restock(Task):
             bot.log('bank would not close; retrying')
             return
         bot.trips += 1
-        plan = ' + '.join([f'{n} {ore}' for ore, n in withdraw_set(bot.recipe)])
+        plan = ' + '.join([f'{n} {ore}' for ore, n in withdraw_set(bot.recipe, bot.use_fire_runes)])
         bot.log(f'restocked: {plan} + {inventory.count(NATURE_RUNE)} {NATURE_RUNE}s')
 
     def top_up_natures(self):
@@ -255,10 +244,18 @@ class Restock(Task):
         have = inventory.count(NATURE_RUNE)
         # Why: it tops up only when the pack can't cover the next trip; more than a trip's casts buys nothing.
         want = bot.natures - have
-        if have >= bars_per_trip(bot.recipe) or want <= 0:
+        if have >= bars_per_trip(bot.recipe, bot.use_fire_runes) or want <= 0:
             return True
+        ready = yield from bank.wait_ready(3500)
+        if not ready:
+            return False
+        if bank.count(NATURE_RUNE) == 0:
+            if have > 0:
+                return True
+            bot.request_finish(f'no {NATURE_RUNE}s in the bank')
+            return False
         taken = yield from bank.withdraw_x(NATURE_RUNE, want)
-        if taken:
+        if taken or inventory.count(NATURE_RUNE) > have:
             bot.log(f'topped up {NATURE_RUNE}s to {inventory.count(NATURE_RUNE)}')
             return True
         if inventory.count(NATURE_RUNE) == have and bank.count(NATURE_RUNE) == 0:
@@ -272,45 +269,22 @@ class Restock(Task):
 
     def withdraw_ores(self):
         bot = self.bot
-        for ore, count in withdraw_set(bot.recipe):
+        ready = yield from bank.wait_ready(3500)
+        if not ready:
+            return False
+        bars = recipe_batch(bot.recipe.ingredients, bot.funded_casts(), 26 if bot.use_fire_runes else 27, bank.count)
+        if bars == 0:
+            bot.request_finish(f'the bank cannot supply one {bot.recipe.bar} bar')
+            return False
+        for ore, per in bot.recipe.ingredients:
             if must_yield():
                 return False
-            if len(bot.recipe.ingredients) == 1:
-                before = inventory.count(ore)
-                sent = bank.withdraw(ore, 'Withdraw All')
-                landed = False
-                if sent:
-                    landed = yield from execution.delay_until(lambda: inventory.count(ore) > before, 3000)
-                if landed:
-                    return True
-                out = yield from bot.bank_truly_out_of([ore])
-                if out:
-                    bot.request_finish(f'no {ore} in the bank')
-                return False
-            before = inventory.count(ore)
-            ok = yield from bank.withdraw_x(ore, count)
-            got = inventory.count(ore) - before
-            if not ok or got == 0:
-                # The list can read 0 while it loads after an open or a deposit, so it checks first.
-                out = yield from bot.bank_truly_out_of([ore])
-                if not out:
-                    bot.log(f'withdraw of {ore} stalled but the bank list is still settling; retrying')
-                    return False
-                bot.log(f'no {ore} in the bank (wanted {count}); stopping')
-                bot.request_finish(f'no {ore} in the bank')
-                return False
-            if got < count:
-                out = yield from bot.bank_truly_out_of([ore])
-                if not out:
-                    bot.log(f'partial withdraw of {ore} but the bank list is still settling; retrying')
-                    return False
-                bot.log(f'WARNING: only {got}/{count} {ore} withdrawn; a partial recipe smelts the wrong bar')
-                bot.request_finish(f'only {got} {ore} in the bank')
+            took = yield from bank.withdraw_x(ore, bars * per)
+            if not took or inventory.count(ore) < bars * per:
                 return False
         return True
 
 
-# Why: Superheat Item goes on the primary ore once a bar, a cast at a time, until the ore is gone.
 class Smelt(Task):
     def __init__(self, bot):
         Task.__init__(self, label='smelt')
@@ -368,16 +342,18 @@ class BankBars(Task):
             bot.log('could not open the bank; retrying')
             return
         before = inventory.used()
-        yield from bank.deposit_all_matching(lambda name, id: name.lower() != NATURE_RUNE.lower())
+        yield from bank.deposit_all_matching(lambda name, id: name.lower() != NATURE_RUNE.lower() and not (bot.use_fire_runes and name.lower() == 'fire rune'))
         bot.log(f'deposited {before - inventory.used()} items (kept {inventory.count(NATURE_RUNE)} {NATURE_RUNE}s), bank left open')
 
 
 class Superheater(TaskBot):
+    use_fire_runes = False
     loop_delay = 400
 
     def on_start(self):
         s = self.settings
         self.recipe = recipe_for_bar(s.str('bar', 'Bronze')) or recipe_for_bar('Bronze')
+        self.use_fire_runes = s.bool('use_fire_runes', False)
         self.goldsmith = s.bool('goldsmith_gauntlets', True)
         self.fast_bank = s.bool('fast_bank', True)
         self.natures = s.num('natures', NATURES_DEFAULT)
@@ -437,18 +413,21 @@ class Superheater(TaskBot):
 
     # Why: a smelt needs the whole set of ore and a nature rune.
     def can_smelt_one(self):
-        return all([inventory.count(ore) >= per for ore, per in self.recipe.ingredients]) and inventory.count(NATURE_RUNE) > 0
+        return all([inventory.count(ore) >= per for ore, per in self.recipe.ingredients]) and self.funded_casts() > 0
 
     # Why: an open bank's list fills a moment after the open and again after each deposit, so 0 can be a list not
     # loaded yet; before stopping for want of something, it waits for the list and checks every name reads 0.
+    def funded_casts(self):
+        return funded_casts(inventory.count(NATURE_RUNE), inventory.count('Fire rune'), 4 if self.use_fire_runes else 0)
+
     def bank_truly_out_of(self, names):
-        settled = yield from execution.delay_until(lambda: bank.loaded(), 3500)
+        settled = yield from bank.wait_ready(3500)
         if not settled:
             return False
         return all([bank.count(name) == 0 for name in names])
 
     def fast_restock(self):
-        if not self.fast_bank or len(self.recipe.ingredients) != 1 or must_yield():
+        if self.use_fire_runes or not self.fast_bank or len(self.recipe.ingredients) != 1 or must_yield():
             return False
         side = bank.side_items()
         bar_name = (self.recipe.bar + ' bar').lower()

@@ -241,14 +241,14 @@ def stock_action(state, has_item, wait_timed_out):
         return 'retry-closed'
     if state == 'ready':
         return 'empty-confirmed'
-    return 'empty-unready' if wait_timed_out else 'retry-unready'
+    return 'retry-unready'
 
 
 def next_empty_reads(current, action):
     if action == 'ok':
         return 0
     # A ready list can still be the snapshot from before the deposit, so one miss isn't enough.
-    if action == 'empty-confirmed' or action == 'empty-unready':
+    if action == 'empty-confirmed':
         return current + 1
     return current
 
@@ -388,7 +388,7 @@ class BankTrip(Task):
                 bot.log('could not close the bank after withdraw — will retry')
 
     def list_state(self):
-        return bank_list_state(bank.is_open(), bank.loaded())
+        return bank_list_state(bank.is_open(), bank.ready())
 
     def missed(self, key, action, finished):
         """After a stock check that found nothing: retries, or stops once the bank's read empty enough times."""
@@ -411,7 +411,7 @@ class BankTrip(Task):
             bot.log('pack is only bow string — depositing to make room for unstrung')
         yield from bank.deposit_all_matching(deposit_all_except(keep))
         bot.trips += 1
-        arrived = yield from execution.delay_until_ticks(lambda: bank.loaded() or not bank.is_open(), LIST_WAIT_TICKS)
+        arrived = yield from execution.delay_until_ticks(lambda: bank.ready() or not bank.is_open(), LIST_WAIT_TICKS)
         if self.list_state() == 'closed':
             bot.log('bank window closed — will retry')
             return
@@ -487,14 +487,15 @@ class BankTrip(Task):
         if string_exact > 0:
             strings = [i for i in bank.items() if i.id == plan.string_id]
             string_item = strings[0] if len(strings) > 0 else exact_name(bank.items(), BOW_STRING)
-            action = stock_action(self.list_state(), string_item is not None, wait_timed_out)
+            action = stock_action(self.list_state(), string_item is not None or string_slots > 0, wait_timed_out)
             bot.note_empty(BOW_STRING, action)
             if action != 'ok':
                 self.missed(BOW_STRING, action, f"BankFletcher: bank is out of '{BOW_STRING}'")
                 return
-            took = yield from withdraw_exact(string_item, string_exact, lambda: bot.pack_count_by_id(plan.string_id), bot.log)
-            if not took:
-                return
+            if string_item is not None:
+                took = yield from withdraw_exact(string_item, string_exact, lambda: bot.pack_count_by_id(plan.string_id), bot.log)
+                if not took:
+                    return
         unstrungs = [i for i in bank.items() if i.id == plan.unstrung_id]
         action = stock_action(self.list_state(), len(unstrungs) > 0, wait_timed_out)
         key = f'unstrung:{plan.unstrung_id}'

@@ -640,12 +640,19 @@ balance across the backpack and bank. These options also support AccountLeveler 
 
 ## Bot feature settings
 
-### JiveRC and Cosmic runes
+### JiveRC, Solo and Law runes
 
 `bots/jive_rc.py` exposes the upstream JiveRC name alongside the supported `bots/nature_crafter.py`
 entry and saved settings. Select `Cosmic runes` and start in Zanaris or the Cosmic altar. Inside meetings
 require the matching talisman; the Dramen staff is retained during cleanup and deposits. Cosmic uses
 the exact altar map square and the Zanaris dialogue banker. `gobank` remains the console bank command.
+
+`mode='Solo'` crafts and banks without a partner, taking a full unnoted essence
+load. It needs an owned matching talisman and withdraws one from the bank when
+needed. `Law runes` uses Draynor bank and the Entrana ferry, requires 54
+Runecrafting for crafting, and banks worn/carried restricted gear before travel.
+Master/Runner retain paired deliveries; Solo ignores the periodic master-bank
+timer and stay-in-altar setting.
 
 ### Three-tick fly fishing
 
@@ -678,6 +685,20 @@ starts a fresh delivery run. Coordinated live acceptance is tracked in
 [#32](https://github.com/ineedbots/lc-headless/issues/32).
 
 ### Superheater and quest supply activities
+
+Alcher and Superheater accept `use_fire_runes` (default false), skipping staff
+acquisition. Low alchemy uses three fires, High uses five, and Superheat uses
+four per cast. Superheater reserves the extra rune-stack slot and withdraws
+whole ore sets limited by fuel and stock, including a final partial batch.
+Otherwise both prefer Staff of fire, then other fire-supplying staves.
+
+`rs2004.bank_magic` provides `pick_fire_staff(has)`,
+`funded_casts(natures, fires=0, fires_per_cast=0)` and
+`recipe_batch(ingredients, casts, slots, count)`. Ingredients are `(name, per)`
+pairs; the returned batch fits complete ingredient sets, supplied counts and
+funded casts. `rs2004.agility_course` shares `advance_course(bot, course)` and
+`resync_course(bot, course, name, label)` for hosts with `step`, `laps`,
+`current_name()` and `log()`; recovery remains with the course controller.
 
 Superheater's `goldsmith_gauntlets` setting defaults to enabled and requires the
 gauntlets when making gold. `fast_bank` defaults to enabled and combines the

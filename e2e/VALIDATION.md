@@ -1087,3 +1087,95 @@ The final clean serial collector passes 1,049/1,049 with a non-partial
 was partial because of one cache watchdog failure and is rejected; isolated
 and clean serial retries pass without changing the watchdog. Artifact index:
 `docs/design/UpstreamSyncPlan.md#p4-completion-checkpoint`.
+
+### Upstream P5 production and travel (2026-11-28)
+
+Local revision-289 engine `8b83cbc82145ba27a6beb4f2615b5e6ae1088359`,
+normal 600 ms ticks. Client parent commit
+`25d4c783c02652c9ea59d82c260eac0a2a1eb9aa` plus the uncommitted P5 changes;
+Release binary SHA256
+`e10441fd1a7f460be08af05f8a8f36392e900af84ac3afe69c39be437f1d9dd3`.
+Pinned upstream endpoint remains `2fb49e8a2a6f40878d7d68e4567eab09fe24a640`.
+
+The final seven-account run is `build/e2e/upstream-p5-final`, seed session
+`20261128T111114-seed-d488`, run `20261128T111239-run-502e`. Launcher exit 0;
+all seven accounts logged out cleanly. Times include the initial measured
+20-tick probe and final banking, excluding seed/login staggering.
+
+| Scenario | Scratch account | Result | Time taken |
+|---|---|---|---|
+| Steel chainbody | `p5c1010bsc` | Two chainbodies banked; two unusable bars banked; carried warhammer deposited | 39.594 s |
+| Steel warhammer | `p5c1010bsw` | Two new warhammers and the original product banked; actual hammer kept; two bars left | 39.596 s |
+| Final strings, string mode | `p5c1010bfs` | Three bows; no strings remaining; one bank trip | 16.198 s |
+| Final strings, cut+string | `p5c1010bfc` | Same, with no logs or strings banked | 16.808 s |
+| Brimhaven safe row selection | `p5c1010bpl` | Selected row 9558; stayed on plane 3; see stricter landing follow-up below | 16.809 s |
+| Gnome fruit pack pressure | `p5c1010bgf` | Full 28-slot pack with fruit/no logs banks and returns; 27 tool slots remain | 27.606 s |
+| Solo Law cycle | `p5c1010blw` | Worn sword/carried helmet banked; owned talisman withdrawn; ferry/altar/portal/bank return; 27 Law runes banked | 3 min 8.412 s |
+
+A stricter fresh plank/fruit follow-up in `build/e2e/upstream-p5-island`, seed
+`20261128T111554-seed-8f8d`, run `20261128T111702-run-8d5c`, also exited 0 with
+both clean logouts. `p5r779d67pl` landed idle at `(2770,9558,3)`, within two tiles
+of platform 6's centre, in 18.609 s; `p5r779d67gf` repeated the fruit bank/return
+in 27.609 s. The earlier selector-only probe used nearest-platform recognition,
+which can report platform 6 while still on the bridge; its 16.809 s is not a
+settled island-landing time. The stronger harness explicitly waits for landing.
+
+Only fresh characters were seeded. Levels and supplies are explicit in
+[the rerun guide](upstream_production/README.md). No NPC/loc world state was
+changed. The fruit host marks gear prepared so gear acquisition cannot clear
+pack pressure before the normal bank decision. These are prepared transition
+checks, not endurance or natural skill progression. Paired Cosmic/Mule paths
+were retained and regression-tested; no new paired-live acceptance is claimed.
+No older-revision live content acceptance is claimed.
+
+Rejected/superseded probes remain available:
+
+- `build/e2e/upstream-p5-initial`, run `20261128T110409-run-8be6`, launcher exit 1:
+  the plank wrapper attempted unsupported dynamic class creation. Passing
+  individual production/Law markers do not make this a group pass. The initial
+  fruit pack was cleared by gear preparation and is not isolated fruit evidence.
+- `build/e2e/upstream-p5-recovery`, run `20261128T110733-run-4363`, clean launcher
+  pass for corrected fruit handling and plank selection; superseded by the
+  stronger settled-landing run above.
+- `build/upstream-p5-build-course.log` failed to link the live mapped executable.
+  The owned generated executable was renamed inside the verified build folder
+  to `Rs2004Headless-p5-initial.exe`; `upstream-p5-build-course-final.log` and
+  `upstream-p5-build-final.log` are the successful builds. No user process stopped.
+
+The frozen runtime/tests archive `build/upstream-p5-source-tests.tar` contains
+24 files, SHA256 `d403f334d2a518dc2afda98ad21913ba4a30f1d894f6ee366ed9f3c0207d7a75`.
+The complete 25-file archive adds the rerun README and strengthened landing
+probe: `build/upstream-p5-complete-source-tests.tar`, SHA256
+`713f82b5ee5afc9afcf870170074102aeb21008841b0810e3b7eb5c13bd66476`.
+Application sources and runtime specs are byte-identical between them.
+
+Validation: final Windows Release build, 14 P5 outcome specs, full Windows
+Release **1,049/1,049** in **350.58 s** (including standard and aggregate ported
+Python suites), and full Linux Release **1,058/1,058** in **281.80 s** pass with
+all three cache environment variables supplied. Dialect lint and LF/diff checks
+also pass. Clean serial script coverage passed **1,049/1,049** in **1,234.55 s**:
+**80,095/81,842 = 97.865399%**, `partial=false`, collector exit 0, all **450**
+modules at or above 95%. Both new helpers are **14/14 (100%)**. Report:
+`build/windows-script-coverage/script-coverage/summary.json` and `html/index.html`.
+Logs: `build/upstream-p5-linux-full.log`, `upstream-p5-lint-complete.log`,
+`upstream-p5-windows-full.log`, `upstream-p5-coverage-final.log`.
+
+Final review moved SmithingBot's confirmed-bar depletion check ahead of hammer
+acquisition, so a depleted run also finishes when its tool is missing. The final
+25-file source/tests archive is `build/upstream-p5-final-source-tests.tar`, SHA256
+`bf5c6f8af77ca77c01cd47cc1bc5bb69af21d03eb11fec3d8496e46c06fb5563`.
+This supersedes the earlier archives above. The full platform/coverage runs
+precede this final bot-only ordering fix; embedded stdlib source bytes are
+unchanged. All 14 focused cases pass after it in Windows Release, traced Windows
+Debug and Linux Release (`upstream-p5-smith-final.log`,
+`upstream-p5-final-smith-traced-pass.log`, `upstream-p5-linux-final-smith.log`).
+The final full ported suite passes all **2,997 native assertions** in
+`upstream-p5-complete-runtime.log`.
+An initial incremental tracing attempt (`upstream-p5-final-smith-trace.log`)
+failed because its output directory did not exist; it is rejected. The corrected
+traced run used a created directory and exited 0. The complete serial report
+above is unaffected. No coverage floors or watchdogs changed.
+
+All owned live clients ended and the owned Docker container is stopped. P5
+changes remain uncommitted; P6-P9 and the existing #85/#167 work remain pending.
+No overall upstream API/navigation baseline advances.

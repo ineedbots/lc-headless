@@ -420,6 +420,21 @@ def path_platforms(source, goal, agility):
     return path
 
 
+def training_hop(source, agility):
+    best = None
+    for edge in usable_edges(agility):
+        if edge.kind not in ['spikes', 'pressure']:
+            continue
+        for near, far in [(edge.a, edge.b), (edge.b, edge.a)]:
+            path = path_platforms(source, near, agility)
+            if path is None:
+                continue
+            choice = (len(path), platform_geo_dist(source, near), path[0] if path else far)
+            if best is None or choice[:2] < best[:2]:
+                best = choice
+    return best[2] if best is not None else None
+
+
 def next_hop(source, goal, agility, avoid=-1):
     """The next platform toward goal, or None when stuck or there."""
     path = path_platforms(source, goal, agility)
@@ -915,10 +930,7 @@ class CrossObstacle(Task):
         target = bot.target_pillar()
         if not bot.tagged() and target >= 0:
             return here != target and next_hop(here, target, bot.agility()) is not None
-        # After a tag it goes back to the centre: waiting on a tagged corner turns the next arrow into a 50s miss.
-        if on_ticket_hub(here):
-            return False
-        return next_hop(here, CENTRE_PLATFORM, bot.agility()) is not None
+        return training_hop(here, bot.agility()) is not None
 
     def execute(self):
         bot = self.bot
@@ -927,7 +939,7 @@ class CrossObstacle(Task):
         target = bot.target_pillar()
         chasing = not bot.tagged() and target >= 0
         goal = target if chasing else CENTRE_PLATFORM
-        hop = next_hop(here, goal, bot.agility(), bot.avoid_hop)
+        hop = next_hop(here, goal, bot.agility(), bot.avoid_hop) if chasing else training_hop(here, bot.agility())
         if hop is None:
             bot.log(f'no path from platform {here} to {goal} at agility {bot.agility()}')
             return
@@ -939,9 +951,8 @@ class CrossObstacle(Task):
         if bot.avoid_hop == hop:
             bot.avoid_hop = -1
         bot.hops += 1
-        bot.log(f"crossing {edge.kind} {here}→{hop} (goal {goal}{'' if chasing else ', back to centre'})")
-        bot.status = f'crossing {edge.kind} {here}→{hop}' if chasing else f'back to centre {here}→{hop}'
-        # Runs while chasing a ticket pillar, walks back to the centre to save energy for the next tag.
+        bot.log(f"crossing {edge.kind} {here}→{hop} ({'goal ' + str(goal) if chasing else 'training between pillars'})")
+        bot.status = f'crossing {edge.kind} {here}→{hop}' if chasing else f'training {edge.kind} {here}→{hop}'
         if game.run_enabled() != chasing:
             game.set_run(chasing)
             yield from execution.delay_until(lambda: game.run_enabled() == chasing, 1200)
@@ -1047,6 +1058,27 @@ def wait_obstacle_settled(bot, source, dest, timeout_ms):
     bot.log(f'  settled timeout platform {bot.platform()} (from {source}, want {dest}) anim={game.animating()} pit={bot.in_pit_now()}')
 
 
+def intact_plank_entries(edge, candidates, planks):
+    bridge = None
+    for a, b, rows, outer in [(5, 6, [9556, 9557, 9558], [2765, 2768]), (24, 23, [9589, 9590, 9591], [2798, 2801])]:
+        if min(edge.a, edge.b) == min(a, b) and max(edge.a, edge.b) == max(a, b):
+            bridge = (rows, outer)
+            break
+    if bridge is None:
+        return []
+    rows, outer = bridge
+    intact = []
+    broken = []
+    for loc in planks:
+        tile = loc.tile()
+        if loc.id == 3576:
+            broken.append((tile.x, tile.z))
+        elif loc.id in [3573, 3574, 3575]:
+            intact.append((tile.x, tile.z))
+    safe = [z for z in rows if all([(x, z) in intact and (x, z) not in broken for x in outer])]
+    return [loc for loc in candidates if loc.tile().z in safe and loc.tile().x in [outer[0] - 1, outer[1] + 1]]
+
+
 def find_edge_loc(edge, source, dest):
     if not edge.loc_name:
         return None
@@ -1056,6 +1088,10 @@ def find_edge_loc(edge, source, dest):
     mid_z = (az + bz) / 2
     # The candidate on the source side wins, so a rope swing faces the right way.
     candidates = locs.query().name(edge.loc_name).within(16).where(lambda l: len(l.actions()) > 0).results()
+    if edge.kind == 'plank':
+        candidates = intact_plank_entries(edge, candidates, locs.query().name('Plank').results())
+        if len(candidates) == 0:
+            return None
     if len(candidates) == 0:
         return locs.query().name(edge.loc_name).within(16).nearest()
     best = None
@@ -1122,7 +1158,11 @@ def cross_edge(bot, edge, source, dest):
         p = bot.platform()
         if bot.in_pit_now() or p == dest or (p >= 0 and p != source):
             break
-        live = find_edge_loc(edge, source, dest) or loc
+        live = find_edge_loc(edge, source, dest)
+        if live is None:
+            if edge.kind == 'plank':
+                break
+            live = loc
         if not live.interact(op):
             bot.log(f'  interact failed (attempt {attempt + 1})')
         started = yield from execution.delay_until(lambda: edge_started(bot, source, dest), 700)

@@ -1,3 +1,4 @@
+from rs2004.agility_course import advance_course, resync_course
 # Walks to and runs the Gnome Stronghold agility course, or any course whose obstacles you list: rs2b0t's
 # AgilityBot, registered as GnomeCourse (MIT, see thirdparty/rs2b0t).
 
@@ -144,19 +145,10 @@ class AgilityBot(TaskBot):
         return self.step == 0 and here is not None and here.level == 0
 
     def advance(self):
-        self.step += 1
-        if self.step >= len(self.course):
-            self.step = 0
-            self.laps += 1
-            self.log(f'lap {self.laps} complete')
+        advance_course(self, self.course)
 
     def resync_to(self, name):
-        if name not in self.course:
-            return False
-        index = self.course.index(name)
-        self.log(f'course re-sync: step {self.step} ({self.current_name()}) -> {index} ({name})')
-        self.step = index
-        return True
+        return resync_course(self, self.course, name, 'course re-sync')
 
     def on_progress_report(self):
         return {'Status': self.status, 'Laps': self.laps, 'Obstacles': self.obstacles_cleared,

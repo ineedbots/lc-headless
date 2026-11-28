@@ -7,6 +7,11 @@ is promoted to `master` and its CI checks pass.
 
 ### Highlights
 
+- Complete selected upstream production/travel fixes: exact smithing tools and
+  chainbody costs, final carried bow strings, bounded potion batches, optional
+  fire-rune magic, full-pack gathering recovery, intact Brimhaven plank rows,
+  shared lap bookkeeping and Solo/Law runecrafting.
+
 - Add minimum melee training, target-aware dragon style, shared autocast/eating
   actions, optional AutoFighter boost potions and verified bank-spell travel.
 - Improve fighter target recovery and FireGiant attacker selection; add optional

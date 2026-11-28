@@ -99,10 +99,14 @@ class PackState:
         self.gems = gems
 
 
+def ingredient_sets(j, bars, gems):
+    return min(bars, gems) if j.gem else bars
+
+
 def craftable(pack, j):
     if not pack.mould:
         return 0
-    return min(pack.bars, pack.gems) if j.gem else pack.bars
+    return ingredient_sets(j, pack.bars, pack.gems)
 
 
 def decide(pack, j):
@@ -129,7 +133,7 @@ def withdraw_plan(j, mould_held, stock):
     gems = stock(j.gem) if j.gem else 0
     if j.gem and gems < 1:
         return Plan(False, f'the bank has no {j.gem}')
-    sets = min(sets_per_trip(j), bars, gems if j.gem else bars)
+    sets = min(sets_per_trip(j), ingredient_sets(j, bars, gems))
     return Plan(True, mould=not mould_held, bars=sets, gems=sets if j.gem else 0)
 
 

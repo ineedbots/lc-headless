@@ -116,9 +116,9 @@ recovery where the crossing requires it. Selective #935 data overlays regenerate
 from the old baseline without changing the existing local corrections.
 
 Those initial slices were partial deliveries. Subsequent P2 acceptance, P3
-quest work and P4 combat/clue implementation are recorded below. P3 and P4's
+quest work and P4/P5 implementations are recorded below. P3-P5's
 selected behavior scopes are implemented and validated, including cross-platform,
-real-cache, script coverage and prepared-account live checks. P5-P9 remain
+real-cache, script coverage and prepared-account live checks. P6-P9 remain
 pending, and the implemented/data baseline stays at the previous endpoint.
 This is selective acceptance, not full upstream parity.
 
@@ -294,6 +294,9 @@ last-food handling and a completed restock cycle at normal tick speed.
 ### P5: Existing production and travel bots
 
 Source: #935/#1013/#1311, #1071, #1108 and subsequent shared catalog/helpers.
+
+The implemented behavioral dispositions are recorded in the
+[P5 production audit](UpstreamSyncProductionAudit.md).
 
 - **SmithingBot:** three bars per chainbody, exact hammer identity and finished
   warhammer deposit. Test fewer than three bars and a backpack containing only a
@@ -1278,3 +1281,30 @@ Final source/archive, LF, full dialect lint and diff checks pass; the owned Dock
 container is stopped and all owned live clients have ended. P4 changes remain
 uncommitted for review; no push, PR or merge was performed. P5-P9, #85 and #167
 remain pending, #166 stays open, and no overall API/navigation baseline advances.
+
+### P5 completion checkpoint
+
+P4 was committed as `25d4c783c02652c9ea59d82c260eac0a2a1eb9aa`. P5's selected
+production, gathering, agility and runecrafting scope is implemented and
+validated; see [the disposition audit](UpstreamSyncProductionAudit.md) and
+[the acceptance record](../../e2e/VALIDATION.md#upstream-p5-production-and-travel-2026-11-28).
+
+Windows Release passes 1,049/1,049; Linux Release passes 1,058/1,058, with all
+three revision caches supplied. Clean serial script coverage passes 1,049/1,049,
+80,095/81,842 lines (97.865399%), non-partial, all 450 modules meeting the 95% floor.
+Both new shared helpers reach 100%. Fourteen focused P5 outcomes include final
+smithing depletion without a tool; its last bot-only ordering adjustment passes
+Windows Release, traced Debug and Linux Release regressions after the full
+platform/coverage runs, with embedded stdlib bytes unchanged.
+
+All seven prepared-account live scenarios pass at normal 600 ms ticks, including
+chainbody/warhammer banking, both carried-string modes, fruit pack pressure,
+plank selection and a solo Law ferry/craft/bank cycle. A stricter fresh follow-up
+also confirms the settled plank island landing. All accepted runs log out
+cleanly; failed/superseded harness probes and exact source/run provenance remain
+recorded. Existing paired Cosmic/Mule behavior is retained and regression-tested;
+no new paired or older-revision live acceptance is claimed.
+
+P5 remains uncommitted for review. P6-P9, #85 and #167 remain pending, #166 stays
+open, and the overall API/navigation baseline remains unchanged. No push, PR or
+merge was performed. The owned Docker container is stopped and live probes ended.

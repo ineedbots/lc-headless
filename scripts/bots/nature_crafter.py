@@ -6,6 +6,7 @@ import math
 import time
 
 from rs2004.catalogs import ContinueDialog
+from rs2004.routeplan import is_entrana_restricted_gear
 
 ESSENCE = 'Rune essence'
 # Unnoted essence; the bank-note variant has a different id.
@@ -66,6 +67,7 @@ class RuneRoute:
 RUNES = {
     'Nature runes': RuneRoute('Nature talisman', 'Nature rune', 44, Tile(2865, 3022, 0), Tile(2655, 3283, 0), Tile(2852, 2954, 0), 'Jiminua', Tile(2767, 3122, 0)),
     'Air runes': RuneRoute('Air talisman', 'Air rune', 1, Tile(2983, 3288, 0), Tile(3013, 3355, 0), Tile(3013, 3355, 0), temple_map_x=44),
+    'Law runes': RuneRoute('Law talisman', 'Law rune', 54, Tile(2858, 3378, 0), Tile(3093, 3243, 0), Tile(3093, 3243, 0), temple_map_x=38),
     'Cosmic runes': RuneRoute('Cosmic talisman', 'Cosmic rune', 27, Tile(3173, 9501, 0), Tile(3152, 9575, 0), Tile(3152, 9575, 0), temple_map_x=33, inside_meet=Tile(2142, 4830, 0), bank_npc={'name': 'Banker', 'op': 'Bank', 'choose': "I'd like to access my bank account"}, keep_items=['Dramen staff']),
 }
 RUNE_OPTIONS = list(RUNES)
@@ -73,10 +75,10 @@ DEFAULT_RUNE = 'Nature runes'
 
 SETTINGS = {
     'rune': SettingDef('string', DEFAULT_RUNE, 'Rune', options=RUNE_OPTIONS,
-                       help='which rune the pair crafts. Nature uses Ardougne and Jiminua; Air uses Falador East; Cosmic uses Zanaris bank (start in Zanaris or the Cosmic altar)'),
-    'mode': SettingDef('string', 'Master', 'Mode', options=['Master', 'Runner'],
-                       help='Master crafts at the altar and takes essence from runners; Runner ferries essence to the master'),
-    'partner': SettingDef('string', '', 'Partner name(s)', help='Master: runner name(s) to accept essence from, comma-separated. Runner: the master to deliver to.'),
+                       help='Nature uses Ardougne and Jiminua; Air uses Falador East; Law uses Draynor and the Entrana ferry; Cosmic uses Zanaris bank (start in Zanaris or the Cosmic altar)'),
+    'mode': SettingDef('string', 'Master', 'Mode', options=['Master', 'Runner', 'Solo'],
+                       help='Master crafts at the altar and takes essence from runners; Runner ferries essence to the master; Solo crafts its own banked essence without a partner'),
+    'partner': SettingDef('string', '', 'Partner name(s)', help='Master: runner names, comma-separated. Runner: the master. Leave blank for Solo.'),
     'bank_every': SettingDef('number', 60, 'Bank everything every N minutes (0 = never)', 0,
                              help="Master: walks to the bank on this timer and deposits everything except the talisman — banks the runes and clears out whatever random events have left in the pack. Air banks at Falador East; the nature master's nearest bank is the quest-gated Shilo Village one, so it may not be reachable"),
     'withdraw_ess': SettingDef('number', 0, 'Essence per restock (0 = default)', 0,
@@ -93,9 +95,9 @@ def coin_target_for(setting):
     return max(MIN_COIN_TARGET, math.floor(setting) or 0)
 
 
-def plan_store_step(stock, noted, unnoted):
+def plan_store_step(stock, noted, unnoted, capacity=25):
     """The store's next step toward one trade of unnoted essence: ('done', 0), ('buy', n) or ('sell', n)."""
-    need = TRADE_CAP - unnoted
+    need = capacity - unnoted
     if need <= 0:
         return ('done', 0)
     if stock > BUY_ONLY_STOCK:
@@ -300,6 +302,41 @@ def portal_out(bot):
         bot.log('back at the mysterious ruins')
 
 
+class PrepareLawTravel(Task):
+    def __init__(self, bot):
+        Task.__init__(self, label='prepare Entrana travel')
+        self.bot = bot
+
+    def validate(self):
+        return not in_temple(self.bot.conf) and not trade.active() and (len(equipment.items()) > 0 or any([
+            is_entrana_restricted_gear(i.name) or any([a.lower() in ['wear', 'wield', 'equip'] for a in i.actions()])
+            for i in inventory.items()]))
+
+    def execute(self):
+        bot = self.bot
+        bot.status = 'banking equipment for Entrana'
+        yield from bot.walk_to(bot.conf.runner_bank, 3)
+        opened = yield from open_route_bank(bot.conf, bot.conf.runner_bank)
+        if not opened:
+            return
+        keep = deposit_all_except([bot.conf.talisman])
+        yield from bank.deposit_all_matching(keep)
+        closed = yield from bank.close()
+        if not closed:
+            return
+        for item in equipment.items():
+            if not item.name:
+                return
+            removed = yield from equipment.unequip(item.name)
+            if not removed:
+                return
+        opened = yield from open_route_bank(bot.conf, bot.conf.runner_bank)
+        if not opened:
+            return
+        yield from bank.deposit_all_matching(keep)
+        yield from bank.close()
+
+
 class DropLitter(Task):
     def __init__(self, bot, keep_product_rune):
         Task.__init__(self, label='drop litter')
@@ -308,6 +345,8 @@ class DropLitter(Task):
 
     def droppable(self):
         keep = self.bot.keep_list(self.keep_product_rune)
+        if self.bot.mode == 'Solo' or self.bot.conf.rune == 'Law rune':
+            return [i for i in inventory.items() if (i.name or '').lower() == 'vial' and 'Drop' in i.actions()]
         return [i for i in inventory.items() if is_droppable_litter(i.name, keep, i.actions())]
 
     def validate(self):
@@ -412,7 +451,7 @@ class CraftNatures(Task):
         self.bot = bot
 
     def validate(self):
-        return in_temple(self.bot.conf) and ess_count() > 0
+        return in_temple(self.bot.conf) and unnoted_essence() > 0
 
     def execute(self):
         bot = self.bot
@@ -421,13 +460,13 @@ class CraftNatures(Task):
             yield from execution.delay_ticks(2)
             return
         bot.status = 'crafting runes'
-        before = ess_count()
+        before = unnoted_essence()
         bot.log(f'crafting {before} essence at the altar')
         if not altar.interact(ALTAR_OP):
             yield from execution.delay_ticks(2)
             return
-        yield from execution.delay_until(lambda: ess_count() == 0, 8000)
-        made = before - ess_count()
+        yield from execution.delay_until(lambda: unnoted_essence() == 0, 8000)
+        made = before - unnoted_essence()
         bot.crafted += made
         bot.log(f'crafted {made} {bot.conf.rune}s')
         if not bot.stay_in_altar:
@@ -441,7 +480,7 @@ class ExitTemple(Task):
 
     def validate(self):
         bot = self.bot
-        return master_should_exit_temple(in_temple(bot.conf), ess_count(), bot.stay_in_altar, bot.bank_trip_due())
+        return master_should_exit_temple(in_temple(bot.conf), unnoted_essence(), bot.stay_in_altar, bot.bank_trip_due())
 
     def execute(self):
         if self.bot.bank_trip_due():
@@ -457,7 +496,7 @@ class EnterAltar(Task):
 
     def validate(self):
         bot = self.bot
-        return master_should_enter_altar(in_temple(bot.conf), ess_count(), bot.stay_in_altar, bot.bank_trip_due())
+        return master_should_enter_altar(in_temple(bot.conf), unnoted_essence(), bot.stay_in_altar, bot.bank_trip_due())
 
     def execute(self):
         bot = self.bot
@@ -856,7 +895,8 @@ class UnNoteEssence(Task):
             return
         for _ in range(STORE_PASSES):
             stock = shop_ess_stock()
-            op, n = plan_store_step(stock, noted_essence(), unnoted_essence())
+            capacity = unnoted_essence() + inventory.free() if bot.mode == 'Solo' else TRADE_CAP
+            op, n = plan_store_step(stock, noted_essence(), unnoted_essence(), capacity)
             if op == 'done':
                 break
             noted_before = noted_essence()
@@ -882,7 +922,14 @@ class BankRestock(Task):
 
     # Coins only matter on the noting route, for fares and buy-backs; the short route spends none.
     def validate(self):
-        return ess_count() == 0 or (self.bot.conf.unnote_npc is not None and inventory.count(COINS) < LOW_COINS)
+        bot = self.bot
+        if in_temple(bot.conf) or trade.active():
+            return False
+        if bot.mode == 'Solo' and not inventory.contains(bot.conf.talisman):
+            return True
+        if unnoted_essence() > 0:
+            return False
+        return bot.conf.unnote_npc is None or noted_essence() == 0 or inventory.count(COINS) < LOW_COINS or inventory.free() == 0
 
     def execute(self):
         bot = self.bot
@@ -897,18 +944,29 @@ class BankRestock(Task):
             return
         yield from bank.set_note_mode(False)
         # Random events hand out items that take the slots essence needs, so anything unrelated goes.
-        keep = [ESSENCE] + conf.keep_items
+        keep = ([ESSENCE] if conf.unnote_npc else []) + conf.keep_items
         if conf.unnote_npc:
             keep.append(COINS)
-        if bot.stay_in_altar:
+        if bot.stay_in_altar or bot.mode == 'Solo':
             keep.append(conf.talisman)
         before = inventory.used()
-        yield from bank.deposit_all_matching(deposit_all_except(keep))
+        missing_talisman = bot.mode == 'Solo' and not inventory.contains(conf.talisman)
+        deposit = deposit_all_except(keep)
+        yield from bank.deposit_all_matching(lambda name, id: deposit(name, id) or (missing_talisman and id == ESSENCE_ID))
         if inventory.used() < before:
             bot.log(f'banked {before - inventory.used()} slot(s) of random-event litter')
         # Blank isn't empty: the list reads [] for a moment after opening and after a deposit, and one stale read
         # here used to stop a runner with thousands of essence banked.
-        yield from execution.delay_until(bank.loaded, 3000)
+        ready = yield from bank.wait_ready(3000)
+        if not ready:
+            return
+        if bot.mode == 'Solo' and not inventory.contains(conf.talisman):
+            if bank.count(conf.talisman) == 0:
+                bot.request_finish(f'JiveRC: missing {conf.talisman} in inventory and bank')
+                return
+            took = yield from bank.withdraw_x(conf.talisman, 1)
+            if not took or not inventory.contains(conf.talisman):
+                return
         if conf.unnote_npc:
             need_coins = bot.coins_target - inventory.count(COINS)
             if need_coins > 0 and bank.count(COINS) > 0:
@@ -916,6 +974,9 @@ class BankRestock(Task):
             if inventory.count(COINS) < LOW_COINS and bank.loaded():
                 bot.request_finish('NatureCrafter runner: out of coins (bank + pack) for fares and buy-backs')
                 return
+        if conf.unnote_npc and noted_essence() > 0:
+            yield from bank.close()
+            return
         banked = bank.count(ESSENCE)
         if banked == 0:
             # It believes an empty bank only after three restocks read it empty.
@@ -926,9 +987,13 @@ class BankRestock(Task):
         self.empty_reads = 0
         per = bot.ess_per
         if not conf.unnote_npc:
-            yield from bank.withdraw_x(ESSENCE, short_route_withdraw(per, banked, inventory.free()))
+            want = min(per, inventory.free()) if per > 0 else inventory.free()
+            if bot.mode != 'Solo':
+                want = short_route_withdraw(per, banked, inventory.free())
+            yield from bank.withdraw_x(ESSENCE, min(want, banked))
             yield from execution.delay_until(lambda: ess_count() > 0, 3000)
             bot.log(f'withdrew {ess_count()} unnoted essence for the run')
+            yield from bank.close()
             return
         want = min(per, banked) if per > 0 else banked
         yield from bank.set_note_mode(True)
@@ -936,6 +1001,7 @@ class BankRestock(Task):
         yield from execution.delay_until(lambda: ess_count() > 0, 3000)
         yield from bank.set_note_mode(False)
         bot.log(f"withdrew {ess_count()} essence ({'noted' if noted_essence() > 0 else 'unnoted'}) + coins topped to {inventory.count(COINS)}")
+        yield from bank.close()
 
 
 class NatureCrafter(TaskBot):
@@ -961,16 +1027,18 @@ class NatureCrafter(TaskBot):
         self.bank_ms = max(0, s.num('bank_every', 60)) * 60000
         self.ess_per = max(0, s.num('withdraw_ess', 0))
         self.coins_target = coin_target_for(s.num('withdraw_coins', 10000))
-        self.stay_in_altar = s.bool('stay_in_altar', False)
+        self.stay_in_altar = self.mode != 'Solo' and s.bool('stay_in_altar', False)
         self.next_bank_at = now_ms() + self.bank_ms
         self.xp_at_start = skills.xp('runecraft')
         # Why: rs2b0t's paint has a Go bank button that parks a runner at the bank; this is its command.
         self.command('gobank', self.toggle_go_bank, help='park the runner at the bank, or resume')
-        if len(self.partners) == 0:
+        if self.mode != 'Solo' and len(self.partners) == 0:
             who = 'the runner needs the master name' if self.mode == 'Runner' else 'the master only trades with configured runners'
             self.log(f'NatureCrafter: no partner names set — {who}. Stopping.')
             raise RuntimeError('NatureCrafter: no partner configured')
         conf = self.conf
+        if conf.rune == 'Law rune':
+            self.add(PrepareLawTravel(self))
         if conf.rune == 'Cosmic rune' and not in_zanaris(game.tile()) and not in_temple(conf):
             raise RuntimeError('JiveRC: start Cosmic crafting in Zanaris or the cosmic altar')
         if self.mode == 'Runner':
@@ -994,6 +1062,12 @@ class NatureCrafter(TaskBot):
         if skills.level('runecraft') < conf.level:
             self.log(f"NatureCrafter: Runecrafting {conf.level} required for {self.rune} (have {skills.level('runecraft')}) — stopping.")
             raise RuntimeError('NatureCrafter: runecrafting level too low')
+        if self.mode == 'Solo':
+            self.add(ContinueDialog(), DropLitter(self, True), CraftNatures(self), ExitTemple(self), BankRestock(self))
+            if conf.unnote_npc:
+                self.add(UnNoteEssence(self))
+            self.add(EnterAltar(self))
+            return
         self.on('chat_message', self.heard)
         banking_note = f'banking everything every {round(self.bank_ms / 60000)}min' if self.bank_ms > 0 else 'never banking'
         staying = ', staying in the altar' if self.stay_in_altar else ''
@@ -1033,7 +1107,7 @@ class NatureCrafter(TaskBot):
         self.load_delivered = True
 
     def bank_trip_due(self):
-        return self.bank_ms > 0 and now_ms() >= self.next_bank_at
+        return self.mode != 'Solo' and self.bank_ms > 0 and now_ms() >= self.next_bank_at
 
     def mark_bank_done(self):
         self.next_bank_at = now_ms() + self.bank_ms
@@ -1071,6 +1145,9 @@ class NatureCrafter(TaskBot):
         yield from traversal.walk_resilient(dest, radius=radius, attempts=6, timeout_ms=240000, log=lambda m: self.log(f'  {m}'))
 
     def on_progress_report(self):
+        if self.mode == 'Solo':
+            return {'Status': self.status, 'Mode': 'Solo', 'Crafted': self.crafted,
+                    'Unnoted': unnoted_essence(), 'Noted': noted_essence(), 'Runecrafting xp': skills.xp('runecraft') - self.xp_at_start}
         if self.mode == 'Runner':
             return {'Status': self.status, 'Mode': 'Runner', 'To': ', '.join(self.partners), 'Delivered': self.received, 'Trades': self.trades,
                     'Unnoted': unnoted_essence(), 'Noted': noted_essence(), 'Coins': inventory.count(COINS)}

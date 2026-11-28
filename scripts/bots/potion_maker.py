@@ -1,3 +1,4 @@
+from rs2004.execution import event_signal
 # Makes potions at the nearest bank: withdraws vials of water and a herb, makes 14 unfinished potions, then
 # withdraws a secondary to finish them and banks them. rs2b0t's PotionMaker (MIT, see thirdparty/rs2b0t).
 
@@ -206,17 +207,8 @@ class MakeUnfinished(Task):
                 bot.log('bank would not close, retrying')
                 return
         bot.status = f'making {herb.name} unfinished potions'
-        herb_item = last_item(herb.id)
-        vial_item = last_item(VIAL_OF_WATER_ID)
-        if herb_item is None or vial_item is None:
-            return
-        start_xp = skills.xp('herblore')
-        for _ in range(BATCH * 4):
-            if inventory.count_by_id(herb.id) == 0 or inventory.count_by_id(VIAL_OF_WATER_ID) == 0:
-                break
-            herb_item.use_on(vial_item)
-        yield from execution.delay_until(lambda: inventory.count_by_id(herb.id) == 0 or skills.xp('herblore') > start_xp, 8000)
-        yield from execution.delay_ticks(1)
+        yield from bot.mix_batch(herb.id, VIAL_OF_WATER_ID, f'{herb.name} unfinished potions')
+
 
 
 class FinishPotions(Task):
@@ -268,15 +260,9 @@ class FinishPotions(Task):
             return
 
         bot.status = f'finishing {herb.name} potions'
-        sec_item = last_item(secondary.id)
-        unf_item = last_item(herb.unf_id)
-        if sec_item is not None and unf_item is not None:
-            start_xp = skills.xp('herblore')
-            for _ in range(BATCH * 4):
-                if inventory.count_by_id(herb.unf_id) == 0 or inventory.count_by_id(secondary.id) == 0:
-                    break
-                sec_item.use_on(unf_item)
-            yield from execution.delay_until(lambda: inventory.count_by_id(herb.unf_id) == 0 or skills.xp('herblore') > start_xp, 8000)
+        mixed = yield from bot.mix_batch(secondary.id, herb.unf_id, f'{herb.name} potions')
+        if not mixed:
+            return
 
         # Why: the bank is left open, since the next cycle's restock reuses it.
         bot.status = 'banking finished potions'
@@ -312,6 +298,29 @@ class PotionMaker(TaskBot):
             return
         self.log(f'PotionMaker; {self.herb.name} + {self.secondary.name} at the nearest bank')
         self.add(RestockIngredients(self), MakeUnfinished(self), FinishPotions(self))
+
+    def mix_batch(self, ingredient_id, solvent_id, description):
+        failures = 0
+        while True:
+            ingredient = last_item(ingredient_id)
+            solvent = last_item(solvent_id)
+            if ingredient is None or solvent is None:
+                return True
+            if event_signal.pending():
+                return False
+            before = inventory.count_by_id(ingredient_id)
+            ingredient.use_on(solvent)
+            progressed = yield from execution.delay_until(lambda: inventory.count_by_id(ingredient_id) < before or event_signal.pending(), 3000)
+            if event_signal.pending():
+                return False
+            if progressed:
+                failures = 0
+                continue
+            failures += 1
+            self.log(f'No progress mixing {description} ({failures}/3)')
+            if failures >= 3:
+                self.request_finish(f'could not mix {description}')
+                return False
 
     def batch_size(self):
         id = self.settings.num('output_id', 0)

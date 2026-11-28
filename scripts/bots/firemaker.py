@@ -137,7 +137,10 @@ class Firemaker(LoopingBot):
                 refused = f' ({self.no_light.size} tiles refused a light)' if self.no_light.size > 0 else ''
                 self.log(f'no clear ground left in the {self.spot_name} plot{refused}; waiting for fires to burn out')
                 self.status = 'waiting for a clear lane'
-                yield from execution.delay_ticks(25)
+                for _ in range(25):
+                    if event_signal.pending() or find_burn_lane(self.plot, game.tile(), self.occupied(), want, _walkable, _can_step) is not None:
+                        break
+                    yield from execution.delay_ticks(1)
                 continue
             start = found.start
             full = found.run >= want and is_burn_west(found.dir)
