@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/gertrudescat.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 import _core
 from rs2004 import execution
 from rs2004.catalogs.record import Record
@@ -159,8 +160,7 @@ def climb_to_cat(log):
     _w7 = yield from traversal.walk_resilient(LADDER_BASE, radius=1, attempts=3, timeout_ms=180000, log=log)
     if not (_w7):
         return False
-    yield from settle_scene()
-    ladder = locs.query().name('Ladder').action('Climb-up').within(4).nearest()
+    ladder = yield from find_scene_target(lambda: locs.query().name('Ladder').action('Climb-up').within(4).nearest())
     if not ladder:
         log(f'gertrudescat: no ladder up to Fluffs at ({LADDER_BASE.x},{LADDER_BASE.z})')
         return False

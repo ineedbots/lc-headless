@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/demonslayer.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.quests.exec.primitives import after_dialogue_action
 import _core
 from rs2004 import execution
 from rs2004.catalogs.record import Record
@@ -338,12 +339,12 @@ def drive_incantation(_log):
         opts = chat_dialog.options()
         if len(opts) > 0:
             inc = ([o for o in opts if (INCANTATION.lower() in o.lower())] or [None])[0]
-            yield from chat_dialog.choose_option((inc if inc is not None else opts[len(opts) - 1]))
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.choose_option((inc if inc is not None else opts[len(opts) - 1]))
+            yield from after_dialogue_action(advanced, 1)
             continue
         if chat_dialog.can_continue():
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             continue
         if not game.in_combat():
             d = npcs.query().name('Delrith').action('Attack').within(12).nearest()

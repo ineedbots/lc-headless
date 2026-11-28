@@ -80,7 +80,7 @@ def garlic_source():
     opened = Fake(id=2613,name='Cupboard',distance=lambda:1,actions=lambda:['Search'],interact=search)
     spy_on(locs,'query',impl=querying(lambda:[stairs, opened if state['open'] else shut]))
     expect(run_wait(take_garlic(lambda m:None))).to_be(False)
-    expect(run_wait(take_garlic(lambda m:None))).to_be(False)
+    expect(run_wait(take_garlic(lambda m:None))).to_be(True)
     expect(run_wait(take_garlic(lambda m:None))).to_be(True)
     expect(run_wait(take_garlic(lambda m:None))).to_be(True)
     expect(state['ops']).to_equal(['Climb-up','Open','Search'])

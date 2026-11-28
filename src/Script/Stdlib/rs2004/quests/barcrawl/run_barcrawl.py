@@ -11,7 +11,7 @@ from rs2004.game import game, reader
 from rs2004.items import inventory
 from rs2004.messages import game_messages
 from rs2004.quests.exec.prompts import drive_until
-from rs2004.reach import reach
+from rs2004.reach import find_scene_target, reach
 from rs2004.traversal import traversal
 
 __all__ = ['read_card', 'ensure_barcrawl']
@@ -31,28 +31,30 @@ def read_card(log=None):
     mark = game_messages.mark()
     # Why: the client clears the modal on close but the server clears it a tick or more later and drops an `opheld` that arrives in between, so the first Read after a read opens nothing.
     # Why: `drinkAt` survived that by reading 3 times; every other caller read once and called the card unreadable.
-    id_changed = False
+    def scroll_opened():
+        main = reader.modals().main
+        return main != -1 and main != before
+
+    def answered():
+        return scroll_opened() or game_messages.saw_since(mark, TOO_DRUNK)
+
     parsed = None
-    attempt = 0
-    while attempt < READ_TRIES and not id_changed:
+    for attempt in range(READ_TRIES):
         if attempt > 0:
-            yield from execution.delay_ticks(3)
+            replied = yield from execution.delay_until_ticks(answered, 3)
+            if replied:
+                break
         card = inventory.first(BARCRAWL_CARD)
         if not card:
             return None
-        if not (card.interact('Read')):
+        if not card.interact('Read'):
             if log is not None:
                 log('the card refused its Read op')
             return None
-
-        # Why: the modal id arrives in `if_openmain`, each line of the scroll arrives in its own `if_settext`, and component text persists in the interface list between modals.
-        # Why: sampling on the tick the id changes therefore reads an empty scroll, or the previous read's.
-        # Why: settle a tick and wait for text that parses as the card; the id alone proves nothing.
-        def _fn1():
-            main = reader.modals().main
-            return main != -1 and main != before
-        id_changed = yield from execution.delay_until(_fn1, 5000)
-        attempt += 1
+        replied = yield from execution.delay_until(answered, 5000)
+        if replied:
+            break
+    id_changed = scroll_opened()
     if id_changed:
         yield from execution.delay_ticks(1)
         yield from execution.delay_until(lambda: parse_card(reader.main_modal_texts()) is not None, 5000)
@@ -80,8 +82,7 @@ def drink_at(bar, log):
     if not (_w2):
         log(f'could not reach the {bar.line} bartender')
         return False
-    yield from execution.delay_ticks(2)
-    npc = by_id(bar.id)
+    npc = yield from find_scene_target(lambda: by_id(bar.id))
     card = inventory.first(BARCRAWL_CARD)
     if not npc or not card:
         log(f'no bartender {bar.id} or no card at the {bar.line}')

@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/ernest/items.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.catalogs.tasks import sustain
@@ -26,8 +27,7 @@ def take_spawn(id, name, at, log):
     if not (_w1):
         log(f'could not reach the {name} spawn at ({at.x},{at.z},{at.level})')
         return False
-    yield from settle_scene()
-    item = ground_items.query().name(name).within(6).nearest()
+    item = yield from find_scene_target(lambda: ground_items.query().name(name).within(6).nearest())
     if not item:
         log(f'no {name} on the ground at ({at.x},{at.z},{at.level})')
         return False

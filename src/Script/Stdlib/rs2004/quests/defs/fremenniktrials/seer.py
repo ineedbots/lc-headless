@@ -1,5 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/fremenniktrials/seer.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
+from rs2004.quests.exec.primitives import after_dialogue_action
 import _core
 from rs2004 import execution
 from rs2004.catalogs.record import Record
@@ -241,8 +243,7 @@ def unlock_exit(log):
     _w6 = yield from walk_to(FT_TILE.SEER_DOOR2_INNER, 0, log)
     if not (_w6):
         return False
-    yield from settle_scene()
-    door = locs.query().where(lambda l: l.id == FT_LOC.SEER_DOOR2).within(4).nearest()
+    door = yield from find_scene_target(lambda: locs.query().where(lambda l: l.id == FT_LOC.SEER_DOOR2).within(4).nearest())
     key = ([i for i in inventory.items() if i.id == FT_ID.SEERS_KEY] or [None])[0]
     if not door or not key:
         log('no locked door or no key in range')
@@ -340,8 +341,8 @@ def read_riddle(log):
             if not pick:
                 log(f"the lock offered [{' | '.join(options)}] with no way to read the riddle")
                 return None
-            yield from chat_dialog.choose_option(pick)
-            yield from execution.delay_ticks(2)
+            advanced = yield from chat_dialog.choose_option(pick)
+            yield from after_dialogue_action(advanced, 2)
             continue
         if chat_dialog.can_continue():
             yield from chat_dialog.continue_()

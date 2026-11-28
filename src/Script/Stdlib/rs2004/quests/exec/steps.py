@@ -270,7 +270,10 @@ def _deposit(step, log):
 
 
 def _buy(step, log):
-    before = inventory.count(step.item)
+    def owned():
+        return inventory.count(step.item) + (inventory.count(step.alternative) if step.alternative else 0)
+
+    before = owned()
     purse = buy_purse_top_up(inventory.count('Coins'), step.est_gp)
     if purse['need']:
         # Why: reachable_bank picks by walking cost, and Shilo's teller has no booth behind its map icon, so
@@ -292,9 +295,14 @@ def _buy(step, log):
     if not opened:
         log(f"buy: could not open {step.shop.npc}'s shop near the anchor")
         return False
-    yield from shop.buy(step.item, step.qty)
+    item = step.item
+    if step.alternative:
+        stocked = any([(row.name or '').lower() == step.item.lower() and row.count > 0 for row in shop.stock()])
+        if not stocked:
+            item = step.alternative
+    yield from shop.buy(item, step.qty)
     yield from shop.close()
-    return inventory.count(step.item) > before
+    return owned() > before
 
 
 def rock_type_of(rock):

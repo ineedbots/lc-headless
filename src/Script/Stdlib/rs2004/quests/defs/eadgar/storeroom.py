@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/eadgar/storeroom.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.entities import locs
@@ -22,8 +23,7 @@ def take_storeroom_key(log):
     _w1 = yield from traversal.walk_resilient(ER_TILE.KITCHEN_DRAWERS, radius=2, attempts=3, timeout_ms=240000, log=log)
     if not (_w1):
         return False
-    yield from settle_scene()
-    shut = locs.query().where(lambda loc: loc.id == ER_LOC.KITCHEN_DRAWERS).action('Open').within(6).nearest()
+    shut = yield from find_scene_target(lambda: locs.query().where(lambda loc: loc.id == ER_LOC.KITCHEN_DRAWERS).action('Open').within(6).nearest())
     if shut:
         if not (shut.interact('Open')):
             return False

@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/grandtree/legs.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.dialogue import chat_dialog
@@ -163,8 +164,7 @@ def anita_key(log):
         _w18 = yield from traversal.walk_resilient(GT_TILE.anita_stairs, radius=1, attempts=3, timeout_ms=120000, log=log)
         if not (_w18):
             return False
-        yield from settle_scene()
-        stairs = locs.query().name('Staircase').action('Climb-up').within(4).nearest()
+        stairs = yield from find_scene_target(lambda: locs.query().name('Staircase').action('Climb-up').within(4).nearest())
         if not stairs or not (stairs.interact('Climb-up')):
             log(f'no staircase up to Anita at ({GT_TILE.anita_stairs.x},{GT_TILE.anita_stairs.z})')
             return False
@@ -219,8 +219,7 @@ def climb_to_pillars(log):
     _w25 = yield from traversal.walk_resilient(GT_TILE.climb_tree_stand, radius=1, attempts=3, timeout_ms=120000, log=log)
     if not (_w25):
         return False
-    yield from settle_scene()
-    tree = locs.query().where(lambda l: l.id == GT_LOC.CLIMB_TREE).action('Climb-up').within(4).nearest()
+    tree = yield from find_scene_target(lambda: locs.query().where(lambda l: l.id == GT_LOC.CLIMB_TREE).action('Climb-up').within(4).nearest())
     if not tree or not (tree.interact('Climb-up')):
         log(f'no climbable tree at ({GT_TILE.climb_tree_stand.x},{GT_TILE.climb_tree_stand.z})')
         return False
@@ -246,8 +245,7 @@ def descend_glough_tree(log):
         _w27 = yield from traversal.walk_resilient(GT_TILE.down_tree_stand, radius=1, attempts=3, timeout_ms=60000, log=log)
         if not (_w27):
             return False
-        yield from settle_scene()
-        tree = locs.query().where(lambda l: l.id == GT_LOC.DOWN_TREE).action('Climb-down').within(4).nearest()
+        tree = yield from find_scene_target(lambda: locs.query().where(lambda l: l.id == GT_LOC.DOWN_TREE).action('Climb-down').within(4).nearest())
         if not tree or not (tree.interact('Climb-down')):
             log(f'no tree down from the pillar floor at ({GT_TILE.down_tree_stand.x},{GT_TILE.down_tree_stand.z})')
             return False

@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/grandtree/fight.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.entities import locs, npcs
@@ -37,8 +38,7 @@ def descend_trapdoor(log):
     _w2 = yield from traversal.walk_resilient(GT_TILE.trapdoor_stand, radius=0, attempts=3, timeout_ms=60000, log=log)
     if not (_w2):
         return False
-    yield from settle_scene()
-    trapdoor = locs.query().where(lambda l: l.id == GT_LOC.TRAPDOOR_SHUT).action('Open').within(4).nearest()
+    trapdoor = yield from find_scene_target(lambda: locs.query().where(lambda l: l.id == GT_LOC.TRAPDOOR_SHUT).action('Open').within(4).nearest())
     if not trapdoor:
         log(f'no trapdoor at ({GT_TILE.trapdoor_stand.x},{GT_TILE.trapdoor_stand.z})')
         return False

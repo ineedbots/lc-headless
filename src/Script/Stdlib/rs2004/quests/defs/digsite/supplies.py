@@ -1,5 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/digsite/supplies.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
+from rs2004.quests.exec.primitives import after_dialogue_action
 import _core
 from rs2004 import execution
 from rs2004.catalogs.record import Record
@@ -98,11 +100,9 @@ def take_panning_tray(log):
     _w4 = yield from walk_to(DIG_TILE.TRAY_SPAWN_STAND, 0, log)
     if not (_w4):
         return False
-    yield from settle_scene()
-    tray = ground_items.query().where(lambda g: g.id == DIG_ID.TRAY_EMPTY).within(3).nearest()
+    tray = yield from find_scene_target(lambda: ground_items.query().where(lambda g: g.id == DIG_ID.TRAY_EMPTY).within(3).nearest(), 6)
     if not tray:
         log('no panning tray on the ground at (3369,3378) — it respawns, so this retries')
-        yield from execution.delay_ticks(4)
         return False
     if not (tray.interact('Take')):
         return False
@@ -197,8 +197,8 @@ def pan_until(want, log):
         for i in range(4):
             if not (chat_dialog.can_continue()):
                 break
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
         yield from modals.close_if_open()
         yield from drop_spoil(log, SPOIL_FREE)
         mud = ([i for i in inventory.items() if i.id == DIG_ID.TRAY_MUD] or [None])[0]

@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/treegnome/stronghold.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.quests.exec.primitives import after_dialogue_action
 from rs2004 import execution
 from rs2004.dialogue import chat_dialog
 from rs2004.entities import locs
@@ -53,8 +54,8 @@ def answer_coordinates(log):
             continue
         if chat_dialog.can_continue():
             quiet = 0
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             continue
         quiet += 1
         if answered >= len(COORDINATE) and quiet >= QUIET_TICKS:

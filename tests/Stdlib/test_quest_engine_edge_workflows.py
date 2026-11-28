@@ -34,7 +34,7 @@ class EngineWorld(QuestWorld):
         self.patch(engine, 'def_by_id', lambda id: self.module)
         self.patch(engine, 'quests', FakeModule(status=lambda n: self.status, points=lambda: 99))
         self.patch(engine, 'bank', FakeModule(is_open=lambda: self.open_bank, loaded=lambda: True,
-                                             ready=lambda: True, items=lambda: []))
+                                             ready=lambda: True, wait_ready=lambda ms: self.reply(True), items=lambda: []))
         self.patch(engine, 'prayer_upkeep', lambda: self.reply(False))
         self.patch(engine, 'execute_step', self.execute_step)
         self.bot = engine.QuestEngine(self.host)

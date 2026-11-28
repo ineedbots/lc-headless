@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/observatory/dungeon.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.dialogue import modals
@@ -220,8 +221,7 @@ def use_telescope(log):
         _w20 = yield from walk(OBS_TILE.DOME_LADDER_FOOT, log, 0)
         if not (_w20):
             return False
-        yield from settle_scene()
-        ladder = locs.query().name(OBS_LOC_NAME.LADDER).action('Climb-up').within(4).nearest()
+        ladder = yield from find_scene_target(lambda: locs.query().name(OBS_LOC_NAME.LADDER).action('Climb-up').within(4).nearest())
         if not ladder:
             log(f'observatory: no dome ladder at ({OBS_TILE.DOME_LADDER_FOOT.x},{OBS_TILE.DOME_LADDER_FOOT.z})')
             return False

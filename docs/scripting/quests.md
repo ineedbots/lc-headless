@@ -369,7 +369,7 @@ The live run added these departures from rs2b0t:
 
 The walker also has the Champions' Guild's staircase from inside the wall now.
 
-A bank is the step's `bank`, or the nearest the walker can reach. `rs2004.quests.exec.legs` has the longer legs quests share: `open_container`, `climb`, `walk_and_talk`, `talk_and_close`, `talk_until` and `combine_by_id`; `rs2004.quests.exec.wool` gathers balls of wool. `rs2004.quests.exec.garlic.take_garlic(log)` climbs to Morgan's cupboard, opens it and searches for a clove; each climb or Open costs a pass, and it returns `True` once Garlic is held. Use it with `yield from`. `rs2004.quests.exec.fund_coins.fund_quest_coins(target, log, label=None)` earns pack coins up to `target` by pickpocketing Men: Varrock's only while the 10-coin Al Kharid toll is still owed, then Al Kharid's, buying and eating a Kebab from the seller beside him when Hitpoints fall below 3. It stops on a pending random event, or after two minutes without a coin, Thieving experience or a change in Hitpoints. `earn_quest_coins_step(target, label)` is a custom step that runs it.
+A bank is the step's `bank`, or the nearest the walker can reach. `rs2004.quests.exec.legs` has the longer legs quests share: `open_container`, `climb`, `walk_and_talk`, `talk_and_close`, `talk_until` and `combine_by_id`; `rs2004.quests.exec.wool` gathers balls of wool. `rs2004.quests.exec.garlic.take_garlic(log)` climbs to Morgan's cupboard, opens it and searches for a clove; a newly opened cupboard is searched within the same leg, and it returns `True` once Garlic is held. Use it with `yield from`. `rs2004.quests.exec.fund_coins.fund_quest_coins(target, log, label=None)` earns pack coins up to `target` by pickpocketing Men: Varrock's only while the 10-coin Al Kharid toll is still owed, then Al Kharid's, buying and eating a Kebab from the seller beside him when Hitpoints fall below 3. It stops on a pending random event, or after two minutes without a coin, Thieving experience or a change in Hitpoints. `earn_quest_coins_step(target, label)` is a custom step that runs it.
 
 Goblin Diplomacy's `tools` is a function returning the current keep list, including the configured food; the engine evaluates it before banking.
 
@@ -440,10 +440,10 @@ The live runs added these departures from rs2b0t:
 | Module | Has |
 |---|---|
 | `rs2004.quests.weapons` | `MELEE_WEAPONS` and `PICKAXES` by tier, the dragon weapons' quest gates, and `best_held`, `best_banked`, `wielded_weapon`, `pack_weapon`, `live_best_weapon` |
-| `rs2004.quests.armour` | `QUEST_ARMOUR` and `armour_choice(snap, slot)`: what's worn, else the best wearable in the pack, else in the bank |
+| `rs2004.quests.armour` | `QUEST_ARMOUR` and `armour_choice(snap, slot)`: what's worn, else the best wearable in the pack, else in the bank; `quest_rune_legs(snap, preferred)` selects an owned rune platelegs/plateskirt form before its preference |
 | `rs2004.quests.strike` | `strike_spell(magic, count)` and `prepare_strikes(snap)`, the runes for 150 casts |
 | `rs2004.quests.strike_combat` | Casting Strikes from cover: `ready_strikes`, `take_strike_cover`, `cast_strike`, `cast_from_cover` |
-| `rs2004.quests.food`, `gear` | `quest_food.name`, `FOOD_FLOAT`, and `quest_loadout.current`, which AIOQuester sets |
+| `rs2004.quests.food`, `gear` | `quest_food.name`, `FOOD_FLOAT`, and `quest_loadout.current`, which AIOQuester sets; `quest_worn_gear(snap)` copies the declared worn kit and substitutes an owned rune-leg form |
 | `rs2004.quests.journal_text` | `normalize_journal(lines)`, a journal as one line to search |
 
 
@@ -503,3 +503,24 @@ The [stdlib runtime-spec guide](../Building.md#writing-stdlib-runtime-specs) exp
 and pocketpy constraints. Real-speed acceptance gaps and recurrence-based observations are maintained
 in [GitHub issues](https://github.com/ineedbots/lc-headless/issues), including
 [#34](https://github.com/ineedbots/lc-headless/issues/34) for phases 17h/17i.
+
+
+Quest `buy` steps may specify `alternative`, a display name to buy when the
+primary item has no positive shop stock. Success requires an inventory increase
+in either name. Hero's Quest uses this for Scavvo's rune platelegs/plateskirt.
+Quest gear selection prefers a worn leg form, then a carried form, then a known
+banked form, and finally the configured preference; it does not mutate the
+selected loadout.
+
+Chronozon retains the local single-way attacker recovery, and also prefers
+south-side stands with clearance from live poison spiders and a clear firing
+ray. Its existing bounded open-fight fallback remains available. Its native walks avoid spider spawns and current positions. Antipoison
+immunity pacing begins only after a dose change; a fresh poison message allows
+another cure. Retaliation must confirm disabled before combat and is restored to
+its original enabled state only after leaving the lair.
+
+
+Hero's Quest detects pirate guards occupying Grip's remaining approach column.
+It clears those blockers with bounded combat and upkeep before retrying the
+cabinet, preserving another nearby guard for its required dialogue. It stops if
+an attack is refused, interrupted or cannot finish within the recovery window.

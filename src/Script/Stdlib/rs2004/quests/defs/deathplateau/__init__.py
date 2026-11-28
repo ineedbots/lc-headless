@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/deathplateau/index.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.quests.exec.primitives import after_dialogue_action
 import _core
 from rs2004 import execution
 from rs2004.catalogs.record import Record
@@ -258,8 +259,8 @@ def read_iou(log):
             yield from modals.close_if_open()
             break
         if chat_dialog.can_continue():
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             continue
         if chat_dialog.is_open():
             yield from drive_dialog([], log)
@@ -439,8 +440,8 @@ def drain_until(done, log, max_=40):
         if done():
             return True
         if chat_dialog.can_continue():
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             continue
         if chat_dialog.is_open() and len(chat_dialog.options()) > 0:
             yield from drive_dialog([], log)

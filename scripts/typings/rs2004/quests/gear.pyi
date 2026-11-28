@@ -6,3 +6,5 @@ class _QuestLoadout:
     current: Any
 
 quest_loadout: _QuestLoadout
+
+def quest_worn_gear(snap: Any) -> dict[str, str]: ...

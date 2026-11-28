@@ -987,3 +987,50 @@ The full local collector passes all 443 file floors: `enclave.py` 189/194
 134,947 assertions passed; 78 cache-dependent cases skipped without cache data.
 Earlier failed circuits and timings above remain preserved; no server files
 were changed.
+
+
+## Upstream sync P3 acceptance
+
+Selective upstream range `27e57fa..2fb49e8a`; client base `9ce12ff` plus the
+source archives recorded in `docs/design/UpstreamSyncPlan.md`. Prepared scratch
+accounts use the normal 600 ms revision-289 server, seeded prerequisites and
+ordinary banked supplies, with infinite run. Engine:
+`8b83cbc82145ba27a6beb4f2615b5e6ae1088359`.
+
+| Case | Run directory / session | Result | Time taken | Final QP |
+|---|---|---|---:|---:|
+| Death Plateau | `build/e2e/upstream-p3-death`, `20261127T224623-run-b426` | Uninterrupted PASS, zero deaths, clean logout | 20m 14.297s | 1 |
+| Watch Tower | `build/e2e/upstream-p3-watchtower`, `20261127T224623-run-66a1` | Uninterrupted PASS, zero deaths, clean logout | 1h 35m 17.258s | 8 |
+| Digsite | `build/e2e/upstream-p3-crest-final`, `20261127T225539-run-0e37` | Fresh replacement PASS, zero deaths, clean logout | 35m 38.990s | 6 |
+| Family Crest | Same fresh replacement session | Uninterrupted PASS, zero deaths, clean logout | 45m 42.003s | 1 |
+| Hero Black Arm | `build/e2e/upstream-p3-ikov`, `20261128T022357-run-26fc` | Resumed PASS, zero deaths, clean logout | 33m 23.396s | 57 |
+| Hero Phoenix | Same resumed session | Resumed PASS, zero deaths, clean logout | 40m 55.199s | 57 |
+| Fremennik Trials | Same resumed session | Resumed PASS, zero deaths, clean logout | 46m 49.801s | 3 |
+| Temple of Ikov | Same resumed session | Resumed PASS, zero deaths, clean logout | 48m 58.195s | 1 |
+
+Durations start at each account's queue announcement and include final banking;
+seeding and login staggering are excluded. These are prepared quest runs, not
+natural account progression. The earlier crest/digsite attempt was stopped for
+the Chronozon approach-budget correction and is not accepted as a pass.
+
+Death Plateau confirmed ale consumption, settled gambling losses and the IOU
+without a cocktail purchase, exact coloured-ball placement with the fresh unlock
+message, Tenzing entry, iron-bar acquisition, secret-path scouting and hand-in.
+Family Crest completed with the native spider-aware approach and retained local
+combat recovery; Watch Tower retained its protected dragon and shaman flow.
+
+Ikov, both Hero roles and Fremennik passed in resumed session
+`20261128T022357-run-26fc`; all four accounts logged out cleanly. Their earlier
+attempt is not a pass: Ikov hit the
+legacy 20,000-node reach request and the pair observed a blocked Grip row. The
+resumed pair fired real shots and collected the keyring, but its row was clear;
+this does not prove the new guard-clearing branch ran live. The listed resumed
+durations cover only the new queue segment; they exclude the earlier attempt
+and the multi-hour pause. Each reports one new completed quest, a complete
+journal and no stuck queue entries.
+
+The current-session isolated probe in `build/e2e/upstream-p3-clock-probe`
+measured **20 ticks in 11,993 ms**, then logged out cleanly. Earlier seed probes
+also measured approximately 12 seconds per 20 ticks. No server settings, existing
+saves or NPC state were changed through developer commands; preparation and
+normal quest actions used only generated scratch accounts.

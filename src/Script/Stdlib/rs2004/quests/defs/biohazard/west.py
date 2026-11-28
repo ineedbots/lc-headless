@@ -1,5 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/biohazard/west.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
+from rs2004.quests.exec.primitives import after_dialogue_action
 from rs2004 import execution
 from rs2004.catalogs.tasks import sustain
 from rs2004.dialogue import chat_dialog
@@ -26,8 +28,7 @@ def take_rotten_apples(log):
     _w1 = yield from walk_to(BIO_TILE.ROTTEN_APPLES, 1, log)
     if not (_w1):
         return False
-    yield from settle_scene()
-    apples = ground_items.query().where(lambda item: item.id == BIO_ITEM.ROTTEN_APPLES.id).within(8).nearest()
+    apples = yield from find_scene_target(lambda: ground_items.query().where(lambda item: item.id == BIO_ITEM.ROTTEN_APPLES.id).within(8).nearest())
     if not apples:
         log(f'no Rotten apples at ({BIO_TILE.ROTTEN_APPLES.x},{BIO_TILE.ROTTEN_APPLES.z}) — waiting for the respawn')
         yield from execution.delay_ticks(4)
@@ -104,8 +105,8 @@ def fight_for_key(log):
             log(f'took the key off the mourner after {swings} attacks')
             return True
         if chat_dialog.can_continue():
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             continue
         if hungry():
             yield from sustain.run()

@@ -304,10 +304,10 @@ def dialog_cleared():
     town.chat.pages = ['continue', 'continue']
     expect(run_wait(fund_coins.clear_funding_dialog())).to_be(True)
     expect(town.chat.pages).to_have_length(0)
-    expect(town.ticks).to_equal([1, 1])
+    expect(town.ticks).to_equal([1])
 
 
-test('what the Man says is continued through a page a tick', dialog_cleared)
+test('ready pages continue immediately and the funding dialogue waits when quiet', dialog_cleared)
 
 
 def dialog_interrupted():

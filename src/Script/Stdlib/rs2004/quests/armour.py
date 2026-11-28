@@ -2,11 +2,12 @@
 and the ranged hides by Defence and Ranged."""
 
 from rs2004.catalogs.record import Record
+from rs2004.quests._rune_legs import quest_rune_legs
 from rs2004.catalogs.tables import item_db
 from rs2004.game import skills
 from rs2004.quests.weapons import quest_done
 
-__all__ = ['TIERS', 'SHAPES', 'QUEST_ARMOUR', 'armour_worn', 'armour_held', 'armour_choice']
+__all__ = ['TIERS', 'SHAPES', 'QUEST_ARMOUR', 'armour_worn', 'armour_held', 'armour_choice', 'quest_rune_legs']
 
 TIERS = [('Rune', 40), ('Adamant', 30), ('Mithril', 20), ('Black', 10), ('Steel', 5), ('Iron', 1), ('Bronze', 1)]
 

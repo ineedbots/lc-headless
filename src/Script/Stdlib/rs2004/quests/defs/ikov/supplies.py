@@ -34,7 +34,7 @@ KILL_MS = 60000
 HOB_RADIUS = 20
 FLEE_HP = 0.45
 ROOT_RADIUS = 12
-REACH_STEPS = 20000
+REACH_STEPS = 104 * 104
 # Why: the make menu's caption is 'Yew Short Bow', where the item is 'Yew shortbow', so the item's name finds no product.
 FLETCH_PRODUCT = 'Yew Short Bow'
 

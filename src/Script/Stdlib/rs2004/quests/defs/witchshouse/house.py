@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/witchshouse/house.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.dialogue import modals
@@ -184,8 +185,7 @@ def fetch_diary(log):
         diary_state.tries += 1
         log(f'the upstairs bedroom is unreachable (try {diary_state.tries} of {MAX_DIARY_TRIES})')
         return False
-    yield from settle_scene()
-    drop = ground_items.query().where(lambda g: g.id == WH_OBJ.DIARY).within(6).nearest()
+    drop = yield from find_scene_target(lambda: ground_items.query().where(lambda g: g.id == WH_OBJ.DIARY).within(6).nearest())
     if not drop:
         diary_state.tries += 1
         log(f'no diary on the bedroom floor (try {diary_state.tries} of {MAX_DIARY_TRIES}); it respawns in 30 ticks')

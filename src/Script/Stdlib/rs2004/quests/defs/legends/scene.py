@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/legends/scene.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.quests.exec.primitives import after_dialogue_action
 import _core
 from rs2004 import execution
 from rs2004.dialogue import chat_dialog, modals
@@ -53,8 +54,8 @@ def drive_to_end(prefer, log, ms=45000, required=None):
     while _core.step_time() < deadline:
         if chat_dialog.can_continue():
             spoke = True
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             quiet = 0
             continue
         options = chat_dialog.options()
@@ -67,8 +68,8 @@ def drive_to_end(prefer, log, ms=45000, required=None):
             # Why: a chain that ends without moving the quest on is invisible otherwise, the driver reports the same success either way.
             log(f"chose \"{pick}\" from [{' | '.join(options)}]")
             took = took or pick == required
-            yield from chat_dialog.choose_option(pick)
-            yield from execution.delay_ticks(2)
+            advanced = yield from chat_dialog.choose_option(pick)
+            yield from after_dialogue_action(advanced, 2)
             quiet = 0
             continue
         # Why: a `~mesbox` opens no chat widget, so the quiet counter would read a chain suspended on one as ended. `ungadulu_where` finishes on "The Shaman throws himself down on the floor and starts convulsing.", and that page left standing stops the next shaman opening his mouth.

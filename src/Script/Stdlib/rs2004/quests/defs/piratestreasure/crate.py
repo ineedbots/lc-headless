@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/piratestreasure/crate.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.entities import locs
@@ -40,8 +41,7 @@ def search_banana_crate(log):
     if not (_w1):
         log('could not reach the plantation crate')
         return None
-    yield from settle_scene()
-    crate = locs.query().where(lambda l: l.id == PT_LOC.BANANA_CRATE).action('Search').within(6).nearest()
+    crate = yield from find_scene_target(lambda: locs.query().where(lambda l: l.id == PT_LOC.BANANA_CRATE).action('Search').within(6).nearest())
     if not crate:
         log('no searchable Crate at the plantation')
         return None

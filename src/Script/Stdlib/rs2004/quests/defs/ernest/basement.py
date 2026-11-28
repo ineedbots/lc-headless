@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/ernest/basement.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.catalogs.tasks import sustain
@@ -157,8 +158,7 @@ def set_lever(lever, want, log):
         if not (_w1):
             log(f'could not reach lever {lever} at ({stand.x},{stand.z})')
             return False
-        yield from settle_scene()
-        loc = locs.query().name(f'Lever {lever}').action('Pull').within(3).nearest()
+        loc = yield from find_scene_target(lambda: locs.query().name(f'Lever {lever}').action('Pull').within(3).nearest())
         if not loc:
             log(f'no \'Lever {lever}\' in the scene at ({stand.x},{stand.z})')
             return False
@@ -185,8 +185,7 @@ def cross_door(move, log):
     if not (_w3):
         log(f'could not reach the {move.door} stand ({move.stand.x},{move.stand.z})')
         return 'failed'
-    yield from settle_scene()
-    door = locs.query().name('Door').action('Open').within(3).nearest()
+    door = yield from find_scene_target(lambda: locs.query().name('Door').action('Open').within(3).nearest())
     if not door:
         log(f'no {move.door} in the scene')
         return 'failed'
@@ -300,8 +299,7 @@ def take_oil_can(log):
     _w12 = yield from traversal.walk_resilient(EC_TILE.OIL_CAN_SPAWN, radius=1, attempts=4, timeout_ms=60000, log=log)
     if not (_w12):
         return False
-    yield from settle_scene()
-    can = ground_items.query().name(EC_NAME.OIL_CAN).within(6).nearest()
+    can = yield from find_scene_target(lambda: ground_items.query().name(EC_NAME.OIL_CAN).within(6).nearest())
     if not can:
         log('no Oil can on the floor of the west room')
         return False

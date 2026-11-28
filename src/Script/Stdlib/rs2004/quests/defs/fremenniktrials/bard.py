@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/fremenniktrials/bard.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.entities import locs
@@ -114,8 +115,7 @@ def spin_fleece(log):
     _w7 = yield from walk_to(FT_TILE.SPINNING_WHEEL, 2, log)
     if not (_w7):
         return False
-    yield from settle_scene()
-    wheel = locs.query().name('Spinning wheel').within(8).nearest()
+    wheel = yield from find_scene_target(lambda: locs.query().name('Spinning wheel').within(8).nearest())
     fleece = ([i for i in inventory.items() if i.id == FT_ID.GOLDEN_FLEECE] or [None])[0]
     if not wheel or not fleece:
         log('no spinning wheel or no fleece in range')

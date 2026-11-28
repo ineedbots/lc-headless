@@ -115,9 +115,12 @@ allow bounded retries after the exact failure landing, with exact approach
 recovery where the crossing requires it. Selective #935 data overlays regenerate
 from the old baseline without changing the existing local corrections.
 
-These are partial P1/P2 deliveries. Downstream consumer migrations, remaining
-transport reconciliation/local probes, P3-P8 and final P9 acceptance remain pending. The implemented/data baseline stays
-at the previous endpoint. No live or cross-platform acceptance is claimed here.
+Those initial slices were partial deliveries. Subsequent P2 acceptance and P3
+quest implementation/validation are recorded below. P3's selected behavior scope
+is complete in the working tree, including cross-platform, real-cache, script
+coverage and eight prepared-account live checks. P4-P9 remain pending, and the
+implemented/data baseline stays at the previous endpoint. This is selective
+acceptance, not full upstream parity.
 
 | Package | Deliverable | Dependencies | Suggested PR split |
 |---|---|---|---|
@@ -959,3 +962,158 @@ The owned container is stopped. This interaction slice remains uncommitted.
 Next: IOU/drain continuation acknowledgement and remaining P3 quest changes.
 P3, live acceptance and coverage remain incomplete; #85/#167 stay open and the
 overall reviewed upstream baseline is unchanged.
+
+
+### P3 remainder implementation and validation
+
+The interaction slice was committed as `9ce12ff`. The remaining implementation ([review dispositions](UpstreamSyncQuestAudit.md))
+compares the pinned quest diff by behavior, preserving local recovery. Applied
+changes include acknowledged dialogue consumers, bounded direct scene queries,
+barcrawl completion-response retries, six-tick Digsite tray discovery, cupboard
+and spinning-wheel recovery, optional buy alternatives, owned rune-leg selection
+and Chronozon spider-aware stands/path avoidance plus acknowledged antipoison.
+Native pathfinding and local follower-clearing remain in use. Validation is in
+progress; this section does not claim P3 acceptance or an advanced baseline.
+
+
+P3 validation checkpoint: final approach-fix Windows Release full ported suite
+passes with 2,962 native assertions; final Docker Linux Release ported suite
+passes in 107.24 s. All 81 Windows real-cache selections pass without skips in
+64.65 s with all three revision cache paths set. Linux cache validation and
+renewed coverage are in progress. An initial Linux cache run overlapped a rebuild
+and produced executable-launch failures; it is retained as rejected evidence
+and is being rerun after the build.
+
+The initial Family Crest/Digsite live attempt at
+`build/e2e/upstream-p3-crest` was deliberately stopped via its verified operator
+listener after review found the 30-second local walk needed a separate world
+approach. It is not acceptance. Fresh replacement accounts in
+`build/e2e/upstream-p3-crest-final` use the corrected binary. Other quest groups
+continue on identical executed quest code; their binary differs only in the
+Chronozon approach/cast recovery, which they do not exercise. Live results remain
+pending. Normal 600 ms server ticks and existing server/save configuration are
+preserved; only generated scratch accounts are used.
+
+
+Final-source Docker real-cache rerun passes all 81 selections without skips in
+145.96 s; the earlier launch-collision log is rejected. Linux build/runtime logs
+are `build/upstream-p3-rest-linux-build-final.log` and
+`build/upstream-p3-rest-linux-runtime-approach-final.log`. Windows full ported log:
+`build/upstream-p3-rest-runtime-approach-final.log`. Real-cache logs:
+`build/upstream-p3-rest-cache-release.log` and
+`build/upstream-p3-rest-linux-cache-final.log`. Runtime source/test archive
+`build/upstream-p3-rest-final.tar` matches all current archived files byte for
+byte, SHA-256 `caeb796edb867a40d647c22f96943baaefe31403a483c1f149daca341a651876`.
+Docker source is the previously validated `9ce12ff` runtime plus this archive;
+the owned container has been stopped.
+
+The earlier pre-approach-fix runtime archive `build/upstream-p3-rest.tar` has
+SHA-256 `054f6c1c03d967ae3d9621f1ede0b426856ef9c97a24a0261f6164fb6d817345`.
+The initial live groups use binary SHA-256
+`2675746ac3489a514da730ce6b68285f880a1104682674d8ddcb0ad36cfe3103`;
+the fresh crest-final group uses
+`00202a3ddbb33725a7851d255d43dbd6bd22a3e3ce5242b1aa9ddf02afc72151`.
+Both are based on client `9ce12ff356842ad079ff84d8c0278295ce789454` plus their
+recorded changes, engine `8b83cbc82145ba27a6beb4f2615b5e6ae1088359`, nominal
+600 ms ticks and prepared-account infinite run. Live acceptance remains pending.
+
+
+Live checkpoints: the uninterrupted prepared-account queues passed Death
+Plateau in 20m 14.297s (1 QP), Watch Tower in 1h 35m 17.258s (8 total QP),
+Digsite in 35m 38.990s (6 total QP) and fresh replacement Family Crest in
+45m 42.003s (1 QP). Each reports one new completed quest, zero deaths, no parked
+queue entries and clean logout. These are 600 ms runs with seeded prerequisites,
+ordinary banked supplies and infinite run; they do not demonstrate natural
+account progression. Root artifacts remain under the run directories listed
+above.
+
+The first Ikov attempt failed after the warrior at the old 20,000-node reach
+request; both Ikov and Imp Catcher now use the valid 10,816-node scene budget.
+The first Hero pair showed pirate guards occupying Grip's remaining approach
+and target; bounded exact-blocker recovery is tracked in #168. Its runtime
+success/refusal/interruption/timeout/witness and integrated lure outcomes pass.
+The resumed live group `20261128T022357-run-26fc` has fired real shots and taken
+the keyring, but the row was clear, so this does not establish that it executed
+the guard-clearing branch. Ikov/Fremennik and both Hero roles remain in progress.
+
+The broad standard workflow suite passes all 1,511 assertions after updating
+its acknowledged-bank fixture and inventory-based garlic outcome. Ordinary buy
+steps no longer query shop stock unless an alternative was supplied. Rune-leg
+selection is lightweight and no longer eagerly imports the full armour table.
+The final current-source Windows ported suite passes 2,962 assertions; the
+expanded focused file now has 20 meaningful registered runtime cases.
+
+
+The accepted live checkpoints and timing limits are also indexed in
+[e2e/VALIDATION.md](../../e2e/VALIDATION.md#upstream-sync-p3-acceptance).
+The current-session clock probe measured 20 ticks in 11,993 ms and logged out
+cleanly. Final full Linux Release CTest passed 1,058/1,058 in 292.58 s; a current
+source rebuild and both Python suites plus text-choice binding passed 3/3 in
+67.89 s after EOF formatting and runtime-test additions. Linux logs are
+`build/upstream-p3-linux-full-validation-final.log`,
+`build/upstream-p3-linux-build-validation-final.log`,
+`build/upstream-p3-linux-source-final-build.log` and
+`build/upstream-p3-linux-source-final-runtime.log`. The final source/test archive
+`build/upstream-p3-final-source-tests.tar` matches the current archived files,
+SHA-256 `456b240f24c72443562463dff6b2de7428cdbc0a1bc56e774a16405f7d1ef480`.
+The Docker container is stopped. Full repository dialect lint passes.
+
+
+The first complete current-source coverage collection passed all 1,049 test
+selections but failed the existing per-file floors: Chronozon was 271/297
+(91.25%) and wool 72/76 (94.74%). Its non-partial report and log are preserved
+in `build/upstream-p3-coverage-before-recovery/` and
+`build/upstream-p3-script-coverage-final.log`. Five additional outcome tests
+exercise poisoned blasts, deferred unsafe drops, spider reposition refusal,
+failed stand arrival and asynchronous wool production. They pass on Windows
+and Linux Release; no floor or watchdog was changed. The full collector is
+being rerun with these tests in `build/upstream-p3-script-coverage-complete.log`.
+
+The superseding 93-file source/test archive, including those recovery tests, is
+`build/upstream-p3-complete-source-tests.tar`, byte-checked against the working
+files, SHA-256
+`3c45168461288cd80870575b69530b91ea451bead8db66a8b13f128a77c8e2c1`.
+Linux focused recovery evidence is `build/upstream-p3-linux-recovery-focused.log`;
+Windows evidence is `build/upstream-p3-recovery-focused.log`.
+
+
+All eight selected P3 live cases have now passed. The resumed group completed
+Black Arm in 33m 23.396s, Phoenix in 40m 55.199s, Fremennik in 46m 49.801s and
+Ikov in 48m 58.195s, measured from each resumed queue announcement through final
+banking. These durations exclude the original failed/interrupted attempt and
+the pause; they are not uninterrupted full-quest timings. Every result has one
+new completed quest, a complete journal, zero deaths and no stuck queue entries.
+The launcher exited successfully and confirmed all four clean logouts; log:
+`build/upstream-p3-live-ikov-resumed.log`. The resumed client binary SHA-256 was
+`d0c85041f7daf7e69dd6373cedf9fc03b7445645b928d7e4dca025442904d701`.
+Its only later runtime source difference was EOF blank-line normalization in
+`armour.py`; current-source Debug coverage and Linux runs include that formatting.
+The guard-clearing branch was not observed live; #168 retains that limitation.
+
+
+### P3 completion checkpoint
+
+The remaining selected quest behavior is implemented and validated in the
+working tree after `9ce12ff`; the prior slice was committed before this work.
+The [quest audit](UpstreamSyncQuestAudit.md) records each behavioral disposition
+and all 275 upstream quest paths. The full collector exited 0: all 1,049 tests
+passed in 1,261.36 seconds, with a non-partial 79,679/81,421 (97.86%) report and
+all 444 stdlib modules meeting the existing 95% floor. Chronozon is 285/297
+(95.96%) and wool 75/76 (98.68%). Log:
+`build/upstream-p3-script-coverage-complete.log`; report:
+`build/windows-script-coverage/script-coverage/html/index.html`.
+
+Final Windows Release rebuild passed after all live clients logged out; log:
+`build/upstream-p3-release-build-complete.log`, executable SHA-256
+`e629e092e2ddcef490d70a0989f1a99f93ed27e9023921d4542c31fcec79062e`.
+Full dialect lint, LF checks and `git diff --check` pass. Linux full Release
+1,058/1,058, Windows real-cache 81/81 (all three revisions), subsequent exact-source
+runtime checks and all eight selected 600 ms live cases pass as recorded above.
+No floors, watchdogs or server settings were changed.
+
+P4-P9 remain pending; #166 stays open and no overall API/navigation baseline is
+advanced. Normal Windows Debug aggregate/lifecycle timeout #85 and native LLVM
+coverage warning #167 remain open and are not resolved by this Python-only
+phase. #168 records the Grip guard recovery and its live evidence limit pending
+review/merge. The owned Docker validation container is stopped; existing user
+server and saves were left intact.

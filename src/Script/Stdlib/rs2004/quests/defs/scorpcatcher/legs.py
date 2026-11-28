@@ -1,5 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/scorpcatcher/legs.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
+from rs2004.quests.exec.primitives import after_dialogue_action
 import _core
 from rs2004 import execution
 from rs2004.dialogue import chat_dialog
@@ -41,8 +43,8 @@ def ask_the_seer(log):
         if len(texts) > 0 and HINT_GIVEN in normalize_journal(texts):
             heard = True
         if chat_dialog.can_continue():
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             continue
         options = chat_dialog.options()
         if len(options) > 0:
@@ -50,8 +52,8 @@ def ask_the_seer(log):
             if not pick:
                 log(f"scorpcatcher: the Seer offered [{' | '.join(options)}] and none of it asks about the scorpions")
                 return False
-            yield from chat_dialog.choose_option(pick)
-            yield from execution.delay_ticks(2)
+            advanced = yield from chat_dialog.choose_option(pick)
+            yield from after_dialogue_action(advanced, 2)
             continue
         if heard and not chat_dialog.is_open():
             break
@@ -164,8 +166,7 @@ def climb_to_the_robes(log):
     _w16 = yield from traversal.walk_resilient(SC_TILE.MONASTERY_LADDER, radius=1, attempts=3, timeout_ms=WALK_MS, log=log)
     if not (_w16):
         return False
-    yield from settle_scene()
-    ladder = locs.query().where(lambda loc: loc.id == SC_ID.MONASTERY_LADDER).action('Climb-up').within(5).nearest()
+    ladder = yield from find_scene_target(lambda: locs.query().where(lambda loc: loc.id == SC_ID.MONASTERY_LADDER).action('Climb-up').within(5).nearest())
     if not ladder or not (ladder.interact('Climb-up')):
         log('scorpcatcher: no monastery ladder to climb')
         return False

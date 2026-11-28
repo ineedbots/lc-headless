@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/merlinscrystal.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.quests.exec.primitives import after_dialogue_action
 from rs2004 import execution
 from rs2004.tabs import quests
 from rs2004.quests.journal_text import normalize_journal
@@ -117,8 +118,8 @@ def drive_dialogue(prefer, log, max_pages=60):
         if _c2:
             return matched
         if chat_dialog.can_continue():
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             continue
         opts = chat_dialog.options()
         if len(opts) > 0:
@@ -126,8 +127,8 @@ def drive_dialogue(prefer, log, max_pages=60):
             matched = matched or pick is not None
             if not pick:
                 log(f"  driveDialogue: no preferred option in [{' | '.join(opts)}] — taking the last")
-            yield from chat_dialog.choose_option((pick if pick is not None else opts[len(opts) - 1]))
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.choose_option((pick if pick is not None else opts[len(opts) - 1]))
+            yield from after_dialogue_action(advanced, 1)
             continue
         yield from execution.delay_ticks(1)
     return matched
@@ -240,8 +241,8 @@ def candle_maker_stage_four(log):
         if not ((chat_dialog.is_open() or chat_dialog.can_continue())):
             break
         if chat_dialog.can_continue():
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             continue
         opts = chat_dialog.options()
         if len(opts) > 0:
@@ -763,8 +764,9 @@ def read_merlin_stage():
     _w59 = yield from quests.journal("Merlin's Crystal")
     text = normalize_journal(_w59)
     if reader.modals().main != -1:
-        yield from modals.close()
-        yield from execution.delay_ticks(1)
+        closed = yield from modals.close()
+        if not closed:
+            yield from execution.delay_ticks(1)
     if ('quest complete!' in text):
         return 7
     if ('i freed merlin by shattering' in text):

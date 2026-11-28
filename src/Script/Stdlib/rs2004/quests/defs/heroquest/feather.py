@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/heroquest/feather.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 import _core
 from rs2004 import execution
 from rs2004.catalogs.record import Record
@@ -16,6 +17,7 @@ from rs2004.quests.defs.trollstronghold.combat import fight
 from rs2004.quests.exec.primitives import talk_through
 from rs2004.quests.exec.prompts import settle_scene
 from rs2004.quests.food import FOOD_FLOAT
+from rs2004.quests._rune_legs import quest_rune_legs
 from rs2004.quests.prayer import potion_step
 from rs2004.traversal import traversal
 
@@ -65,7 +67,11 @@ def unequip_all(_log):
 
 
 def combat_kit_step(snap):
-    return kit_step(snap, COMBAT_KIT)
+    legs = quest_rune_legs(snap, 'Rune platelegs')
+    leg_item = Record({'id': legs.id, 'name': legs.name, 'qty': 1,
+                       'sources': COMBAT_KIT[1].sources,
+                       'alternative': 'Rune plateskirt' if legs.id == 1079 else 'Rune platelegs'})
+    return kit_step(snap, [COMBAT_KIT[0], leg_item, COMBAT_KIT[2]])
 
 
 def ice_queen():
@@ -127,8 +133,7 @@ def step_off_ship(log):
     if (game.tile().level if game.tile() is not None else None) == 0:
         return True
     for attempt in range(PLANK_TRIES):
-        yield from settle_scene()
-        plank = locs.query().name('Gangplank').action('Cross').within(12).nearest()
+        plank = yield from find_scene_target(lambda: locs.query().name('Gangplank').action('Cross').within(12).nearest())
         _c9 = plank and (plank.interact('Cross'))
         if _c9:
             _w10 = yield from execution.delay_until(lambda: (game.tile().level if game.tile() is not None else None) == 0, 10000)

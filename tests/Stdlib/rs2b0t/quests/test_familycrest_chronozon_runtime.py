@@ -17,6 +17,7 @@ def nothing():
 class FakeNpc:
     def __init__(self, id, name, index, targets):
         self.id = id
+        self.size = 3 if id == CHRONOZON_ID else 1
         self.name = name
         self.index = index
         self.targets = targets

@@ -1,6 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/exec/garlic.ts (MIT, see thirdparty/rs2b0t)."""
 
 from rs2004 import execution
+from rs2004.reach import find_scene_target
 from rs2004.entities import locs
 from rs2004.game import game
 from rs2004.geometry import Tile
@@ -31,7 +32,7 @@ def climb_morgan_stairs(log):
 
 # Why: the cupboard restocks, so the leg is repeatable and a second clove is one more Search.
 def take_garlic(log):
-    """Take one clove from Morgan's cupboard. False until the clove is in the pack, the climb and the Open each cost a pass."""
+    """Take one clove from Morgan's cupboard. True once the clove is in the pack."""
     if inventory.contains(GARLIC):
         return True
     if (game.tile().level if game.tile() is not None else None) != 1:
@@ -41,11 +42,9 @@ def take_garlic(log):
     if not (_w3):
         return False
     shut = locs.query().where(lambda loc: loc.id == CUPBOARD_SHUT).action('Open').within(6).nearest()
-    if shut:
-        shut.interact('Open')
-        yield from execution.delay_ticks(2)
+    if shut and not shut.interact('Open'):
         return False
-    open = locs.query().where(lambda loc: loc.id == CUPBOARD_OPEN).action('Search').within(6).nearest()
+    open = yield from find_scene_target(lambda: locs.query().where(lambda loc: loc.id == CUPBOARD_OPEN).action('Search').within(6).nearest())
     if not open:
         log("Morgan's garlic Cupboard is neither open nor searchable")
         return False

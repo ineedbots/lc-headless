@@ -9,7 +9,7 @@ from rs2004.items import equipment, inventory
 from rs2004.quests.defs.treegnome.areas import LOGS_WANTED, TG_ITEM, TG_NPC, TG_TILE
 from rs2004.quests.exec.prompts import settle_scene
 from rs2004.quests.food import FOOD_FLOAT, quest_food
-from rs2004.quests.gear import quest_loadout
+from rs2004.quests.gear import quest_loadout, quest_worn_gear
 from rs2004.traversal import traversal
 
 __all__ = ['AXES', 'FOOD_LOW', 'FOOD_TARGET', 'has_axe', 'scan_bank', 'source_axe', 'top_up_food', 'chop_logs', 'arm_for_the_warlord']
@@ -138,7 +138,7 @@ def best_available(snap, kinds):
 
 
 def planned_gear(snap):
-    declared = gear_of(quest_loadout.current)
+    declared = list(quest_worn_gear(snap).values())
     names = (declared if len(declared) > 0 else [name for name in [best_available(snap, slot.kinds) for slot in [slot for slot in GEAR_SLOTS if not wearing_kind(snap, slot.kinds)]] if name is not None])
     return [name for name in names if not (name.lower() in unwearable) and not (name.lower() in snap.worn)]
 

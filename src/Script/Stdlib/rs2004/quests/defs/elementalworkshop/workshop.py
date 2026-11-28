@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/elementalworkshop/workshop.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 import _core
 from rs2004 import execution
 from rs2004.catalogs.record import Record
@@ -49,8 +50,7 @@ def search_bookcase(log):
     _w2 = yield from walk_near(BOOKCASE, 2, log)
     if not (_w2):
         return False
-    yield from settle_scene()
-    bookcase = locs.query().name('Bookcase').action('Search').within(6).nearest()
+    bookcase = yield from find_scene_target(lambda: locs.query().name('Bookcase').action('Search').within(6).nearest())
     if not bookcase:
         log('no Bookcase to Search near Seers house')
         return False
@@ -147,8 +147,7 @@ def enter_workshop(log):
     if not (_w8):
         log('could not reach the workshop stairs through the odd-looking wall')
         return False
-    yield from settle_scene()
-    stairs = locs.query().name('Staircase').action('Climb-down').within(8).nearest()
+    stairs = yield from find_scene_target(lambda: locs.query().name('Staircase').action('Climb-down').within(8).nearest())
     if not stairs:
         log('no Staircase to Climb-down in the Seers smithy')
         return False
@@ -165,8 +164,7 @@ def leave_workshop(log):
     _w10 = yield from walk_near(WORKSHOP_ARRIVAL, 3, log)
     if not (_w10):
         return False
-    yield from settle_scene()
-    stairs = locs.query().name('Staircase').action('Climb-up').within(8).nearest()
+    stairs = yield from find_scene_target(lambda: locs.query().name('Staircase').action('Climb-up').within(8).nearest())
     if not stairs:
         log('no Staircase to Climb-up out of the workshop')
         return False
@@ -370,8 +368,7 @@ def fix_bellows(log):
     _w17 = yield from walk_near(BELLOWS_STAND, 3, log)
     if not (_w17):
         return False
-    yield from settle_scene()
-    bellows = locs.query().name('Bellows').action('Fix').within(10).nearest()
+    bellows = yield from find_scene_target(lambda: locs.query().name('Bellows').action('Fix').within(10).nearest())
     if not bellows:
         log('no Bellows to Fix')
         return False

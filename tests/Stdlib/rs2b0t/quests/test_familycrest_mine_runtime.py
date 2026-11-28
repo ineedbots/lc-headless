@@ -203,7 +203,8 @@ test('perfect jewellery selects Ruby ring and Ruby necklace and checks the actua
 
 def chronozon_finish():
     scene = Scene(demon.SAFESPOT)
-    spy_on(game, 'set_auto_retaliate', returns=None)
+    spy_on(game, 'set_auto_retaliate', returns=True)
+    spy_on(game, 'auto_retaliate_on', returns=False)
     expect(run_wait(demon.combine_crest(scene.log))).to_be(False)
     scene.item(FC_ID.CREST_FROM_CALEB, 'Part', on_use=lambda target: False)
     scene.item(FC_ID.CREST_FROM_AVAN, 'Part')

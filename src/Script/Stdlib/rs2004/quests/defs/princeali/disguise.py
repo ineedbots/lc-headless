@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/princeali/disguise.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.bank import bank
 from rs2004.catalogs.record import Record
@@ -137,8 +138,7 @@ def use_held_on_npc(item_id, npc_name, near, expect, log):
     _w5 = yield from traversal.walk_resilient(near, radius=3, attempts=3, timeout_ms=120000, log=log)
     if not (_w5):
         return False
-    yield from settle_scene()
-    npc = npcs.query().name(npc_name).within(10).nearest()
+    npc = yield from find_scene_target(lambda: npcs.query().name(npc_name).within(10).nearest())
     item = held_item(item_id)
     if not npc or not item:
         log(f'useHeldOnNpc: no \'{npc_name}\' or no item {item_id} in the pack')

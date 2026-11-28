@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/horror/lighthouse.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.dialogue import chat_dialog
@@ -41,8 +42,11 @@ def repair_bridge(log):
         if not (_w1):
             log(f'could not stand on the {side} bridge spot')
             return False
-        yield from settle_scene()
-        spot = locs.query().name(HD_LOC.BRIDGE).where(lambda l: l.tile().equals(stand)).nearest()
+        def find_target():
+            scene_value = stand
+            return locs.query().name(HD_LOC.BRIDGE).where(lambda l: l.tile().equals(scene_value)).nearest()
+
+        spot = yield from find_scene_target(find_target)
         if not spot:
             log(f'no bridge spot at ({stand.x},{stand.z})')
             return False

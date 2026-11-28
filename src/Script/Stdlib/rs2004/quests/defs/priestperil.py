@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/priestperil.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 import _core
 from rs2004 import execution
 from rs2004.bank import bank
@@ -177,8 +178,7 @@ def early_leg(log):
     _w14 = yield from walk_to(DOG_TILE, 8, log)
     if not (_w14):
         return False
-    yield from settle_scene()
-    dog = npcs.query().name('Temple guardian').action('Attack').within(12).nearest()
+    dog = yield from find_scene_target(lambda: npcs.query().name('Temple guardian').action('Attack').within(12).nearest())
     if dog:
         log('priestperil: attacking Temple guardian')
         yield from kill_target(dog, 'temple guardian')

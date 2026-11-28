@@ -27,7 +27,7 @@ def chronozon_approach():
     scene.item(dose_id, 'Antipoison', effect=lambda op: False)
     expect(run_wait(crest.drink_antipoison(scene.log))).to_be(False)
     scene.pack = []
-    scene.item(dose_id, 'Antipoison')
+    scene.item(dose_id, 'Antipoison', effect=lambda op: scene.take(dose_id))
     expect(run_wait(crest.drink_antipoison(scene.log))).to_be(True)
     expect(run_wait(crest.drink_antipoison(scene.log))).to_be(True)
     expect(run_wait(crest.take_safespot(scene.log))).to_be(True)
@@ -56,7 +56,14 @@ test('Chronozon approach checks respawns, safespot reach and antipoison immunity
 
 def chronozon_finish():
     scene = Scene(crest.SAFESPOT)
-    auto = spy_on(game, 'set_auto_retaliate', returns=None)
+    retaliate = {'on': True}
+    spy_on(game, 'auto_retaliate_on', impl=lambda: retaliate['on'])
+
+    def set_retaliate(on):
+        retaliate['on'] = on
+        return True
+
+    auto = spy_on(game, 'set_auto_retaliate', impl=set_retaliate)
     spy_on(game, 'cast_on_npc', returns=False)
     spy_on(crest, 'clear_attacker', impl=answer(False))
     spy_on(crest, 'take_safespot', impl=answer(True))
@@ -67,6 +74,7 @@ def chronozon_finish():
     walk.mock_implementation(answer(True))
     target = scene.npc('Chronozon', ['Attack'], id=667)
     spy_on(crest, 'chronozon', returns=target)
+    retaliate['on'] = True
     scene.at = Tile(3000, 3000, 0)
     expect(run_wait(crest.fight_chronozon(scene.log))).to_be(False)
     expect(auto.calls[-1]).to_equal((True,))
@@ -148,7 +156,14 @@ test('arena fights yield for events, handle prayer setup and clean up after inte
 def dagannoth_recovery():
     scene = Scene(Tile(2500, 9900, 0))
     spy_on(game, 'open_side_tab', impl=answer(True))
-    auto = spy_on(game, 'set_auto_retaliate', returns=None)
+    retaliate = {'on': True}
+    spy_on(game, 'auto_retaliate_on', impl=lambda: retaliate['on'])
+
+    def set_retaliate(on):
+        retaliate['on'] = on
+        return True
+
+    auto = spy_on(game, 'set_auto_retaliate', impl=set_retaliate)
     spy_on(prayer, 'points', returns=0)
     spy_on(prayer, 'active', returns=False)
     spy_on(prayer, 'set', impl=answer(True))

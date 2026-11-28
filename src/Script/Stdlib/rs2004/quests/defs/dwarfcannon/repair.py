@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/dwarfcannon/repair.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.entities import ground_items, locs
 from rs2004.game import game
@@ -32,8 +33,11 @@ def fix_one(entry, log):
     if not (_w3):
         return False
     for attempt in range(6):
-        yield from settle_scene()
-        railing = locs.query().where(lambda l: l.id == entry.id).nearest()
+        def find_target():
+            scene_value = entry
+            return locs.query().where(lambda l: l.id == scene_value.id).nearest()
+
+        railing = yield from find_scene_target(find_target)
         if not railing:
             log(f'no railing loc {entry.id} at ({entry.at.x},{entry.at.z})')
             return False
@@ -64,8 +68,7 @@ def climb(stand, op, to_level, log):
     _w5 = yield from walk_to(stand, 1, log)
     if not (_w5):
         return False
-    yield from settle_scene()
-    ladder = locs.query().name('Ladder').action(op).within(4).nearest()
+    ladder = yield from find_scene_target(lambda: locs.query().name('Ladder').action(op).within(4).nearest())
     if not ladder:
         log(f'no Ladder offering \'{op}\' at ({stand.x},{stand.z},{stand.level})')
         return False
@@ -118,8 +121,7 @@ def fetch_remains(log):
     _w21 = yield from walk_to(MC_TILE.REMAINS, 2, log)
     if not (_w21):
         return False
-    yield from settle_scene()
-    drop = ground_items.query().name(MC_OBJ.REMAINS.name).within(8).nearest()
+    drop = yield from find_scene_target(lambda: ground_items.query().name(MC_OBJ.REMAINS.name).within(8).nearest())
     if not drop:
         log('no Dwarf remains on the tower floor')
         return False
@@ -151,8 +153,7 @@ def rescue_child(rescued, log):
     _w27 = yield from walk_to(MC_TILE.CRATE, 2, log)
     if not (_w27):
         return False
-    yield from settle_scene()
-    crate = locs.query().where(lambda l: l.id == MC_LOC.CRATE).nearest()
+    crate = yield from find_scene_target(lambda: locs.query().where(lambda l: l.id == MC_LOC.CRATE).nearest())
     if not crate:
         log(f'no crate loc {MC_LOC.CRATE} at ({MC_TILE.CRATE.x},{MC_TILE.CRATE.z})')
         return False
@@ -183,8 +184,7 @@ def cannon_outcome(text):
 # Why: the repair menu offers all 5 components on every Inspect, so a preference list re-picks its first entry forever and every later pass answers "You've already fixed this part of the cannon."
 def inspect_for(part, log):
     """Inspect once and answer for one named component; `null` drives no menu."""
-    yield from settle_scene()
-    cannon = locs.query().where(lambda l: l.id == MC_LOC.BROKEN_CANNON).nearest()
+    cannon = yield from find_scene_target(lambda: locs.query().where(lambda l: l.id == MC_LOC.BROKEN_CANNON).nearest())
     if not cannon:
         log(f'no broken cannon loc {MC_LOC.BROKEN_CANNON} in the shed')
         return 'retry'

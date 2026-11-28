@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/ikov/temple.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.entities import ground_items, locs
@@ -76,8 +77,7 @@ def push_secret_wall(into_temple, log):
     _w6 = yield from temple_walk(stand, 0, log)
     if not (_w6):
         return False
-    yield from settle_scene()
-    wall = locs.query().where(lambda l: l.id == IKOV_LOC.SECRET_WALL or l.id == IKOV_LOC.SECRET_WALL_OPEN).within(4).nearest()
+    wall = yield from find_scene_target(lambda: locs.query().where(lambda l: l.id == IKOV_LOC.SECRET_WALL or l.id == IKOV_LOC.SECRET_WALL_OPEN).within(4).nearest())
     if wall and wall.id == IKOV_LOC.SECRET_WALL:
         log(f"ikov: pushing the secret wall {('into' if into_temple else 'out of')} the guardians' temple")
         if not (wall.interact('Push')):

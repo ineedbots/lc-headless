@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/biohazard/ardougne.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.entities import ground_items
 from rs2004.game import game
@@ -67,8 +68,7 @@ def take_pigeons(log):
     _w4 = yield from walk_to(BIO_TILE.PIGEON_SPAWN, 1, log)
     if not (_w4):
         return False
-    yield from settle_scene()
-    cage = ground_items.query().where(lambda item: item.id == BIO_ITEM.PIGEONS.id).within(8).nearest()
+    cage = yield from find_scene_target(lambda: ground_items.query().where(lambda item: item.id == BIO_ITEM.PIGEONS.id).within(8).nearest())
     if not cage:
         log(f'no full Pigeon cage at ({BIO_TILE.PIGEON_SPAWN.x},{BIO_TILE.PIGEON_SPAWN.z}) — waiting for the respawn')
         yield from execution.delay_ticks(4)

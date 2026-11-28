@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/familycrest/mine.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 import _core
 from rs2004 import execution
 from rs2004.catalogs.record import Record
@@ -99,8 +100,11 @@ def set_lever(key, want, log):
         if not (_w1):
             log(f'could not reach the {key} lever stand')
             return False
-        yield from settle_scene()
-        lever = locs.query().where(lambda l: l.id == spot.ids.down or l.id == spot.ids.up).action('Pull').within(3).nearest()
+        def find_target():
+            scene_value = spot
+            return locs.query().where(lambda l: l.id == scene_value.ids.down or l.id == scene_value.ids.up).action('Pull').within(3).nearest()
+
+        lever = yield from find_scene_target(find_target)
         if not lever:
             log(f'no {key} lever in the scene at ({spot.at.x},{spot.at.z})')
             return False
@@ -128,8 +132,7 @@ def cross_door(door, from_, log):
     if not (_w2):
         log(f'could not reach the {door.label} stand ({side.stand.x},{side.stand.z})')
         return 'failed'
-    yield from settle_scene()
-    shut = locs.query().name('Door').action('Open').within(3).nearest()
+    shut = yield from find_scene_target(lambda: locs.query().name('Door').action('Open').within(3).nearest())
     if not shut:
         log(f'no {door.label} in the scene')
         return 'failed'
@@ -287,8 +290,7 @@ def mine_perfect_gold(log):
         if _c25:
             log('could not stand inside the perfect-gold zone')
             return False
-        yield from settle_scene()
-        rock = locs.query().where(lambda l: l.id == 2098 or l.id == 2099).action('Mine').within(6).nearest()
+        rock = yield from find_scene_target(lambda: locs.query().where(lambda l: l.id == 2098 or l.id == 2099).action('Mine').within(6).nearest())
         if not rock:
             yield from execution.delay_ticks(3)
             continue

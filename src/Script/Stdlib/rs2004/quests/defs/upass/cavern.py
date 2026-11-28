@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/upass/cavern.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004.catalogs.record import Record
 from rs2004.dialogue import chat_dialog, modals
 from rs2004.entities import npcs
@@ -20,8 +21,11 @@ def talk_to(npc_id, name, near, prefer, log):
     _w1 = yield from walk_to(near, 2, log)
     if not (_w1):
         return False
-    yield from settle_scene()
-    npc = npcs.query().where(lambda n: n.id == npc_id).within(12).nearest()
+    def find_target():
+        scene_value = npc_id
+        return npcs.query().where(lambda n: n.id == scene_value).within(12).nearest()
+
+    npc = yield from find_scene_target(find_target)
     if not npc:
         log(f'no {name} near ({near.x},{near.z})')
         return False

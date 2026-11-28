@@ -177,10 +177,10 @@ def priest_guardian_landing():
     spy_on(priest, 'walk_to', impl=lambda *args: result(True))
     spy_on(priest.locs, 'query', impl=querying(lambda: []))
     spy_on(priest.npcs, 'query', impl=querying(lambda: [npc] if state['settled'] else []))
-    def settle():
+    def settle(ticks=1):
         state['settled'] = True
         yield
-    spy_on(priest, 'settle_scene', impl=settle)
+    spy_on(execution, 'delay_ticks', impl=settle)
     attacked = spy_on(priest, 'kill_target', impl=lambda npc, name: result(True))
     spy_on(priest, 'goto_npc', impl=lambda *args: result(True))
     spy_on(priest, 'talk_through', impl=lambda *args: result(True))

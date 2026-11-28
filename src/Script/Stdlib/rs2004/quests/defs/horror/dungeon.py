@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/horror/dungeon.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.entities import locs
@@ -163,8 +164,11 @@ def leave_lighthouse(log):
     _w3 = yield from traversal.walk_resilient(doorway, radius=0, attempts=3, timeout_ms=30000, log=log)
     if not (_w3):
         return False
-    yield from settle_scene()
-    door = locs.query().name(HD_LOC.DOORWAY).action('Walk-through').where(lambda loc: loc.tile().equals(doorway)).nearest()
+    def find_target():
+        scene_value = doorway
+        return locs.query().name(HD_LOC.DOORWAY).action('Walk-through').where(lambda loc: loc.tile().equals(scene_value)).nearest()
+
+    door = yield from find_scene_target(find_target)
     if not door or not (door.interact('Walk-through')):
         return False
 
