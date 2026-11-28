@@ -723,6 +723,13 @@ PERIODIC_BANK_SETTINGS = {
 }
 
 
+def configured_loot_names(names):
+    selected = set([name.strip().lower() for name in names if name.strip()])
+    if 'rune platelegs' in selected:
+        selected.add('rune plateskirt')
+    return sorted(selected)
+
+
 def matches_common_bank_loot(name, id=-1):
     """Gems, fruit, beer, kebabs and the random event casket."""
     if id == RANDOM_EVENT_CASKET_ID:

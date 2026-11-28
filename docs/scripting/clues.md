@@ -179,3 +179,24 @@ Every leg's notes go into a `ClueTrace`. An abandoned trail logs the trace and k
 ## What isn't here yet
 
 - **The clue scroll paint.** rs2b0t's `cluePaint.ts` draws an overlay, which a headless client has no use for.
+
+
+## Delegated requirements and abandonment
+
+`clue_requirements(id)` reports quest names, minimum skill levels and wilderness
+access; `missing_clue_requirements(id, state)` filters quests and skills against
+`state['quests']` completion booleans and `state['levels']`.
+
+`SolveClueHost` optionally accepts `before_step(id)`: return `'prepare'` to yield
+`'requirements-needed'`, `'abandon'` for a policy refusal, or `None` to continue.
+The solver restores stripped gear and retreats from combat before reporting
+`'requirements needed'` and `set_status('clue requirements needed')`. It retains
+the clue and blocks automatic re-solving until the host calls `retry()`.
+
+`retry_abandoned=True` rebuilds the pack for one final attempt. With
+`discard_abandoned=True`, the final failure restores gear before dropping the
+clue. Refusal or interruption keeps discard pending. `can_loot(id, tile)` blocks
+that clue ID at that exact tile for five minutes; other tiles and IDs remain
+eligible. Standalone defaults keep abandoned clues without that extra attempt.
+AccountLeveler configures the delegated lifecycle hooks; its hard-clue planning
+and prerequisite completion belong to the later AccountLeveler phase.

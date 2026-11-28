@@ -115,12 +115,12 @@ allow bounded retries after the exact failure landing, with exact approach
 recovery where the crossing requires it. Selective #935 data overlays regenerate
 from the old baseline without changing the existing local corrections.
 
-Those initial slices were partial deliveries. Subsequent P2 acceptance and P3
-quest implementation/validation are recorded below. P3's selected behavior scope
-is complete in the working tree, including cross-platform, real-cache, script
-coverage and eight prepared-account live checks. P4-P9 remain pending, and the
-implemented/data baseline stays at the previous endpoint. This is selective
-acceptance, not full upstream parity.
+Those initial slices were partial deliveries. Subsequent P2 acceptance, P3
+quest work and P4 combat/clue implementation are recorded below. P3 and P4's
+selected behavior scopes are implemented and validated, including cross-platform,
+real-cache, script coverage and prepared-account live checks. P5-P9 remain
+pending, and the implemented/data baseline stays at the previous endpoint.
+This is selective acceptance, not full upstream parity.
 
 | Package | Deliverable | Dependencies | Suggested PR split |
 |---|---|---|---|
@@ -1117,3 +1117,164 @@ coverage warning #167 remain open and are not resolved by this Python-only
 phase. #168 records the Grip guard recovery and its live evidence limit pending
 review/merge. The owned Docker validation container is stopped; existing user
 server and saves were left intact.
+
+
+### P4 implementation and validation
+
+P3 was committed as `4781f1c` before beginning the entire P4 scope. The working
+tree now contains minimum melee resolution and dragon targeting, shared
+Autocast/eating actions, AutoFighter opponent recovery and optional boost
+potions, bank spell travel with exact rollback, delegated clue lifecycle
+hooks, FireGiant attacker priority, loot normalization and the Brimhaven return
+spell. [Combat review dispositions](UpstreamSyncCombatAudit.md) records the
+upstream behavior retained or adapted and the P7 boundary.
+
+Windows Release builds pass; initial full ported runtime passes 2,990 native
+assertions and standard workflows 1,511. Real-cache selections pass 81/81 with
+all three cache paths set and no skips. Linux full Release passes 1,058/1,058 in
+191.86 seconds. Final-source runtime reruns are in progress after the additional
+FireGiant script regression. Logs use `build/upstream-p4-` prefixes:
+`build-final.log`, `runtime-full.log`, `standard-full.log`, `real-cache.log`,
+`linux-build.log`, `linux-full.log`, `runtime-final.log` and
+`linux-runtime-final.log`.
+
+The full script collector exits 0: 1,049/1,049 in 1,343.06 seconds, non-partial
+80,061/81,808 lines (97.86%), all 448 modules >=95%. New modules include
+bank_teleport 124/127 (97.64%), combat_potions 85/86 (98.84%), with the shared
+actions and clue requirements also above floor. Log:
+`build/upstream-p4-coverage-full.log`; generated report:
+`build/windows-script-coverage/script-coverage/html/index.html`. Later changes
+are script/test/docs only; the embedded stdlib snapshot is unchanged. No floor,
+watchdog or server tick setting was changed.
+
+Final 32-file source/test/stub archive:
+`build/upstream-p4-final-source-tests.tar`, byte-checked, SHA-256
+`2aebf74c37944871f0c3ed59720fd981c97ac52a5d4a147fdd4f207adf661433`.
+The earlier archive `build/upstream-p4-source-tests.tar` is an intermediate
+snapshot, not the final source.
+
+Live acceptance uses the new [combat harness](../../e2e/upstream_combat/README.md).
+The first monitor failed before startup because a tick arrived before its
+activity existed. The next probe correctly exposed missing Waterfall-start
+preparation and an empty AutoFighter leash; both were rejected. In the fresh
+`build/e2e/upstream-p4-combat-final` run, AutoFighter passed four kills, last
+food, one restock/return and zero deaths in 159,593 ms. FireGiant then exposed
+pocketpy's inability to compare booleans in a sort key; numeric priority fixes
+it, with four passing actual-task regressions (melee/safespot, new/held target).
+The group was stopped, and FireGiant's combat logout was unconfirmed; that group
+is not accepted as a whole. Its logs remain preserved. Fresh scratch accounts
+in `build/e2e/upstream-p4-acceptance` were seeded successfully and are now running
+the final code. No NPC or existing-save state was modified.
+
+P4 remains pending final live acceptance. P5-P9 remain pending, #166 stays open,
+and the overall API/navigation baseline remains unchanged. #85 and #167 remain
+separate open issues; no C++ files were changed in this phase.
+
+
+The fresh mixed run `20261128T072351-run-7e07` additionally confirmed AutoFighter
+with nine kills, last food, one restock/return and zero deaths in 295,800 ms,
+followed by clean logout. FireGiant exposed a second shared-host integration
+issue: its writable `status` field was not a `set_status` method. The shared
+action now supports both host contracts, exercised through the actual
+FireGiant eating/arming methods. That mixed run is rejected as a group and its
+FireGiant combat logout was unconfirmed; fresh FireGiant-only acceptance is
+running under `build/e2e/upstream-p4-fire-final`, seed
+`20261128T072939-seed-6147`, run `20261128T073131-run-b327`.
+
+The post-host-fix source/test/stub/live-harness archive supersedes the earlier
+snapshot: `build/upstream-p4-host-final-source-tests.tar`, 37 byte-checked files,
+SHA-256 `a00f810578986a408be2d5b7600b494ef685e131a8723b4ea7b6fdd16241379a`.
+Release build passed (`build/upstream-p4-build-host-fix-final.log`), executable
+SHA-256 `9bd2d686b06f68b7fd2d73c67abf26e5a6442c0d1559e1bfc44e437a840365e6`.
+The earlier link attempt raced the live executable lock and is rejected; the
+owned mapped binary was preserved by renaming within the build directory.
+The live FireGiant monitor now records the cycle, then uses normal exit/walking
+to reach safety before requesting logout.
+
+The original full coverage report is preserved under
+`build/upstream-p4-before-host-fix-coverage/`; a full current-source rerun is
+active in `build/upstream-p4-coverage-host-final.log`. Final Linux build/full
+CTest, Windows ported/standard suites and full dialect lint are rerun after the
+host fix. Additional script regressions keep bank teleport Off opt-in and reserve
+an agility ticket slot with return runes. Source and tests are frozen while
+these final gates run.
+
+
+The post-host-fix FireGiant-only probe confirmed the last bite but exposed
+remaining in-fight resupply/facing behavior: the loop retained ownership after
+food depletion, and the newly added facing override could churn a healthy held
+target. This probe was stopped and is not a pass. The final script now adapts
+upstream `mustResupply` in both fight and leash and retains a healthy held target
+until the existing stall policy permits a re-pick. Attacker priority still
+applies on selection/re-pick and ignores skip suppression for an attacker.
+Actual-task tests cover both changes. Fresh final FireGiant account
+`p4fae0f2dfg` under `build/e2e/upstream-p4-fire-restock` starts with one food and
+restocks four; this verifies both depletion and sustained fights without forcing
+NPC state. The earlier mixed AutoFighter's nine-kill passing segment remains
+valid individual evidence; mixed launcher failures are not described as passes.
+
+Post-host-fix Windows ported 2,990 assertions and standard 1,511 pass; full Linux
+Release again passes 1,058/1,058 in 175.68 seconds. Logs:
+`build/upstream-p4-runtime-complete.log`,
+`build/upstream-p4-standard-host-final.log`,
+`build/upstream-p4-linux-host-build.log`,
+`build/upstream-p4-linux-host-full.log`. Additional final script tests will be
+rerun after the FireGiant loop correction; embedded stdlib is unchanged.
+
+
+Final script/runtime snapshot:
+`build/upstream-p4-complete-source-tests.tar`, 39 byte-checked files, SHA-256
+`b6b7e5a695c210b8882eb12048e886579c15c35af187e71aa6f07220f80569c4`.
+It includes the final FireGiant resupply/held-target corrections and their actual
+task regressions. Windows full ported suite passes 2,990 assertions in
+`build/upstream-p4-runtime-restock-final.log`; final Linux standard/ported
+runtime selections pass 2/2 in 56.31 seconds, log
+`build/upstream-p4-linux-complete-runtime.log`. Final dialect lint passes in
+`build/upstream-p4-final-lint.log`; LF and `git diff --check` pass. The owned
+Docker container is stopped. Live and renewed coverage remain pending.
+
+
+P4 live acceptance now passes both selected cases. Final fresh FireGiant run
+`20261128T073728-run-10cf` reports 2 kills, 2 restock trips, last food and zero
+deaths: cycle 650,397 ms (10m 50.397s), total 665,997 ms (11m 5.997s) including
+normal Camelot escape and safe bank return. The launcher exited 0 and confirmed
+logout. Log `build/upstream-p4-fire-restock-run.log`; exact account/settings,
+source and timing limits are indexed in `e2e/VALIDATION.md`.
+
+The parallel post-host-fix collector passed all 448 file floors at
+80,067/81,814=97.86%, but one real-cache eligibility/journal watchdog test failed;
+its report is partial, not an accepted coverage run. Log:
+`build/upstream-p4-coverage-host-final.log`; report preserved under
+`build/upstream-p4-host-parallel-coverage/`. The same test passed in isolation
+with tracing and the unchanged watchdog in 2.53s, log
+`build/upstream-p4-eligibility-isolated.log`. A clean full serial collector is
+running with Docker stopped in `build/upstream-p4-coverage-complete.log`.
+The earlier claim that the whole parallel run passed is superseded by this
+explicit failure record. P4's final coverage gate remains pending.
+
+
+### P4 completion checkpoint
+
+P4's selected implementation and validation gates are complete in the working
+tree after committed P3 `4781f1c`. The final clean serial collector exited 0:
+**1,049/1,049 tests**, non-partial **80,067/81,814 (97.86%)**, all **448** stdlib
+modules at or above the unchanged 95% floor. Total CTest time: 1296.89 seconds.
+Log `build/upstream-p4-coverage-complete.log`; report
+`build/windows-script-coverage/script-coverage/html/index.html`. The eligibility/
+journal watchdog case also passes within this full run. The earlier parallel
+failure remains preserved; no root cause or general parallel-timing fix is
+claimed. No watchdog, floor or server setting was changed.
+
+Final Windows Release ported runtime: 2,990 native assertions; standard Python
+workflows: 1,511. Real-cache selections: 81/81 across 225/274/289. Linux full
+Release: 1,058/1,058, plus final script/runtime 2/2 after the last FireGiant
+consumer corrections. The new runtime files register 46 focused cases across
+combat actions/identity/supplies, bank travel and clue lifecycle. Both live cases
+pass their required multiple-fight, last-food, restock/return and clean-logout
+gates with zero deaths, with preparation, source and mixed-run limits explicitly
+recorded in [e2e validation](../../e2e/VALIDATION.md#upstream-sync-p4-combat-acceptance).
+
+Final source/archive, LF, full dialect lint and diff checks pass; the owned Docker
+container is stopped and all owned live clients have ended. P4 changes remain
+uncommitted for review; no push, PR or merge was performed. P5-P9, #85 and #167
+remain pending, #166 stays open, and no overall API/navigation baseline advances.

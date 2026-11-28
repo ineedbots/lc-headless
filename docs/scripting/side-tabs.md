@@ -89,7 +89,7 @@ if game.in_combat() and special.ready(weapon):
 
 | Function or constant | Gives |
 |---|---|
-| `COMBAT_STYLE_OPTIONS` | `['attack', 'strength', 'controlled', 'defence']`, the melee training styles |
+| `COMBAT_STYLE_OPTIONS` | `['attack', 'strength', 'controlled', 'defence', 'minimum']`, the melee training styles |
 | `parse_combat_style(name)` | The training style a name means, `'strength'` when it doesn't know it. Takes `attack`/`accurate`, `strength`/`aggressive`, `controlled`/`shared`, `defence`/`defense`/`defensive`, without regard to case |
 | `try_parse_combat_style(name)` | The same, or `None` for an unknown name |
 | `parse_interface_combat_style(label)` | The training style a combat tab label names, such as `'attack'` for `'(Accurate)'`, or `None` |
@@ -139,3 +139,21 @@ Autocasting from a staff.
 if not autocast.armed():
     yield from autocast.arm('fire strike', log)
 ```
+
+
+`minimum` resolves the lowest current base level on every selection, with ties
+in Attack, Strength, Defence order. If the weapon lacks that dedicated style,
+it prefers Controlled/shared XP, then the last defensive mode. Explicit styles
+keep their existing fallback. `resolve_combat_style` accepts an optional
+`levels` dict for pure decisions; otherwise it reads current base levels.
+`minimum_melee_style(attack, strength, defence)` returns the selected skill.
+`dragon_melee_style(requested, weapon, targets, active_target=None)` selects
+Controlled for a dragon longsword against dragons, using the actual target when
+known. Fighters reapply it after equipment changes and before attacks.
+
+`rs2004.combat_tasks.ArmAutocast(bot, enabled=None, staff=None)` shares the
+three-tick staff attachment wait in `autocast.arm`. The host supplies `spell`,
+`casts_left()` and `log()`, plus either `set_status()` or a writable `status`. Five failed attempts back off for
+60 seconds. A wielded staff permits attempting while its tab is still attaching.
+`eat_selected_food(bot, food, confirm='bite')` acknowledges either consumption
+or healing; `confirm='heal'` requires a net HP increase. Both are Waits.

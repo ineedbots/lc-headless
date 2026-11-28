@@ -7,6 +7,10 @@ import time
 
 from bots.greendragon.logic import AT_BANK_RADIUS, RETURN_HOLD_MS, LootFilter, escape_needed, gear_candidates, gear_to_keep
 from bots.greendragon.logic import is_grind_foreign, pack_forces_bank, slot_freeing_action, under_player_attack, wants_ground_item
+from rs2004 import bank_teleport
+from rs2004.tabs import dragon_melee_style
+from rs2004.bank import configured_loot_names
+from rs2004.combat_tasks import ArmAutocast as SharedArmAutocast, eat_selected_food
 from rs2004.bot import is_generator
 from rs2004.catalogs import EMPTY_VIAL, LOADOUT_SETTING, MELEE_WEAPONS, SPELL_DB, STAFFS, URGENT_HP_FRACTION, AttackClock, ContinueDialog
 from rs2004.catalogs import DeathRecovery, bury_one_in_fight, casts_available, combat_keep_names, drop_db, food_count, food_forms
@@ -204,13 +208,13 @@ class SetAttackStyle(Task):
 
     def validate(self):
         bot = self.bot
-        return bot.style == 'melee' and not game.has_combat_style(bot.melee_style) and now_ms() >= self.retry_at
+        return bot.style == 'melee' and not game.has_combat_style(bot.effective_melee_style()) and now_ms() >= self.retry_at
 
     def execute(self):
         bot = self.bot
         bot.status = 'setting combat style'
-        game.set_combat_style(bot.melee_style)
-        ok = yield from execution.delay_until(lambda: game.has_combat_style(bot.melee_style), 3000)
+        game.set_combat_style(bot.effective_melee_style())
+        ok = yield from execution.delay_until(lambda: game.has_combat_style(bot.effective_melee_style()), 3000)
         if ok:
             self.fails = 0
             return
@@ -221,34 +225,9 @@ class SetAttackStyle(Task):
             bot.log(f'could not set the melee attack style — retrying in {ASSERT_RETRY_MS // 1000}s')
 
 
-class ArmAutocast(Task):
+class ArmAutocast(SharedArmAutocast):
     def __init__(self, bot):
-        Task.__init__(self, label='arm autocast')
-        self.bot = bot
-        self.fails = 0
-        self.retry_at = 0
-
-    def validate(self):
-        bot = self.bot
-        if bot.style != 'mage' or autocast.armed() or now_ms() < self.retry_at:
-            return False
-        if bot.casts_left() < 1:
-            return False
-        return autocast.staff_tab_attached() or (bot.weapon != '' and equipment.contains(bot.weapon))
-
-    def execute(self):
-        bot = self.bot
-        bot.status = f'arming autocast: {bot.spell}'
-        yield from execution.delay_ticks(3)
-        armed = yield from autocast.arm(bot.spell, lambda m: bot.log(m))
-        if armed:
-            self.fails = 0
-            return
-        self.fails += 1
-        if self.fails >= ASSERT_BATCH:
-            self.fails = 0
-            self.retry_at = now_ms() + ASSERT_RETRY_MS
-            bot.log(f"WARNING: could not arm autocast for '{bot.spell}' — retrying in {ASSERT_RETRY_MS // 1000}s.")
+        SharedArmAutocast.__init__(self, bot, enabled=lambda: bot.style == 'mage')
 
 
 class Escape(Task):
@@ -531,7 +510,7 @@ class GreenDragon(TaskBot):
         self.panic_hp = s.num('panic_hp', 30) / 100
         self.runes_withdraw = s.num('runes_withdraw', 150)
         self.food_withdraw = s.num('food_withdraw', 20)
-        self.loot_set = set([n.lower() for n in s.list('loot', DEFAULT_LOOT)])
+        self.loot_set = set(configured_loot_names([n.lower() for n in s.list('loot', DEFAULT_LOOT)]))
         self.bank_common = s.bool('bank_common_junk', True)
         self.tele_escape = s.str('escape', 'Flee to bank') == 'Teleport to Varrock'
         self.anchor = s.tile('anchor_tile', DEFAULT_ANCHOR)
@@ -680,15 +659,7 @@ class GreenDragon(TaskBot):
         return here is not None and self.bank_tile.distance_to(here) <= AT_BANK_RADIUS
 
     def cast_varrock_tele(self):
-        before = game.tile()
-        if not game.teleport('Varrock'):
-            return False
-
-        def moved():
-            t = game.tile()
-            return t is not None and before is not None and t.distance_to(before) > 40
-
-        landed = yield from execution.delay_until(moved, 4000)
+        landed = yield from bank_teleport.cast('Varrock', self.log, True)
         return landed
 
     # Food, supplies and gear
@@ -711,13 +682,11 @@ class GreenDragon(TaskBot):
             if (item.name or '').lower() in forms:
                 food = item
                 break
-        if food is None:
-            return False
-        self.status = f'eating {food.name} ({round(skills.hp_fraction() * 100)}% hp)'
-        before = skills.effective('hitpoints')
-        food.interact('Eat')
-        ate = yield from execution.delay_until(lambda: skills.effective('hitpoints') > before, 3000)
+        ate = yield from eat_selected_food(self, food)
         return ate
+
+    def effective_melee_style(self):
+        return dragon_melee_style(self.melee_style, self.weapon, ['Green dragon'])
 
     def wielded_names(self):
         return [i.name or '' for i in equipment.items()]
@@ -874,6 +843,8 @@ class GreenDragon(TaskBot):
 
     def bank_routine(self):
         say = lambda m: self.log(f'  {m}')
+        if self.tele_escape:
+            yield from bank_teleport.cast('Varrock', self.log, True)
         arrived = yield from traversal.walk_resilient(self.bank_tile, radius=3, attempts=6, timeout_ms=300000, log=say)
         if not arrived:
             self.log('walk to the bank failed — will retry')

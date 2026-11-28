@@ -11,6 +11,7 @@ from rs2004 import execution
 from rs2004.bot import Task
 from rs2004.catalogs.combat import bury_one_in_fight
 from rs2004.geometry import Tile
+from rs2004.tabs import dragon_melee_style, special
 from rs2004.catalogs.tasks import sustain
 from rs2004.dialogue import chat_dialog
 from rs2004.entities import npcs
@@ -759,6 +760,8 @@ class Fight(Task):
             self.reissues = 0
             tile = current.network_tile() if _uses_safespot(style) else current.tile()
             host.log(f'engaging {shown} {target.index} at {tile} (gap {gap_to(self._anchor(), tile, current.size)})')
+        if style == 'melee' and getattr(host, 'melee_style', None) is not None:
+            game.set_combat_style(dragon_melee_style(host.melee_style, special.wielded(), hunt_names(self.site), current.name))
         if not current.interact(ATTACK):
             self.skip[target.index] = _now() + REFUSED_SKIP_MS
             host.log(f'{name} {target.index} refused the attack click. Skipping it for {REFUSED_SKIP_MS // 1000}s.')

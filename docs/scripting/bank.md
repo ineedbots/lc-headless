@@ -187,3 +187,24 @@ if opened:
 | `BANK_INSERT_VARP` | 304, the bank's Swap/Insert setting: 1 inserts |
 
 The server goes by the bank's own Swap/Insert setting, not the drag packet's mode, so `sort_bank` presses the Swap or Insert button (found by its label) and waits for the varp before it drags. [`InvItem.move_to(slot, insert=False)`](items.md#invitem) drags one item. `rs2004.banksort` also has the rules themselves: `category_of(item)`, `is_unmatched(item)`, `rank_within(category, item)`, `longest_increasing_subsequence(values)`, `apply_move(order, move, mode)` and `set_arrange_mode(mode)`.
+
+
+## Bank travel spells
+
+`rs2004.bank_teleport` exposes `BANK_TELEPORT_OPTIONS` (Off, Varrock, Falador,
+Camelot, Ardougne), `bank_teleport_spec(name)`, `bank_teleport_supplies(name)`
+and `unlocked(name)`. Its Waits are:
+
+- `stock(name)`: top up one unnoted cast at an open bank when the spell, stock
+  and inventory slots permit it.
+- `cast(name, log, leave_deep_wilderness=False)`: enforce magic, quest/member,
+  rune and origin requirements; optionally walk below the surface Wilderness
+  spell limit first. False leaves walking as the fallback.
+- `depart(to, keep=None, avoid_zones=None, log=None)`: choose a legal departure
+  through the native route planner, with activity rune reserves expressed as
+  `{'item': name, 'count': count}` entries. A failed cast restores only the
+  temporarily withdrawn runes by exact ID, preserving the original carried
+  stacks. Bank closure/reopening or rollback failure returns False.
+
+`configured_loot_names(names)` trims and normalizes selected loot and includes
+Rune plateskirt when Rune platelegs is selected.

@@ -4,6 +4,8 @@
 
 import time
 
+from rs2004.bank import configured_loot_names
+from rs2004.combat_tasks import ArmAutocast as SharedArmAutocast
 from rs2004.catalogs import ARROWS, BOLTS, CROSSBOWS, CUSTOM_RANGED_SETTINGS, FOOD_OPTIONS, RANGED_WEAPONS, SPELL_DB, STAFFS, ContinueDialog
 from rs2004.catalogs import DeathRecovery, casts_available, combat_keep_names, drop_db, food_count, food_forms, food_heal_amount
 from rs2004.catalogs import range_loadout_of, range_supply_empty, ranged_item, rune_withdraw_list, should_eat_to_use_food
@@ -258,34 +260,9 @@ class SetAttackStyle(Task):
             bot.log(f'could not set the {bot.style} attack style (combat tab not ready?) — retrying in {ASSERT_RETRY_MS // 1000}s')
 
 
-class ArmAutocast(Task):
+class ArmAutocast(SharedArmAutocast):
     def __init__(self, bot):
-        Task.__init__(self, label='arm autocast')
-        self.bot = bot
-        self.fails = 0
-        self.retry_at = 0
-
-    def validate(self):
-        bot = self.bot
-        if bot.style != 'mage' or autocast.armed() or now_ms() < self.retry_at:
-            return False
-        if bot.casts_left() < 1:
-            return False
-        return autocast.staff_tab_attached() or (bot.weapon != '' and equipment.contains(bot.weapon))
-
-    def execute(self):
-        bot = self.bot
-        bot.status = f'arming autocast: {bot.spell}'
-        yield from execution.delay_ticks(3)
-        armed = yield from autocast.arm(bot.spell, lambda m: bot.log(m))
-        if armed:
-            self.fails = 0
-            return
-        self.fails += 1
-        if self.fails >= ASSERT_BATCH:
-            self.fails = 0
-            self.retry_at = now_ms() + ASSERT_RETRY_MS
-            bot.log(f"WARNING: could not arm autocast for '{bot.spell}' — retrying in {ASSERT_RETRY_MS // 1000}s (check spell/level/staff).")
+        SharedArmAutocast.__init__(self, bot, enabled=lambda: bot.style == 'mage')
 
 
 class BuryBones(Task):
@@ -463,7 +440,7 @@ class BrimhavenMossGiants(TaskBot):
         self.runes_withdraw = s.num('runes_withdraw', 150)
         self.ammo_withdraw = s.num('ammo_withdraw', 500)
         self.food_withdraw = s.num('food_withdraw', 20)
-        self.loot_set = set([n.lower() for n in s.list('loot', DEFAULT_LOOT)])
+        self.loot_set = set(configured_loot_names([n.lower() for n in s.list('loot', DEFAULT_LOOT)]))
         self.bank_common = s.bool('bank_common_junk', True)
         self.bury_bones = s.bool('bury_bones', False)
         if self.bury_bones:

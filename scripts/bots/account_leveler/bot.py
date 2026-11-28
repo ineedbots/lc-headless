@@ -440,10 +440,27 @@ class AccountLeveler(LoopingBot):
             'destination': plan.travel,
         }))
         yield from self._activity.start(meta, {key: value for key, value in plan.settings.items()})
+        child = self._activity.child
+        clue = getattr(child, 'solve_clue', None) if child is not None else None
+        if clue is not None:
+            clue.host.retry_abandoned = True
+            clue.host.discard_abandoned = True
+            clue.host.before_step = self._before_clue_step
         self._session.sample_work(_core.step_time(), False)
         self._phase = 'train'
         self._reset_count = 0
         self._observe()
+
+    def _before_clue_step(self, id):
+        from rs2004.clues.requirements import clue_requirements, missing_clue_requirements
+        snapshot = self._snapshot()
+        needed = missing_clue_requirements(id, snapshot)
+        if clue_requirements(id)['wilderness'] and not snapshot.wilderness:
+            return 'abandon'
+        if needed['quests'] or needed['skills']:
+            self._set_detail(f'Clue requirements needed: {needed}')
+            return 'prepare'
+        return None
 
     def _try_market_axe(self, snapshot):
         if self._market_checked or not self.settings.bool('market_axes', True) or stock_of(snapshot, 'Rune axe') > 0:

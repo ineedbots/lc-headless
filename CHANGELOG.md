@@ -7,6 +7,11 @@ is promoted to `master` and its CI checks pass.
 
 ### Highlights
 
+- Add minimum melee training, target-aware dragon style, shared autocast/eating
+  actions, optional AutoFighter boost potions and verified bank-spell travel.
+- Improve fighter target recovery and FireGiant attacker selection; add optional
+  clue prerequisite handoff, final retry and safe discard cooldown.
+
 - Recover resumed quest supplies, use eligible Ikov bows and owned rune-leg
   alternatives, and confirm Death Plateau drinks, dice outcomes, mechanisms and
   hut entry. Keep bounded Chronozon and paired Hero's Quest recovery.

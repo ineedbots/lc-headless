@@ -1,3 +1,4 @@
+from rs2004.hunting.sites import hunt_names
 # Fights dragons on the hunting framework's sites: Taverley Dungeon's blue or black dragons, the Heroes' Guild
 # dragon through its fence, the Gu'Tanoth Enclave's blue dragons and greater demons, and Brimhaven Dungeon's iron
 # and steel dragons. rs2b0t's JiveDragons (MIT, see thirdparty/rs2b0t). Magic and range fight from a derived
@@ -7,6 +8,9 @@
 
 import time
 
+from rs2004.tabs import dragon_melee_style
+from rs2004.bank import configured_loot_names
+from rs2004.combat_tasks import ArmAutocast as SharedArmAutocast, eat_selected_food
 from rs2004.catalogs import ARROWS, AXES, BOWS, EMPTY_VIAL, LOADOUT_SETTING, MELEE_WEAPONS, SPELL_DB, STAFFS, SUPER_SET, ContinueDialog
 from rs2004.catalogs import DeathRecovery, Record, best_melee_weapon, casts_available, drop_db, food_count, food_heal_amount, is_edible_food
 from rs2004.catalogs import is_food_item
@@ -414,7 +418,7 @@ class SetAttackStyle(Task):
 
     def _selected(self):
         bot = self.bot
-        return game.combat_mode() == bot.range_mode if bot.combat_style == 'range' else game.has_combat_style(bot.melee_style)
+        return game.combat_mode() == bot.range_mode if bot.combat_style == 'range' else game.has_combat_style(bot.effective_melee_style())
 
     def validate(self):
         bot = self.bot
@@ -426,7 +430,7 @@ class SetAttackStyle(Task):
         if bot.combat_style == 'range':
             game.set_combat_mode(bot.range_mode)
         else:
-            game.set_combat_style(bot.melee_style)
+            game.set_combat_style(bot.effective_melee_style())
         ok = yield from execution.delay_until(lambda: self._selected(), 3000)
         if ok:
             self.fails = 0
@@ -471,36 +475,11 @@ class SetRetaliate(Task):
             bot.log(f"could not turn auto-retaliate {'on' if want else 'off'}. Retrying in {ASSERT_RETRY_MS // 1000}s.")
 
 
-class ArmAutocast(Task):
+class ArmAutocast(SharedArmAutocast):
     def __init__(self, bot):
-        Task.__init__(self, label='arm autocast')
-        self.bot = bot
-        self.fails = 0
-        self.retry_at = 0
-
-    def validate(self):
-        bot = self.bot
-        if bot.solve_clue.owns_equipment() or bot.combat_style != 'mage' or autocast.armed() or now_ms() < self.retry_at or bot.casts_left() < 1:
-            return False
-        return autocast.staff_tab_attached() or (bot.weapon != '' and equipment.contains(bot.weapon))
-
-    def execute(self):
-        bot = self.bot
-        bot.set_status(f'arming autocast: {bot.spell}')
-        yield from execution.delay_ticks(3)
-        armed = yield from autocast.arm(bot.spell, lambda m: bot.log(m))
-        if armed:
-            self.fails = 0
-            return
-        self.fails += 1
-        if self.fails >= ASSERT_BATCH:
-            self.fails = 0
-            self.retry_at = now_ms() + ASSERT_RETRY_MS
-            bot.log(f"WARNING: could not arm autocast for '{bot.spell}'. Retrying in {ASSERT_RETRY_MS // 1000}s.")
+        SharedArmAutocast.__init__(self, bot, enabled=lambda: bot.combat_style == 'mage' and not bot.solve_clue.owns_equipment())
 
 
-# Why: Fight owns the bot for a kill, so a sibling task only lands between kills and on the walks, which is often
-# enough for a boost that decays over minutes.
 class SipPotion(Task):
     def __init__(self, bot):
         Task.__init__(self, label='sip potion')
@@ -791,7 +770,7 @@ class JiveDragons(TaskBot):
         loot_setting = site.loot_setting or 'loot'
         definition = SETTINGS.get(loot_setting)
         loot_default = definition.default if definition is not None else DEFAULT_LOOT
-        self.loot_set = set([n.lower() for n in s.list(loot_setting, loot_default)])
+        self.loot_set = set(configured_loot_names([n.lower() for n in s.list(loot_setting, loot_default)]))
         # Why: fired arrows land where the dragon dies and are on no drop table, so the 500 a trip withdraws come home
         # only if the loot set names them.
         if self.combat_style == 'range':
@@ -1031,15 +1010,7 @@ class JiveDragons(TaskBot):
             if is_edible_food(item, self.food):
                 food = item
                 break
-        if food is None:
-            return False
-        self.set_status(f'eating {food.name} ({round(skills.hp_fraction() * 100)}% hp)')
-        before = skills.effective('hitpoints')
-        id = food.id
-        count = inventory.count_by_id(id)
-        if not food.interact('Eat'):
-            return False
-        ate = yield from execution.delay_until_ticks(lambda: inventory.count_by_id(id) < count or skills.effective('hitpoints') > before, 2)
+        ate = yield from eat_selected_food(self, food)
         return ate
 
     def arm_special(self):
@@ -1075,6 +1046,9 @@ class JiveDragons(TaskBot):
         self.bank_trips += 1
 
     # Supplies
+
+    def effective_melee_style(self):
+        return dragon_melee_style(self.melee_style, self.weapon, hunt_names(self.site), getattr(self.fight, 'engaged_name', None))
 
     def wielded_names(self):
         return [i.name or '' for i in equipment.items()]
@@ -1292,7 +1266,7 @@ class JiveDragons(TaskBot):
 
         def wanted(g):
             name = (g.name or '').lower()
-            if not self.site.in_area(g.tile()) or self.loot_skip.get(loot_key(g), 0) >= now or not wants_drop(g, f):
+            if not self.solve_clue.can_loot(g.id, g.tile()) or not self.site.in_area(g.tile()) or self.loot_skip.get(loot_key(g), 0) >= now or not wants_drop(g, f):
                 return False
             if few_rune_arrows and g.id == RUNE_ARROW and g.count < 4:
                 return False

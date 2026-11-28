@@ -1034,3 +1034,56 @@ measured **20 ticks in 11,993 ms**, then logged out cleanly. Earlier seed probes
 also measured approximately 12 seconds per 20 ticks. No server settings, existing
 saves or NPC state were changed through developer commands; preparation and
 normal quest actions used only generated scratch accounts.
+
+
+## Upstream sync P4 combat acceptance
+
+Pinned selective range `27e57fa..2fb49e8a`; client base `4781f1c` plus archived
+P4 changes, engine `8b83cbc82145ba27a6beb4f2615b5e6ae1088359`. Fresh prepared
+revision-289 scratch accounts use nominal 600 ms ticks, ordinary gear/stock and
+account-only infinite run. The harness is `e2e/upstream_combat`.
+
+| Case | Run directory / session | Result | Time taken |
+|---|---|---|---:|
+| AutoFighter | `build/e2e/upstream-p4-acceptance`, `20261128T072351-run-7e07`, `p4f39045af` | Individual PASS: 9 kills, last food, 1 restock/return, zero deaths, clean logout; mixed group rejected because its FireGiant companion failed | 4m 55.800s |
+| FireGiant | `build/e2e/upstream-p4-fire-restock`, `20261128T073728-run-10cf`, `p4fae0f2dfg` | Fresh PASS: 2 kills, 2 restock/return cycles, last food, zero deaths, safe bank exit and clean logout | Cycle 10m 50.397s; total 11m 5.997s |
+
+AutoFighter used Guards at the known Varrock south camp, minimum melee style,
+one starting/restocked Trout and the optional Varrock bank spell. Its run
+observed a route-selected departure cast and confirmed actual NPC deaths; it
+was not natural account training. The later Off-departure gate is not exercised
+by this enabled setting; its focused runtime regression passes. Shared host
+status fallback is also a later change and does not change this melee
+AutoFighter's eating task.
+
+The first monitor failed before startup. The next probe exposed incomplete
+Waterfall prerequisite preparation and a leash without Guards. Subsequent
+FireGiant probes exposed boolean comparison, status-host and in-fight resupply/
+facing issues. They were stopped and are not passes; some combat logout requests
+were unconfirmed. Logs and character state are preserved. No existing account,
+server tick or NPC state was changed to force a passing outcome.
+
+The final FireGiant-only seed passed with Waterfall started (not completed),
+Glarial's amulet/rope and one Lobster; the bot restocks four. Its clock probe
+measured 20 ticks in 12,003 ms. It must show two kills, last-food consumption,
+restock and return, then leave combat and reach a bank before clean logout.
+The final run passed with 2 kills and 2 restock trips. The cycle completed at
+(2574,9895), then the bot used its normal Camelot escape and reached the Seers
+bank before confirmed logout. `cycle_ms` excludes that final exit; total time
+includes it. The launcher exited 0 and confirmed clean logout. Windows binary:
+`9bd2d686b06f68b7fd2d73c67abf26e5a6442c0d1559e1bfc44e437a840365e6`.
+Full source/test/live-harness archive:
+`b6b7e5a695c210b8882eb12048e886579c15c35af187e71aa6f07220f80569c4`.
+These are prepared behavior checks; no wilderness/PvP, natural progression or
+long-duration endurance claim is made.
+
+
+P4 durations begin at wrapper startup, include the 20-tick clock probe, and
+exclude seeding and login staggering. Final non-live gates pass: Windows ported
+2,990 assertions, standard 1,511; cache 81/81 across all three revisions; Linux
+full 1,058/1,058 and final runtime 2/2; full dialect lint and diff/LF checks.
+The final clean serial collector passes 1,049/1,049 with a non-partial
+80,067/81,814 (97.86%) report and all 448 files >=95%. The prior parallel report
+was partial because of one cache watchdog failure and is rejected; isolated
+and clean serial retries pass without changing the watchdog. Artifact index:
+`docs/design/UpstreamSyncPlan.md#p4-completion-checkpoint`.

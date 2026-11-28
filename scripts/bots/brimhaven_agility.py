@@ -6,6 +6,7 @@
 import math
 import time
 
+from rs2004 import bank_teleport
 from rs2004.catalogs import CAKE_ITEMS, FLEE_TILE, LOADOUT_SETTING, STUN_COMBAT_TICKS, ContinueDialog, carried_cakes, food_count, food_forms
 from rs2004.catalogs import matches_any, script_food, steal_cakes, target_spot
 
@@ -650,7 +651,7 @@ class BankTrip(Task):
             return False
         at_brim = bot.at_brimhaven_now()
         # On Brimhaven it doesn't top the food up to a full trip, which alone would ship it back after one lobster.
-        need_food = bot.food_in_pack() <= 0 or (not at_brim and bot.food_in_pack() < bot.food_per_trip)
+        need_food = bot.food_in_pack() <= 0 or (not at_brim and bot.food_in_pack() < min(bot.food_per_trip, 24 if inventory.count('Law rune') >= 2 and inventory.count('Water rune') >= 2 else 27))
         return need_food or needs_coins_restock(bot.coin_count(), bot.paid(), at_brim)
 
     def execute(self):
@@ -661,6 +662,7 @@ class BankTrip(Task):
             yield from leave_arena(bot)
             return
         bot.status = 'banking at Ardougne south'
+        yield from bank_teleport.cast('Ardougne', bot.log)
         arrived = yield from traversal.walk_resilient(ARDY_BANK, radius=3, attempts=3, timeout_ms=180000, log=lambda m: bot.log(f'  {m}'))
         if not arrived:
             bot.log('could not reach Ardougne south bank')
@@ -669,16 +671,20 @@ class BankTrip(Task):
         if not opened:
             bot.log('could not open the bank')
             return
-        keep = ['coins'] + food_forms(food) + ([c.lower() for c in CAKE_ITEMS] if bot.steal_restock else [])
+        keep = ['coins', 'law rune', 'water rune'] + food_forms(food) + ([c.lower() for c in CAKE_ITEMS] if bot.steal_restock else [])
         yield from bank.deposit_all_matching(lambda name, *_args: name.lower() not in keep)
         # A full round trip from the mainland, always.
         coins = coins_to_withdraw(bot.paid(), bot.coin_count())
         if coins > 0:
             yield from bank.withdraw_x('Coins', coins)
+        if bank_teleport.unlocked('Ardougne') and bot.food_in_pack() > 24:
+            yield from bank.deposit_all_matching(lambda name, *_args: name.lower() in food_forms(food))
+        yield from bank_teleport.stock('Ardougne')
         have = bot.food_in_pack()
-        if have < bot.food_per_trip:
-            yield from bank.withdraw_x(food, bot.food_per_trip - have)
-        shortfall = restock_shortfall(food, bot.food_in_pack(), bot.food_per_trip, bot.coin_count(), bot.paid())
+        target = min(bot.food_per_trip, 27 - len([i for i in inventory.items() if (i.name or '').lower() not in food_forms(food)]))
+        if have < target:
+            yield from bank.withdraw_x(food, target - have)
+        shortfall = restock_shortfall(food, bot.food_in_pack(), target, bot.coin_count(), bot.paid())
         yield from bank.close()
         if shortfall is not None:
             if bot.steal_restock:

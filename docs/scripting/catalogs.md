@@ -700,3 +700,21 @@ and bounded-skip escalation. Food yields after three ticks without spending a re
 A 600 ms scratch-account comparison measured six laps at 59.70 seconds mean before and 57.40 after,
 with equal XP/clears but five versus two falls. Successful clear-time means were higher after the change;
 this supports workflow completion, not proof of a speedup or upstream-equivalent throughput.
+
+
+AutoFighter supports optional `use_super_attack`, `use_super_strength` and
+`use_super_defence` settings (all False by default), with corresponding
+`super_attack_count`, `super_strength_count` and `super_defence_count` bottle
+counts. Partial bottles count toward the total and every dose size is retained
+and restocked. Attack/Strength boosts apply to melee; Defence also applies to
+ranged and magic. Restocking reserves food and escape-cast slots. A sip requires
+both dose consumption and a stat increase; interruption releases its busy flag
+and retains retry pacing. `rs2004.combat_potions` exposes `fighter_potion_plans`
+and `FighterPotions` for these policies.
+
+`bank_teleport` defaults to Off. An enabled bank spell is stocked and its runes
+reserved from combat casts. Departure can borrow a route-selected cast while
+preserving the activity's rune reserve; Off retains ordinary departure.
+AutoFighter tracks an opponent's index and type independently of stale player
+combat state. Confirmed zero HP counts once; disappearance, reused types, stolen
+targets and player death are not counted as kills.

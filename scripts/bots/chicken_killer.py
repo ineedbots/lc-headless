@@ -4,6 +4,7 @@
 
 import time
 
+from rs2004.combat_tasks import ArmAutocast as SharedArmAutocast
 from rs2004.catalogs import SPELL_DB, ContinueDialog, DeathRecovery, casts_available, rune_withdraw_list
 
 COMBAT_SKILLS = ['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic']
@@ -112,32 +113,9 @@ class SetCombatStyle(Task):
             bot.log(f'could not set the {bot.fight_kind} attack style — retrying in 60s')
 
 
-class ArmAutocast(Task):
+class ArmAutocast(SharedArmAutocast):
     def __init__(self, bot):
-        Task.__init__(self, label='arm autocast')
-        self.bot = bot
-        self.fails = 0
-        self.retry_at = 0
-
-    def validate(self):
-        bot = self.bot
-        if bot.fight_kind != 'mage' or autocast.armed() or now_ms() < self.retry_at:
-            return False
-        return bot.casts_left() >= 1 and autocast.staff_tab_attached()
-
-    def execute(self):
-        bot = self.bot
-        bot.status = f'arming autocast: {bot.spell}'
-        yield from execution.delay_ticks(3)
-        armed = yield from autocast.arm(bot.spell, bot.log)
-        if armed:
-            self.fails = 0
-            return
-        self.fails += 1
-        if self.fails >= 5:
-            self.fails = 0
-            self.retry_at = now_ms() + STYLE_RETRY_MS
-            bot.log(f"WARNING: could not arm autocast for '{bot.spell}' — retrying in 60s")
+        SharedArmAutocast.__init__(self, bot, enabled=lambda: bot.fight_kind == 'mage')
 
 
 class ReequipGear(Task):
