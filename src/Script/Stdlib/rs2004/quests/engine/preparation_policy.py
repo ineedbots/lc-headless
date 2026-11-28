@@ -1,6 +1,8 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/engine/preparationPolicy.ts (MIT, see thirdparty/rs2b0t)."""
 
 import math
+from rs2004.quests.defs.ikov.areas import IKOV_BOWS, IKOV_OBJ
+from rs2004.quests.defs.ikov.journal import IKOV_STAGE
 from rs2004.catalogs.record import Record
 from rs2004.quests.defs.tbwt.areas import FOOD_TARGET as TB_FOOD_TARGET, TB_MAIN
 from rs2004.quests.defs.touristtrap_supplies import TOURIST_TRAP_FOOD_TARGET
@@ -178,14 +180,6 @@ def quest_preparation_request(module, food_name, status, stock=None, stock_ids=N
                 skill('cooking', cooking)
                 if not has(f'Raw {fish}'):
                     skill('fishing', fishing)
-        bow_ready = (((stock_ids.get(857) if stock_ids.get(857) is not None else 0)) > 0 if stock_ids is not None else has('Yew shortbow'))
-        if id == 'ikov' and not bow_ready:
-            skill('fletching', 65)
-            stave = (((stock_ids.get(68) if stock_ids.get(68) is not None else 0)) > 0 if stock_ids is not None else has('Yew shortbow (u)'))
-            if not stave and not has('Yew logs'):
-                skill('woodcutting', 60)
-            if not has('Bow string'):
-                skill('crafting', 10)
         if id == 'hero':
             if not has('Ice gloves', 'Fire feather'):
                 skill('mining', 50)
@@ -195,6 +189,17 @@ def quest_preparation_request(module, food_name, status, stock=None, stock_ids=N
                 skill('fishing', 53)
                 if not has('Oily fishing rod', 'Blamish oil'):
                     skill('herblore', 25)
+    if id == 'ikov' and (status == 'not_started' or (progress is not None and progress.stage < IKOV_STAGE.KILLED_WARRIOR)):
+        bow = ([bow for bow in IKOV_BOWS if (stock_ids.get(bow.id, 0) > 0 if stock_ids is not None else has(bow.name))] or [None])[0]
+        if bow is not None:
+            skill('ranged', bow.ranged)
+        else:
+            skill('fletching', 65)
+            stave = stock_ids.get(IKOV_OBJ.UNSTRUNG_YEW_SHORTBOW, 0) > 0 if stock_ids is not None else has('Yew shortbow (u)')
+            if not stave and not has('Yew logs'):
+                skill('woodcutting', 60)
+            if not has('Bow string'):
+                skill('crafting', 10)
     if id == 'tbwt' and not (progress is not None and 'agility' in progress.flags) and (((progress.stage if progress is not None else None) if (progress.stage if progress is not None else None) is not None else 0)) < TB_MAIN.ALL_BROTHERS:
         doses = sum([count(f'Agility potion({dose})') * dose for dose in [1, 2, 3, 4]])
         if doses < 4:

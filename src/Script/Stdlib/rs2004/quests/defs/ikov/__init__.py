@@ -4,20 +4,20 @@ from rs2004.catalogs.record import Record
 from rs2004.game import game, skills
 from rs2004.items import equipment
 from rs2004.quests.data import quest_record
-from rs2004.quests.defs.ikov.areas import ARROWS_WANTED, IKOV_FOODS, IKOV_NAME, IKOV_OBJ, IKOV_TILE, LUCIEN_START, ROOTS_WANTED, WINELDA_STOP, in_dark_room, in_guardian_temple, in_temple, in_trap_pit, on_winelda_ledge, west_of_bridge
+from rs2004.quests.defs.ikov.areas import IKOV_BOWS, ARROWS_WANTED, IKOV_FOODS, IKOV_NAME, IKOV_OBJ, IKOV_TILE, LUCIEN_START, ROOTS_WANTED, WINELDA_STOP, in_dark_room, in_guardian_temple, in_temple, in_trap_pit, on_winelda_ledge, west_of_bridge
 from rs2004.quests.defs.ikov.dungeon import arrows_secured, boots_step, escape_pocket, pull_trap_lever, south_gate_open, stock_ice_arrows, temple_walk, unlock_south_gate, wear_fear_pendant, wearing_boots
 from rs2004.quests.defs.ikov.fight import fight_fire_warrior, kill_lucien
 from rs2004.quests.defs.ikov.gear import IKOV_GEAR_NAMES, RANGED_ARMOUR_NAMES, ranged_armour_step
 from rs2004.quests.defs.ikov.journal import IKOV_STAGE, read_ikov_stage
-from rs2004.quests.defs.ikov.supplies import held_or_banked, restock_step, sourcing_shortfall, supplies_step
+from rs2004.quests.defs.ikov.supplies import held_or_banked, restock_step, supplies_step
 from rs2004.quests.defs.ikov.temple import join_the_guardians, leave_the_far_side
-from rs2004.quests.engine.types import QuestModule
+from rs2004.quests.engine.types import QuestModule, QuestProgress
 from rs2004.quests.exec.primitives import talk_strict
 
 __all__ = ['decide', 'ikov']
 
 IKOV_ID = 'ikov'
-IKOV_TOOLS = ['coins', 'candle', 'tinderbox', 'knife', 'iron axe', 'yew logs', 'flax', 'bow string', 'yew shortbow', 'ice arrows', 'boots of lightness', 'pendant', 'limpwurt root', 'lever', 'shiny key'] + list(IKOV_GEAR_NAMES)
+IKOV_TOOLS = ['coins', 'candle', 'tinderbox', 'knife', 'iron axe', 'yew logs', 'flax', 'bow string', 'ice arrows', 'boots of lightness', 'pendant', 'limpwurt root', 'lever', 'shiny key'] + [bow.name.lower() for bow in IKOV_BOWS] + list(IKOV_GEAR_NAMES)
 WARRIOR_FOOD = 8
 WARRIOR_FOOD_FLOOR = 2
 # Why: the lava bridge weighs the pack, and stackables are free, so the trim is about the non-stackables the surface legs leave behind, the yew shortbow (3lb) and the iron axe most of all.
@@ -89,21 +89,30 @@ def dungeon_kit_step(snap):
 
 
 def war_kit_step(snap):
-    bow = withdraw_for(snap, [Record({'name': IKOV_NAME.YEW_SHORTBOW, 'id': IKOV_OBJ.YEW_SHORTBOW, 'qty': 1})])
-    if bow:
-        return bow
-    # Why: the ice-chest circuit is 4 minutes of damage that eats the engine's one-shot float, so the bot reaches the Fire Warrior's door on an empty pack unless this leg refills it.
+    owned = [bow for bow in IKOV_BOWS if held_or_banked(snap, bow.id) > 0]
+    usable = [bow for bow in owned if bow.ranged <= (snap.ranged if snap.ranged is not None else 40)]
+    worn = [bow for bow in usable if snap.worn_ids is not None and bow.id in snap.worn_ids]
+    carried = [bow for bow in usable if held(snap, bow.id) > 0]
+    bow = (worn + carried + usable + [None])[0]
+    if bow is None:
+        reason = f'need Ranged {owned[0].ranged} to wield {owned[0].name}' if owned else 'need a strung yew or magic bow'
+        return Record({'kind': 'wait', 'reason': reason})
+    if snap.worn_ids is None or bow.id not in snap.worn_ids:
+        draw = withdraw_for(snap, [Record({'name': bow.name, 'id': bow.id, 'qty': 1})])
+        if draw:
+            return draw
     food = restock_step(snap, WARRIOR_FOOD, WARRIOR_FOOD_FLOOR)
     if food:
         return food
     key = IKOV_NAME.ICE_ARROWS.lower()
-    if (key in snap.worn) or snap.inv.get(key, 0) > 0:
-        return None
-    _v2 = (snap.bank.get(key) if snap.bank is not None else None)
-    banked = (_v2 if _v2 is not None else 0)
-    if banked == 0:
-        return None
-    return Record({'kind': 'withdraw', 'items': [{'name': IKOV_NAME.ICE_ARROWS, 'qty': min(banked, ARROWS_WANTED)}]})
+    banked = snap.bank.get(key, 0) if snap.bank is not None else 0
+    if key not in snap.worn and not snap.inv.get(key, 0) and banked > 0:
+        return Record({'kind': 'withdraw', 'items': [{'name': IKOV_NAME.ICE_ARROWS, 'qty': min(banked, ARROWS_WANTED)}]})
+
+    def fight(log):
+        result = yield from fight_fire_warrior(log, bow.id)
+        return result
+    return Record({'kind': 'custom', 'name': 'shoot the Fire Warrior of Lesarkus', 'run': fight})
 
 
 # Why: Lucien re-issues only when `obj_gettotal` reads zero, and that counts the bank, so a banked pendant is one he refuses to replace.
@@ -207,10 +216,7 @@ def decide(snap, fletching_level=None):
         return Record({'kind': 'custom', 'name': 'stock ice arrows from the temple chests', 'run': stock_ice_arrows})
     if stage < IKOV_STAGE.PULLED_LEVER:
         return Record({'kind': 'custom', 'name': 'disarm and pull the trap lever', 'run': pull_trap_lever})
-    war = war_kit_step(snap)
-    if war:
-        return war
-    return Record({'kind': 'custom', 'name': 'shoot the Fire Warrior of Lesarkus', 'run': fight_fire_warrior})
+    return war_kit_step(snap)
 
 
 def _fn9(snap, step):
@@ -228,6 +234,11 @@ def _fn9(snap, step):
     ]
 
 
+def read_progress():
+    stage = yield from read_ikov_stage()
+    return QuestProgress(stage=stage) if stage is not None else None
+
+
 ikov = QuestModule(**{
     'record': quest_record(IKOV_ID),
     'bank': 'nearest',
@@ -235,9 +246,8 @@ ikov = QuestModule(**{
     'grind': ['Hobgoblin', 'Fire Warrior of Lesarkus', 'Lucien'],
     'tools': IKOV_TOOLS,
     'sustain': Record({'foods': ['Lobster', 'Swordfish', 'Tuna'], 'eat_below_hp': 0.75}),
-    'read_stage': read_ikov_stage,
+    'read_progress': read_progress,
     'resume_at': in_sealed_temple,
-    'warn_readiness': sourcing_shortfall,
     'observe': _fn9,
     'decide': lambda snap: decide(snap, skills.effective('fletching')),
 })

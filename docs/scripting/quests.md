@@ -123,6 +123,17 @@ bank excess copies. Cooperative wait/custom steps set `cooperative=True`; a host
 and `partner_progress_key(id)` keep active handoffs out of the ordinary stall counter while retaining a
 ten-minute partnership deadline.
 
+Temple of Ikov accepts strung yew shortbows/longbows (Ranged 40) and magic
+shortbows/longbows (Ranged 50), identified by item ID. It prefers a usable worn
+bow, then a carried one, then bank stock. Preparation requests the selected bow's
+Ranged level, or the skills to make a yew shortbow when none is stocked; those
+bow requirements end after the Fire Warrior dies. Unknown bank or journal stage
+keeps preparation eligible for another check.
+
+The engine records bank counts only after both bank inventories are acknowledged.
+An acknowledged empty bank is known; a readiness timeout or closure keeps the
+previous snapshot, or leaves an unread bank unknown.
+
 Each pass the engine:
 1. reads the quest list and evaluates every quest (`rs2004.quests.eligibility`): `DONE`, `READY`, or `BLOCKED` with its reasons, such as `needs 12 quest points (have 10)`;
 2. takes the first picked quest that's `READY`, in the list's order, which puts prerequisites first;

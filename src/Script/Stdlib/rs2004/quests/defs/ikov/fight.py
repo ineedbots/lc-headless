@@ -9,7 +9,7 @@ from rs2004.entities import ground_items, locs, npcs
 from rs2004.execution import event_signal
 from rs2004.game import direct_navigator, game, skills
 from rs2004.items import equipment, inventory
-from rs2004.quests.defs.ikov.areas import IKOV_FOODS, IKOV_LOC, IKOV_NAME, IKOV_NPC, IKOV_TILE, LAVA_BRIDGE_ZONE
+from rs2004.quests.defs.ikov.areas import IKOV_BOWS, IKOV_FOODS, IKOV_LOC, IKOV_NAME, IKOV_NPC, IKOV_TILE, LAVA_BRIDGE_ZONE
 from rs2004.quests.defs.ikov.dungeon import escape_pocket, pull_trap_lever, wear_fear_pendant
 from rs2004.traversal import traversal
 
@@ -65,14 +65,11 @@ def nock_arrows():
     return _result1
 
 
-def arm_for_the_warrior(log):
+def arm_for_the_warrior(log, bow_id=857):
     """The Fire Warrior refuses anything but ranged, and only with ice arrows in the quiver."""
-    _c2 = not equipment.contains(IKOV_NAME.YEW_SHORTBOW)
-    if _c2:
-        _w3 = yield from equipment.equip(IKOV_NAME.YEW_SHORTBOW)
-        _c2 = not (_w3)
-    if _c2:
-        log('ikov: no yew shortbow to wield')
+    equipped = yield from equipment.equip_by_id(bow_id)
+    if not equipped:
+        log('ikov: could not wield the bow for the Fire Warrior')
         return False
     _w4 = yield from nock_arrows()
     if not (_w4):
@@ -101,10 +98,12 @@ def pick_up_arrows(log):
 # Why: an empty bow answers every later Attack click with "There is no ammo left in your quiver", which the hobgoblin farm 2 legs on pays for.
 def stow_spent_bow(log):
     """Take the bow off once the quiver behind it is empty."""
-    if not equipment.contains(IKOV_NAME.YEW_SHORTBOW) or ice_arrows_held() > 0:
+    worn_ids = set([item.id for item in equipment.items()])
+    bow = ([bow for bow in IKOV_BOWS if bow.id in worn_ids] or [None])[0]
+    if bow is None or ice_arrows_held() > 0:
         return
-    log('ikov: the quiver is spent — stowing the yew shortbow')
-    yield from equipment.unequip(IKOV_NAME.YEW_SHORTBOW)
+    log(f'ikov: stowing {bow.name} with the quiver empty')
+    yield from equipment.unequip(bow.name)
 
 
 def walk_to_fire_door(log):
@@ -156,7 +155,7 @@ def drain_dialogue(log=None):
         yield from execution.delay_ticks(2)
 
 
-def fight_fire_warrior(log):
+def fight_fire_warrior(log, bow_id=857):
     """Shoot the Fire Warrior down with ice arrows and sweep the spent ones up."""
     _w5 = yield from escape_pocket(log)
     if not (_w5):
@@ -164,7 +163,7 @@ def fight_fire_warrior(log):
     _w6 = yield from wear_fear_pendant(log)
     if not (_w6):
         return False
-    _w7 = yield from arm_for_the_warrior(log)
+    _w7 = yield from arm_for_the_warrior(log, bow_id)
     if not (_w7):
         return False
     # Why: the journal renders stages 20 and 30 alike, so a run interrupted between the search and the pull reads as pulled and finds the door shut.

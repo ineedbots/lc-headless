@@ -674,7 +674,107 @@ and traversal 96.07%. Report: `build/windows-script-coverage/script-coverage/`.
 
 Both full Windows builds, pinned formatting (638 files), changed-spec/E2E dialect
 lint and whitespace checks pass. The coverage-tool unit checks pass (8 tests,
-1 platform-dependent skip). Linux/native coverage remain unavailable locally:
-Docker's Linux engine is stopped and WSL lists only docker-desktop, without a
-Linux development toolchain. These results do not clear normal Debug aggregate
-acceptance or advance the overall upstream baseline. P3-P9 remain pending.
+1 platform-dependent skip). At that point Docker's Linux engine was stopped
+and WSL listed only docker-desktop, so Linux/native validation was outstanding.
+These results did not clear normal Debug aggregate acceptance or advance the
+overall upstream baseline. P3-P9 remain pending.
+
+### Linux and full-cache acceptance follow-up
+
+The acceptance tests and live suite are committed as `0de524d`. After Docker
+became available, full Windows Release CTest passed all 1,049 checks with the
+225, 274 and 289 cache variables set (232.39 s, no skips). Log:
+`build/upstream-p2-full-cache-release.log`.
+
+Linux validation used Debian 12, Clang/LLVM 19.1.7 and libc++ 19, with the existing
+`tools/docker/dsm/dsm-triplets` overlay to build dependencies against libc++.
+Separate Docker volumes hold the source snapshot and build outputs; the original
+caches remain mounted read-only at `/src/data/cache`, with the older revisions
+in `225` and `274`. All three documented cache environment variables were set.
+The tracked source snapshot is exactly `0de524d`; its tar SHA-256 is
+`15e032161a604e554f4dd54cd844e0614b27d35c310d499bfa0728c0f161940e`.
+
+| Linux run | Result | CTest elapsed |
+|---|---|---:|
+| Normal Debug | 1,058 passed, zero failures/skips | 387.45 s |
+| Normal Release | 1,058 passed, zero failures/skips | 233.81 s |
+| Native coverage build's tests | 1,058 passed, zero failures/skips | 387.25 s |
+
+The ordinary Python suite passed in all three runs; the ported aggregates took
+137.45 s, 76.27 s and 126.94 s respectively. No watchdog, CTest timeout, coverage
+threshold or source denominator changed. Hidden Slow tests remain excluded.
+These runs include the supported-revision route smoke, corrected guild stairs,
+cache-backed walker cases and existing real-cache readers/bindings.
+
+Initial runs read specs/scripts directly from the Windows bind mount and failed
+ordinary-suite watchdogs during fixture setup. Moving the same tracked source to
+Linux storage let the same binaries pass, first in isolation and then in full
+CTest. Preserve those failed runs as environment evidence; they do not clear the
+previous Windows Debug aggregate failure tracked by
+[#85](https://github.com/ineedbots/lc-headless/issues/85).
+
+Native coverage collection still fails after successful tests and profile merge:
+LLVM reports two mismatched functions. The internal dump identifies zero-hash
+mappings for generated account/proxy settings `from_json` functions, while the
+profile contains nonzero hashes. The warning also occurs without adding the
+entrypoint object. The collector correctly rejects the report; no trusted native
+percentage or HTML report is claimed. This Clang 19/libc++ reproduction is tracked
+in [#167](https://github.com/ineedbots/lc-headless/issues/167); CI toolchain impact
+has not been established.
+
+Logs, JUnit results, binary hashes and mapping diagnostics were copied to
+`build/upstream-linux-acceptance/`. The `rs2004-upstream-validation-build` Docker
+volume retains binaries and profiles, including the first failed collection in
+`linux-coverage/coverage-initial-bind-mount/`. Linux coverage-tool unit checks
+pass (8 tests, 1 platform-specific skip). Normal Windows Debug acceptance and
+trusted native coverage remain open; implementation/data baselines are unchanged.
+
+
+### P3 progress: acknowledged bank snapshots and Ikov bow selection
+
+Source: selective quest/engine changes within upstream `877e9f1e` (#935).
+
+QuestEngine now uses `bank.wait_ready(3000)` at its bank-read boundaries and
+never forces a snapshot after a timeout. Acknowledged empty banks replace old
+counts; missing acknowledgements or closure preserve the last snapshot and do
+not turn an unread bank into a known empty one. Runtime cases cover immediate
+and delayed empty acknowledgements, populated stock, timeout and closure.
+
+Ikov accepts the four strung yew/magic bow IDs, checks Ranged 40/50, prefers worn
+then carried usable bows, and passes the selected ID into the warrior equip
+operation. Food/ice-arrow restocking and bridge-weight exclusions remain.
+Spent magic/yew bows can be stowed before the later melee farm. Preparation uses
+the selected bow's level, rechecks unknown bank/stage state, and stops asking for
+bow-making skills after the warrior stage. Its journal reader now supplies
+`QuestProgress`, retaining the local sealed-temple resume predicate.
+
+Focused runtime and decision cases cover bow identity (including the identically
+named unstrung stave), alternate bows, level refusal, selected-ID dispatch,
+empty-quiver stowing, resumed preparation and the preparation latch. Focused and full ported-suite validation results are recorded below. Live Ikov replay
+at 600 ms and renewed stdlib coverage remain pending; this does not complete P3
+or advance the overall upstream baseline. Remaining shared contracts, dialogue
+wait reconciliation and the other quest groups remain open.
+
+
+Validation for this P3 slice:
+
+- Windows Release rebuild succeeds; full ported Python suite passes (2,941
+  native assertions), log `build/upstream-p3-ikov-runtime-release-final.log`.
+- Linux Release rebuild succeeds with warnings treated as errors; full ported
+  suite passes in 79.37 s. The matching text-option binding check also passes.
+- Both Ikov real-cache specs pass on Windows (12.60 s) and Linux (12.56 s),
+  with all three revision cache paths configured. No selected cache test skips.
+- Dialect lint passes for all changed Python files; `git diff --check` and LF
+  checks pass. No C++ code changed in this slice.
+
+Docker used the existing isolated Linux source/build volumes, refreshed with the
+final changed source/tests plus the original shared Scene harness. The source
+base remains `0de524d`; the changes archive SHA-256 is
+`4b4dcf3aeedbe4f12e74df3f53edd24e17a8bca9f044c6acd94a43a386100722`.
+The retained precompiled header needed regeneration after the source snapshot's
+timestamps changed; the complete Release rebuild and final incremental rebuild
+both succeeded. Logs are `build/upstream-p3-linux-build.log`,
+`build/upstream-p3-linux-final-build.log`, `build/upstream-p3-linux-runtime.log`
+and `build/upstream-p3-linux-cache.log`. The owned container was stopped after
+validation. Existing Windows Debug aggregate and native coverage issues #85/#167
+remain open. Death Plateau is the next focused quest group.

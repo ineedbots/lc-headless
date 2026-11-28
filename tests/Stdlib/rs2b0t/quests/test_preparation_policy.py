@@ -28,7 +28,7 @@ def preparation_targets():
     expect(targets(request('crest'))['fishing']).to_be(50)
     expect(targets(request('crest', {'swordfish': 1, 'bass': 1, 'tuna': 1, 'salmon': 1, 'shrimps': 1}))).to_equal({})
     expect(targets(request('ikov', {}, {}))).to_equal({'fletching': 65, 'woodcutting': 60, 'crafting': 10})
-    expect(targets(request('ikov', {}, {857: 1}))).to_equal({})
+    expect(targets(request('ikov', {}, {857: 1}))).to_equal({'ranged': 40})
     expect(targets(request('ikov', {'bow string': 1}, {68: 1}))).to_equal({'fletching': 65})
     expect(targets(request('hero'))).to_equal({'mining': 50, 'cooking': 53, 'fishing': 53, 'herblore': 25})
     expect(targets(request('hero', {'ice gloves': 1, 'lava eel': 1}))).to_equal({})

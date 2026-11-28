@@ -134,6 +134,7 @@ def fixture():
     S['death'] = False
     S['bank_open'] = False
     S['bank_gain'] = False
+    S['bank_ready'] = True
     S['wait'] = False
     S['rows'] = []
     S['running'] = None
@@ -153,7 +154,7 @@ def fixture():
     spy_on(modals, 'main', returns=-1)
     spy_on(bank, 'is_open', impl=lambda: S['bank_open'])
     spy_on(bank, 'loaded', returns=True)
-    spy_on(bank, 'ready', returns=True)
+    spy_on(bank, 'ready', impl=lambda: S['bank_open'] and S['bank_ready'])
     spy_on(bank, 'items', impl=bank_items)
     spy_on(banking, 'open', impl=banking_open)
     spy_on(bank, 'withdraw_x', impl=withdraw_x)
@@ -553,3 +554,72 @@ def resume_one_way_area():
 
 
 test('a started quest inside its one-way area resumes before an earlier queue entry', resume_one_way_area)
+
+
+
+def bank_readiness_case(ready, coins, known=False, close=False, arrives=False):
+    def body():
+        engine, host = fixture()
+        S['bank_open'] = True
+        S['bank_ready'] = ready
+        S['bank_coins'] = coins
+        engine._bank_known = known
+        engine._last_bank_counts = {'old stock': 2} if known else {}
+        engine._last_bank_id_counts = {123: 2} if known else {}
+        waited = []
+        close_during_wait = close
+        arrives_during_wait = arrives
+
+        def wait_until(cond, ms=0):
+            waited.append([cond(), ms])
+            if arrives_during_wait:
+                S['bank_ready'] = True
+            if close_during_wait:
+                S['bank_open'] = False
+            return cond()
+            yield
+
+        spy_on(execution, 'delay_until', impl=wait_until)
+        yield from engine.execute()
+        expect(waited).to_equal([[ready, 3000]])
+        expect(S['bank_open']).to_be(False)
+        accepted = (ready or arrives) and not close
+        expect(engine._bank_known).to_be(accepted or known)
+        expected = {'coins': coins} if accepted and coins else ({'old stock': 2} if known and not accepted else {})
+        ids = {995: coins} if accepted and coins else ({123: 2} if known and not accepted else {})
+        expect(engine._last_bank_counts).to_equal(expected)
+        expect(engine._last_bank_id_counts).to_equal(ids)
+        expect(S['attempts']).to_be(0)
+    return body
+
+
+test('an acknowledged empty bank is known without waiting for nonempty items', bank_readiness_case(True, 0))
+test('an acknowledged populated bank records names and exact IDs', bank_readiness_case(True, 500))
+test('a bank readiness timeout leaves an unread bank unknown', bank_readiness_case(False, 0))
+test('a bank readiness timeout preserves the previous snapshot', bank_readiness_case(False, 500, True))
+test('closing the bank during readiness cannot accept stale items', bank_readiness_case(False, 500, False, True))
+test('an acknowledged empty bank replaces the previous snapshot', bank_readiness_case(True, 0, True))
+
+test('a delayed empty-bank acknowledgement is recorded before closing', bank_readiness_case(False, 0, False, False, True))
+
+
+
+def ikov_preparation_waits_for_snapshot():
+    from rs2004.quests.engine.types import QuestModule, QuestSnapshot
+    from rs2004.quests.types import QuestRecord
+    engine, host = fixture()
+    stub(host, prepare=lambda request: None)
+    module = QuestModule(record=QuestRecord(id='ikov'))
+    snap = QuestSnapshot(journal='in_progress', stage=10, bank_known=False)
+    expect(run_wait(engine._prepare_candidate('ikov', module, snap))).to_be(False)
+    expect('ikov' in engine._prepared).to_be(False)
+    snap.bank_known = True
+    snap.stage = None
+    expect(run_wait(engine._prepare_candidate('ikov', module, snap))).to_be(False)
+    expect('ikov' in engine._prepared).to_be(False)
+    snap.stage = 10
+    expect(run_wait(engine._prepare_candidate('ikov', module, snap))).to_be(False)
+    expect('ikov' in engine._prepared).to_be(True)
+
+
+test('Ikov preparation remains revisitable until bank and journal stage are known', ikov_preparation_waits_for_snapshot)
