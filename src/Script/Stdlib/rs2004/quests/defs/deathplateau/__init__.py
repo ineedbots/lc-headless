@@ -8,6 +8,7 @@ from rs2004.entities import ground_items, locs, npcs
 from rs2004.game import game, reader
 from rs2004.geometry import Tile
 from rs2004.items import inventory
+from rs2004.messages import game_messages
 from rs2004.quests.data import quest_record
 from rs2004.quests.engine.types import QuestModule
 from rs2004.quests.defs.deathplateau.areas import ALE_PRICE, ALL_BALL_IDS, BALL_PICKUP, COIN_FLOAT, DEATH_ITEM, DENULTH_FINISH, DENULTH_START, DUNSTAN_SPIKES, EOHRIC_GUARD, EOHRIC_HAROLD_REFUSED, FALADOR_WEST_BANK, GAMBLE_STAKE_FLOAT, HAROLD_DUTY, PEDESTALS, SABA_PATH, TENZING_HELP, TENZING_SUPPLIES, TILE, TOSTIG_SHOP
@@ -314,21 +315,32 @@ def take_ground_ball(ball_id, near, log):
 # Why: the balls are placed one at a time from the ground or the pack, so all 5 needn't be held at once.
 def solve_stone_mechanism(log):
     """Place the 5 coloured balls on the mechanism."""
-    if all_pedestals_correct():
-        log('all stone balls already correctly placed')
-        return True
+    acknowledged = yield from walk_to(TILE.STONE_STAND, 2, log)
+    if not acknowledged:
+        return False
+    yield from settle_scene()
+    mark = game_messages.mark()
+
+    def unlocked():
+        return game_messages.saw_since(mark, 'the equipment room door has unlocked')
+
+    # Replacing one correct ball retriggers the server check on resumed runs.
+    replace = PEDESTALS[0] if all_pedestals_correct() else None
     # Clear wrong balls off pedestals first.
     for ped in PEDESTALS:
-        if ball_on_tile(ped.at, ped.ball_id) or not ball_on_tile(ped.at):
+        if (ball_on_tile(ped.at, ped.ball_id) and ped != replace) or not ball_on_tile(ped.at):
             continue
         _w19 = yield from walk_to(ped.at, 2, log)
         if not (_w19):
             return False
-        wrong = ground_items.query().where(lambda item: (item.id in ALL_BALL_IDS) and item.tile().x == ped.at.x and item.tile().z == ped.at.z).within(8).nearest()
+        wrong = ground_items.query().where(lambda item: (item.id in ALL_BALL_IDS) and item.tile().x == ped.at.x and item.tile().z == ped.at.z and item.tile().level == ped.at.level).within(8).nearest()
         if wrong:
-            log(f'removing wrong ball from ({ped.at.x},{ped.at.z})')
-            wrong.interact('Take')
-            yield from execution.delay_until(lambda: not ball_on_tile(ped.at) or live_id(wrong.id) > 0, 5000)
+            log(f'removing ball from ({ped.at.x},{ped.at.z})')
+            if not wrong.interact('Take'):
+                return False
+            acknowledged = yield from execution.delay_until(lambda: not ball_on_tile(ped.at), 6000)
+            if not acknowledged:
+                return False
     for ped in PEDESTALS:
         if ball_on_tile(ped.at, ped.ball_id):
             continue
@@ -368,18 +380,20 @@ def solve_stone_mechanism(log):
         log(f'placing {ped.color} ball on mechanism at {mech.tile()}')
         if not (ball.use_on(mech)):
             return False
-        _w26 = yield from execution.delay_until(lambda: ball_on_tile(ped.at, ped.ball_id), 8000)
-        if not (_w26):
-            # Content drops at loc_coord, accept any ball of this id within 1 of ped.
-            ok = ground_items.query().where(lambda item: item.id == ped.ball_id and item.tile().distance_to(ped.at) <= 1).within(8).nearest() is not None
-            if not ok:
-                log(f'{ped.color} ball did not land on pedestal')
-                return False
-    if all_pedestals_correct():
-        log('stone mechanism complete, door should unlock')
-        yield from execution.delay_ticks(2)
-        return True
-    return False
+        acknowledged = yield from execution.delay_until(lambda: live_id(ped.ball_id) == 0, 8000)
+        if not acknowledged:
+            log(f'{ped.color} ball was not consumed')
+            return False
+        acknowledged = yield from execution.delay_until(lambda: unlocked() or ball_on_tile(ped.at, ped.ball_id), 8000)
+        if not acknowledged:
+            log(f'{ped.color} ball did not land on pedestal')
+            return False
+    acknowledged = yield from execution.delay_until(unlocked, 3000)
+    if not acknowledged:
+        log('stone mechanism did not acknowledge the unlocked door')
+        return False
+    log('stone mechanism complete, door unlocked')
+    return True
 
 
 def scout_secret_path(log):

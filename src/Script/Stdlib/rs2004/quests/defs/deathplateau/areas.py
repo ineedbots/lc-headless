@@ -57,7 +57,7 @@ TILE = Record({
     'SABA_ENTRANCE': Tile(2858, 3577, 0),
     'SABA_INSIDE': Tile(2270, 4759, 0),
     'SABA_EXIT': Tile(2269, 4752, 0),
-    'STONE_STAND': Tile(2894, 3563, 0),
+    'STONE_STAND': Tile(2893, 3563, 0),
     'SCOUT': Tile(2864, 3609, 0),
     'CASTLE_DOOR': Tile(2899, 3558, 0),
     'CASTLE_STAIRS_BOTTOM': Tile(2896, 3566, 0),

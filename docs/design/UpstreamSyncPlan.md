@@ -881,6 +881,43 @@ Logs: `build/upstream-p3-harold-runtime-release-final.log`,
 volumes with the runtime source from `66c2fa6` plus the changed source/tests.
 Final source/test archive SHA-256:
 `544ab3c81467de008254e7ea9456b3817ff620e154c6773db442bc0f3d8fe7c1`.
-The owned container was stopped after validation. This Harold slice remains
-uncommitted for review. Live acceptance, renewed coverage and existing #85/#167
+The owned container was stopped after validation. The Harold slice was committed as `cb8361b`. Live acceptance, renewed coverage and existing #85/#167
 follow-ups remain open.
+
+
+### P3 Death Plateau mechanism acknowledgement
+
+Selectively ports the stone-mechanism changes from upstream `877e9f1e` within
+reviewed endpoint `2fb49e8a`. The approach tile is (2893, 3563). A fresh message
+mark precedes placement; success requires the equipment-room unlock message.
+An already-correct arrangement takes and replaces its first ball to trigger the
+server check. Pickup must succeed and clear the exact pedestal, and placement
+must consume the carried ball and produce either its exact ground placement or
+the unlock acknowledgement. Neighbouring tiles and old unlock messages do not
+count. Existing exact loc matching and bounded source/recovery paths remain.
+
+Six runtime outcomes cover resumed success, stale acknowledgement, refused
+pickup, uncleared ground, adjacent placement and unconsumed inventory. This slice
+leaves Tenzing's door, scene discovery and secret-path interactions for the next
+bounded step. Live acceptance and renewed coverage remain pending.
+
+Validation: Windows Release rebuild and full ported suite pass (2,955 native
+assertions); Linux Release rebuild and both rs2b0t CTest selections pass (ported
+suite 74.79 s). Both Death Plateau real-cache specs pass without skips on Windows
+(2.12 s total) and Linux (6.74 s), with all three revision cache paths configured.
+Dialect lint, LF and diff checks pass. The focused runtime file exercises 23
+registered outcomes. The local 289 stone-placement script confirms the message;
+this source inspection is not live acceptance.
+
+Logs: `build/upstream-p3-mechanism-build.log`,
+`build/upstream-p3-mechanism-focused.log`,
+`build/upstream-p3-mechanism-runtime-release.log`,
+`build/upstream-p3-mechanism-cache-release.log`,
+`build/upstream-p3-mechanism-linux-build.log`,
+`build/upstream-p3-mechanism-linux-runtime.log` and
+`build/upstream-p3-mechanism-linux-cache.log`.
+Docker reused the isolated source/build volumes, with runtime source at
+`cb8361b` plus `build/upstream-p3-mechanism.tar` (SHA-256
+`f1dfa8ed3ff8c22697a3ab6eb4a847d506cc1edb097717a8f514fd0e05005d14`).
+The owned container is stopped. Mechanism changes remain uncommitted for review;
+P3 and the overall baseline remain partial, and #85/#167 remain open.

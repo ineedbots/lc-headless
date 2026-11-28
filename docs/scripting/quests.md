@@ -227,7 +227,7 @@ The phase-17c modules are registered too:
 
 | Module in `rs2004.quests.defs` | Record id | Behaviour |
 |---|---|---|
-| `deathplateau` | `death` | Asks Eohric and Harold about the night guard, buys Harold the ale and a Blurberry special, bets past his purse at dice until he writes the IOU, reads the combination and places the five stone balls; then Saba, Tenzing, Dunstan's spiked boots and Denulth's certificate, Tenzing's supplies, and the secret path scouted off the thrower trolls' approach |
+| `deathplateau` | `death` | Asks Eohric and Harold about the night guard, buys Harold the ale and offers an available cocktail, bets past his purse at dice until he writes the IOU, reads the combination and places the five stone balls; then Saba, Tenzing, Dunstan's spiked boots and Denulth's certificate, Tenzing's supplies, and the secret path scouted off the thrower trolls' approach |
 | `trollstronghold` | `troll` | Needs Death Plateau complete. Wears the climbing boots and the loadout, fights Dad to his forfeit and a Troll General for the prison key under Protect from Melee, steals the cell keys (Thieving 30) or kills the woken guards, and frees Mad Eadgar before Godric |
 | `eadgar` | `eadgar` | Needs Troll Stronghold and Mad Eadgar freed, and frees him first when the journal says he isn't. Catches the drunk parrot, hides it under the prison rack, gathers the scarecrow (logs, chickens, grain and a robe), brews the troll potion from a banked ranarr weed, fetches the fake man and the storeroom key and takes the goutweed; every Trollheim leg holds Protect from Missiles against the throwers |
 | `plaguecity` | `elena` | Digs into the sewer from Edmond's garden after four pours, pulls the grill with the rope, follows Jethick, the Rehnisons and Milli, gets the clerk's audience with Bravek, makes his hangover cure and frees Elena with the warrant |
@@ -387,6 +387,9 @@ a shopping trip. With a known empty coin bank, gambling uses the available stake
 rather than waiting for the preferred float. A served ale must reduce its carried
 count and expose the gamble menu. Round verdicts come from settled coins or an IOU
 after the queued dialogue, rather than the dice panel's text.
+The stone mechanism requires consumed balls at the exact pedestal coordinates and
+a fresh equipment-room unlock message. An already-correct arrangement is retriggered
+by taking and replacing one ball; visible balls alone do not prove the door unlocked.
 
 `rs2004.karamja_recovery.missing_boat_fare(from_, dest, coins, missing)` recognises a stranded traveller whose only missing route item is the 30-coin fare. `recover_boat_fare(dest, missing, log)` collects Luthas's payment, filling the plantation crate first when needed. `traversal.walk_to` calls it after an unfunded route fails, then retries the destination; available routes and teleports are tried first.
 

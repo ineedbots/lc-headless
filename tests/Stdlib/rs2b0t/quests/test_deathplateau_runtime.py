@@ -710,8 +710,7 @@ def places_the_stone_balls():
     for ped in PEDESTALS:
         on_ground[ped.at] = ped.ball_id
     expect(dp.all_pedestals_correct()).to_be(True)
-    expect(run_wait(dp.solve_stone_mechanism(town.log))).to_be(True)
-    expect(town.logged('already correctly placed')).to_be(True)
+    expect(run_wait(dp.solve_stone_mechanism(town.log))).to_be(False)
 
     on_ground.clear()
     expect(run_wait(dp.take_ground_ball(PEDESTALS[0].ball_id, PEDESTALS[0].at, town.log))).to_be(False)
@@ -741,13 +740,15 @@ def places_the_stone_balls():
     on_ground[PEDESTALS[0].at] = PEDESTALS[1].ball_id
     town.pack = []
     expect(run_wait(dp.solve_stone_mechanism(town.log))).to_be(False)
-    expect(town.logged('removing wrong ball')).to_be(True)
+    expect(town.logged('removing ball')).to_be(True)
 
 
 def placer(town, on_ground, ball_id):
     def use(mech):
         on_ground[mech.tile()] = ball_id
         town.drop(ball_id)
+        if dp.all_pedestals_correct():
+            town.messages.append('The equipment room door has unlocked!')
         return True
     return use
 
@@ -987,3 +988,70 @@ def queued_round_verdicts():
 
 
 test('settled queued coins or IOU decide the round even when panel text disagrees', queued_round_verdicts)
+
+
+
+def mechanism_acknowledgement(mode):
+    def check():
+        town = Burthorpe(PEDESTALS[0].at)
+        outcome = mode
+        ground = {}
+        taken = []
+        town.messages.append('The equipment room door has unlocked!')
+        spy_on(dp, 'walk_to', impl=lambda tile, radius, log: result(True))
+
+        def place(id):
+            scene = town
+            result_mode = outcome
+            tiles = ground
+
+            def use(mech):
+                if result_mode != 'not_consumed':
+                    scene.drop(id)
+                at = mech.tile()
+                tiles[at if result_mode != 'adjacent' else Tile(at.x - 1, at.z, at.level)] = id
+                if result_mode == 'unlocked':
+                    scene.messages.append('The equipment room door has unlocked!')
+                return True
+            return use
+
+        def remove(at, id):
+            pickups = taken
+            result_mode = outcome
+            tiles = ground
+            scene = town
+            use = place(id)
+
+            def take(op):
+                pickups.append(id)
+                if result_mode == 'refused_take':
+                    return False
+                if result_mode != 'stale_ground':
+                    tiles.pop(at)
+                scene.hold(id, 'Stone ball', use_on=use)
+                return True
+            return take
+
+        def stones():
+            return [Fake(id=id, name='Stone ball', distance=lambda: 1,
+                         tile=(lambda t: lambda: t)(at), interact=remove(at, id)) for at, id in ground.items()]
+
+        def mechanisms():
+            return [Fake(id=0, name='Stone Mechanism', distance=lambda: 1,
+                         tile=(lambda t: lambda: t)(ped.at)) for ped in PEDESTALS]
+
+        for ped in PEDESTALS:
+            ground[ped.at] = ped.ball_id
+        spy_on(ground_items, 'query', impl=querying(stones))
+        spy_on(locs, 'query', impl=querying(mechanisms))
+        expect(run_wait(dp.solve_stone_mechanism(town.log))).to_be(outcome == 'unlocked')
+        expect(taken).to_equal([PEDESTALS[0].ball_id])
+    return check
+
+
+test('an already-correct arrangement retriggers a fresh door unlock', mechanism_acknowledgement('unlocked'))
+test('an old unlock message and correct balls do not acknowledge a new attempt', mechanism_acknowledgement('silent'))
+test('a refused pedestal pickup stops the mechanism', mechanism_acknowledgement('refused_take'))
+test('a carried ball cannot hide an uncleared pedestal', mechanism_acknowledgement('stale_ground'))
+test('a ball on the adjacent tile does not count as placed', mechanism_acknowledgement('adjacent'))
+test('a visible ball does not count until its carried copy is consumed', mechanism_acknowledgement('not_consumed'))
