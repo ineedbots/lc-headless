@@ -676,30 +676,40 @@ def crosses_into_sabas_cave_and_tenzings_hut():
     town.loc('Cave Entrance', ['Enter'], interact=town.moves(SABA_CAVE))
     expect(run_wait(dp.enter_saba_cave(town.log))).to_be(True)
 
+    town.at = Tile(2820, 3555, 0)
+    expect(run_wait(dp.open_tenzing_door(town.log))).to_be(True)
     town.at = GROUND
     town.npcs = [Fake(name='Tenzing', distance=lambda: 2)]
-    expect(run_wait(dp.open_tenzing_door(town.log))).to_be(True)
-    town.npcs = []
     spy_on(dp, 'walk_to', impl=lambda tile, radius, log: result(False))
     expect(run_wait(dp.open_tenzing_door(town.log))).to_be(False)
-    spy_on(dp, 'walk_to', impl=lambda tile, radius, log: result(True))
-    town.locs = []
-    expect(run_wait(dp.open_tenzing_door(town.log))).to_be(True)
-    town.loc('Door', ['Open'], interact=lambda op: False)
-    expect(run_wait(dp.open_tenzing_door(town.log))).to_be(False)
-    town.locs = []
+    walked = []
 
-    def knocks(op):
-        town.chat_open = True
+    def approach(tile, radius, log):
+        walked.append([tile, radius])
         return True
-    town.loc('Door', ['Open'], interact=knocks)
-    driven = []
-    spy_on(dp, 'drive_dialog', impl=lambda prefer, log: result(driven.append(prefer)))
+        yield
+
+    def prompt(step, log):
+        expect(step.id).to_be(3745)
+        expect(step.within).to_be(4)
+        expect(step.expect_ms).to_be(25000)
+        expect(step.expect()).to_be(False)
+        town.at = Tile(2820, 3555, 1)
+        expect(step.expect()).to_be(False)
+        town.at = Tile(2820, 3555, 0)
+        return step.expect()
+        yield
+
+    spy_on(dp, 'walk_to', impl=approach)
+    spy_on(dp, 'prompt_loc', impl=prompt)
     expect(run_wait(dp.open_tenzing_door(town.log))).to_be(True)
-    expect(driven[0][0]).to_be("I'm not the milkman")
+    expect(walked).to_equal([[TILE.TENZING_DOOR, 0]])
+    town.at = GROUND
+    spy_on(dp, 'prompt_loc', impl=lambda step, log: result(False))
+    expect(run_wait(dp.open_tenzing_door(town.log))).to_be(False)
 
 
-test("Saba's cave is entered and left by its own ops, and Tenzing's door is knocked past the milkman", crosses_into_sabas_cave_and_tenzings_hut)
+test("Saba's cave uses its own ops and Tenzing's exact door requires an inside arrival", crosses_into_sabas_cave_and_tenzings_hut)
 
 
 def places_the_stone_balls():
@@ -1055,3 +1065,45 @@ test('a refused pedestal pickup stops the mechanism', mechanism_acknowledgement(
 test('a carried ball cannot hide an uncleared pedestal', mechanism_acknowledgement('stale_ground'))
 test('a ball on the adjacent tile does not count as placed', mechanism_acknowledgement('adjacent'))
 test('a visible ball does not count until its carried copy is consumed', mechanism_acknowledgement('not_consumed'))
+
+
+
+def tenzing_prompt_arrival():
+    scene = Scene(TILE.TENZING_DOOR)
+    inside = Tile(2820, 3555, 0)
+
+    def arrived():
+        scene.at = inside
+
+    def knock(name, op):
+        scene.chat.pages = ['continue']
+        scene.later(arrived)
+
+    scene.loc_op_effect = knock
+    expect(run_wait(dp.open_tenzing_door(scene.log))).to_be(True)
+    expect(scene.at).to_equal(inside)
+    scene.at = TILE.TENZING_DOOR
+    scene.loc_op_effect = None
+    scene.chat.pages = []
+    expect(run_wait(dp.open_tenzing_door(scene.log))).to_be(False)
+    expect(scene.clock >= 25000).to_be(True)
+
+
+test('the real door prompt waits for arrival and fails when the hut is never entered', tenzing_prompt_arrival)
+
+
+def delayed_cave_scene():
+    scene = Scene(TILE.SABA_ENTRANCE)
+
+    def enter(op):
+        scene.at = SABA_CAVE
+
+    def appears():
+        scene.loc('Cave Entrance', ['Enter'], effect=enter)
+
+    scene.later(appears)
+    expect(run_wait(dp.enter_saba_cave(scene.log))).to_be(True)
+    expect(scene.ticks).to_be(1)
+
+
+test('a cave entrance arriving on the next scene tick is usable', delayed_cave_scene)

@@ -17,7 +17,8 @@ from rs2004.quests.defs.deathplateau.journal import DEATH_PLATEAU_QUEST, DP_FLAG
 from rs2004.quests.defs.deathplateau.nav import on_secret_path, talk_at, walk_secret_path, walk_to
 from rs2004.quests.engine.types import has_flag
 from rs2004.quests.exec.primitives import drive_dialog, open_dialogue
-from rs2004.quests.exec.prompts import settle_scene
+from rs2004.quests.exec.prompts import LocPrompt, prompt_loc, settle_scene
+from rs2004.reach import find_scene_target
 
 __all__ = ['DEATH_PLATEAU_QUEST', 'DP_FLAG', 'DP_STAGE', 'parse_death_plateau_journal', 'read_death_plateau_progress', 'normalize_journal', 'ALL_BALL_IDS', 'DEATH_ITEM', 'FALADOR_WEST_BANK', 'PEDESTALS', 'TILE', 'close_dice_if_open', 'inside_harold_room', 'equip_floor', 'effective_map', 'decide', 'deathplateau']
 
@@ -205,8 +206,7 @@ def enter_saba_cave(log):
     _w10 = yield from walk_to(TILE.SABA_ENTRANCE, 2, log)
     if not (_w10):
         return False
-    yield from settle_scene()
-    entrance = locs.query().name('Cave Entrance').within(8).nearest()
+    entrance = yield from find_scene_target(lambda: locs.query().name('Cave Entrance').within(8).nearest())
     if not entrance:
         log('no Cave Entrance near Saba')
         return False
@@ -219,22 +219,19 @@ def enter_saba_cave(log):
 
 
 def open_tenzing_door(log):
-    if npcs.query().name('Tenzing').within(6).nearest():
+    def inside():
+        tile = game.tile()
+        return tile is not None and tile.level == 0 and 2818 <= tile.x <= 2822 and 3553 <= tile.z <= 3557
+
+    if inside():
         return True
-    _w13 = yield from walk_to(TILE.TENZING_DOOR, 2, log)
-    if not (_w13):
+    walked = yield from walk_to(TILE.TENZING_DOOR, 0, log)
+    if not walked:
         return False
-    door = locs.query().name('Door').within(6).nearest()
-    if not door:
-        return True
-    if not (door.interact('Open')):
-        return False
-    # After Saba: knock, "No milk today!", auto "I'm not the milkman", open.
-    _w14 = yield from execution.delay_until(lambda: chat_dialog.is_open() or chat_dialog.can_continue(), 3000)
-    if _w14:
-        yield from drive_dialog(["I'm not the milkman", 'I need your help'], log)
-    yield from execution.delay_ticks(2)
-    return True
+    crossed = yield from prompt_loc(LocPrompt(
+        'Door', 'Open', TILE.TENZING_DOOR, inside,
+        within=4, id=3745, expect_ms=25000), log)
+    return crossed
 
 
 def read_iou(log):
@@ -300,8 +297,11 @@ def take_ground_ball(ball_id, near, log):
     _w17 = yield from walk_to(near, 2, log)
     if not (_w17):
         return False
-    yield from settle_scene()
-    g = ground_items.query().where(lambda item: item.id == ball_id).within(10).nearest()
+    def find_ball():
+        wanted = ball_id
+        return ground_items.query().where(lambda item: item.id == wanted).within(10).nearest()
+
+    g = yield from find_scene_target(find_ball)
     if not g:
         log(f'stone ball {ball_id} not on the ground near ({near.x},{near.z})')
         return False
@@ -406,7 +406,6 @@ def scout_secret_path(log):
     _w29 = yield from walk_secret_path(TILE.SCOUT, log)
     if not (_w29):
         return False
-    yield from settle_scene()
     # Zone script fires chat once the tile is entered with got_map.
     _w30 = yield from execution.delay_until(lambda: chat_dialog.is_open() or chat_dialog.can_continue(), 5000)
     if _w30:

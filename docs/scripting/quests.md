@@ -390,6 +390,8 @@ after the queued dialogue, rather than the dice panel's text.
 The stone mechanism requires consumed balls at the exact pedestal coordinates and
 a fresh equipment-room unlock message. An already-correct arrangement is retriggered
 by taking and replacing one ball; visible balls alone do not prove the door unlocked.
+Tenzing's door uses its exact object ID and succeeds only after arrival inside the
+ground-floor hut. A nearby Tenzing or an absent door does not prove entry.
 
 `rs2004.karamja_recovery.missing_boat_fare(from_, dest, coins, missing)` recognises a stranded traveller whose only missing route item is the 30-coin fare. `recover_boat_fare(dest, missing, log)` collects Luthas's payment, filling the plantation crate first when needed. `traversal.walk_to` calls it after an unfunded route fails, then retries the destination; available routes and teleports are tried first.
 

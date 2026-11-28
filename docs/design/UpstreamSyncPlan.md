@@ -919,5 +919,43 @@ Logs: `build/upstream-p3-mechanism-build.log`,
 Docker reused the isolated source/build volumes, with runtime source at
 `cb8361b` plus `build/upstream-p3-mechanism.tar` (SHA-256
 `f1dfa8ed3ff8c22697a3ab6eb4a847d506cc1edb097717a8f514fd0e05005d14`).
-The owned container is stopped. Mechanism changes remain uncommitted for review;
+The owned container is stopped. Mechanism changes were committed as `1b10d68`;
 P3 and the overall baseline remain partial, and #85/#167 remain open.
+
+
+### P3 Death Plateau door and scene interactions
+
+Selectively ports the Tenzing door and scene-discovery changes from upstream
+`877e9f1e` within reviewed endpoint `2fb49e8a`. The hut entry approaches its door
+with radius zero and uses `LocPrompt` for door ID 3745, within four tiles, with a
+25-second arrival goal. Success requires level zero and coordinates inside
+2818..2822, 3553..3557; NPC proximity and a missing door no longer imply success.
+The shared prompt handles the milkman dialogue and propagates crossing failure.
+
+Cave entrance and ground-ball queries use bounded `find_scene_target` retries
+instead of always sleeping two ticks. Secret-path scouting drops its unconditional
+scene settle after walking, retaining its bounded zone-dialogue wait. Existing
+navigation, hand-in and IOU menu-close recovery remain. Continuation/modal
+acknowledgement in `read_iou`/`drain_until` remains a separate follow-up.
+
+Runtime tests check the exact door prompt contract, radius-zero approach, wrong
+floor, propagated failure, real prompt arrival/timeout, and delayed cave scenery.
+Live 600 ms acceptance and renewed coverage remain pending.
+
+Validation passes: Windows Release rebuild and full ported suite (2,955 native
+assertions); Linux Release rebuild and rs2b0t tests (ported suite 79.16 s).
+Both Death Plateau cache specs pass without selected skips on Windows (2.44 s)
+and Linux (7.07 s), with all three revision cache paths configured. The focused
+runtime file now exercises 25 registered outcomes. Dialect lint, LF and diff
+checks pass. Local 289 door-script inspection confirms the automatic milkman
+exchange/crossing; it does not replace live acceptance.
+
+Logs use the prefix `build/upstream-p3-interactions-`: `build.log`,
+`focused.log`, `runtime-release.log`, `cache-release.log`, `linux-build.log`,
+`linux-runtime.log` and `linux-cache.log`. Docker reused the isolated source/build
+volumes with runtime source `1b10d68` plus `build/upstream-p3-interactions.tar`,
+SHA-256 `c2c0782cd2cee4c8eb12d06a75b5886e4984ea8c918f8f8aff15586bd40e43b8`.
+The owned container is stopped. This interaction slice remains uncommitted.
+Next: IOU/drain continuation acknowledgement and remaining P3 quest changes.
+P3, live acceptance and coverage remain incomplete; #85/#167 stay open and the
+overall reviewed upstream baseline is unchanged.
