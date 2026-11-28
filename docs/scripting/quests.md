@@ -381,7 +381,12 @@ Banked certificates, secret maps and boots are recovered before requesting repla
 food delivery counts use unnoted item IDs. Boots and coloured balls alone do not prove
 that their associated quest conversations or combination-reading step are complete.
 
-If Harold's gamble dialogue stalls, Death Plateau closes it and retries the conversation up to twice before failing the step. These retries keep Harold's confirmed drink state and do not require another cocktail. A missed bet prompt logs the visible dialogue for diagnosis.
+If Harold's gamble dialogue stalls, Death Plateau closes it and retries the conversation up to twice before failing the step. These retries keep Harold's confirmed drink state and do not require another cocktail. A missed bet prompt logs the visible dialogue for diagnosis. A carried cocktail is offered, and a banked one
+can be withdrawn before entering Harold's room; an absent cocktail does not trigger
+a shopping trip. With a known empty coin bank, gambling uses the available stake
+rather than waiting for the preferred float. A served ale must reduce its carried
+count and expose the gamble menu. Round verdicts come from settled coins or an IOU
+after the queued dialogue, rather than the dice panel's text.
 
 `rs2004.karamja_recovery.missing_boat_fare(from_, dest, coins, missing)` recognises a stranded traveller whose only missing route item is the 30-coin fare. `recover_boat_fare(dest, missing, log)` collects Luthas's payment, filling the plantation crate first when needed. `traversal.walk_to` calls it after an unfunded route fails, then retries the destination; available routes and teleports are tried first.
 

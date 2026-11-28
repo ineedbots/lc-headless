@@ -10,7 +10,7 @@ from rs2004.geometry import Tile
 from rs2004.items import inventory
 from rs2004.quests.data import quest_record
 from rs2004.quests.engine.types import QuestModule
-from rs2004.quests.defs.deathplateau.areas import ALE_PRICE, ALL_BALL_IDS, BALL_PICKUP, BLURBERRY_SHOP, COIN_FLOAT, DEATH_ITEM, DENULTH_FINISH, DENULTH_START, DUNSTAN_SPIKES, EOHRIC_GUARD, EOHRIC_HAROLD_REFUSED, FALADOR_WEST_BANK, GAMBLE_STAKE_FLOAT, HAROLD_DUTY, PEDESTALS, SABA_PATH, TENZING_HELP, TENZING_SUPPLIES, TILE, TOSTIG_SHOP
+from rs2004.quests.defs.deathplateau.areas import ALE_PRICE, ALL_BALL_IDS, BALL_PICKUP, COIN_FLOAT, DEATH_ITEM, DENULTH_FINISH, DENULTH_START, DUNSTAN_SPIKES, EOHRIC_GUARD, EOHRIC_HAROLD_REFUSED, FALADOR_WEST_BANK, GAMBLE_STAKE_FLOAT, HAROLD_DUTY, PEDESTALS, SABA_PATH, TENZING_HELP, TENZING_SUPPLIES, TILE, TOSTIG_SHOP
 from rs2004.quests.defs.deathplateau.harold import close_dice_if_open, gamble_with_harold, give_ale_to_harold, inside_harold_room, reclaim_iou_from_harold, talk_in_harold_room
 from rs2004.quests.defs.deathplateau.journal import DEATH_PLATEAU_QUEST, DP_FLAG, DP_STAGE, normalize_journal, parse_death_plateau_journal, read_death_plateau_progress
 from rs2004.quests.defs.deathplateau.nav import on_secret_path, talk_at, walk_secret_path, walk_to
@@ -168,19 +168,10 @@ def source_named(snap, name, id, qty):
     return (_v3 if _v3 is not None else withdraw([{'name': name, 'qty': min(short, in_bank), 'id': id}]))
 
 
-def source_cocktail(snap):
-    drinks = [DEATH_ITEM.BLURBERRY_SPECIAL, DEATH_ITEM.PREMADE_BLURBERRY_SPECIAL]
-    if any([held_id(snap, drink.id) > 0 for drink in drinks]):
+def source_gambling_coins(snap, ale_cost=0):
+    if held_name(snap, 'Coins') > ale_cost and snap.bank_known and banked_name(snap, 'Coins') == 0:
         return None
-    if not snap.bank_known:
-        return scan_bank()
-    banked = ([drink for drink in drinks if banked_id(snap, drink.id) > 0] or [None])[0]
-    _v5 = make_space(snap, 1)
-    if _v5 is not None:
-        return _v5
-    if banked:
-        return withdraw([{'id': banked.id, 'name': banked.name, 'qty': 1}])
-    return Record({'kind': 'buy', 'item': DEATH_ITEM.BLURBERRY_SPECIAL.name, 'qty': 1, 'shop': BLURBERRY_SHOP, 'est_gp': 30})
+    return source_coins(snap, GAMBLE_STAKE_FLOAT + ale_cost)
 
 
 def normalize_pack(snap):
@@ -587,7 +578,9 @@ def decide(snap):
     if stage < DP_STAGE.UNLOCKED_DOOR:
         if stage == DP_STAGE.NOT_STARTED or snap.journal == 'not_started':
             _v54 = normalize_pack(snap)
-            _v55 = (_v54 if _v54 is not None else source_coins(snap, 200))
+            ale_id = DEATH_ITEM.ASGARNIAN_ALE.id
+            ale_cost = ALE_PRICE if held_id(snap, ale_id) == 0 and banked_id(snap, ale_id) == 0 else 0
+            _v55 = (_v54 if _v54 is not None else source_gambling_coins(snap, ale_cost))
             return (_v55 if _v55 is not None else custom('start Death Plateau with Denulth', lambda log: talk_at(DENULTH_START, log)))
         if stage == DP_STAGE.STARTED:
             return custom('ask Eohric about the night guard', lambda log: talk_at(EOHRIC_GUARD, log))
@@ -597,7 +590,11 @@ def decide(snap):
             return custom('tell Eohric that Harold will not talk', lambda log: talk_at(EOHRIC_HAROLD_REFUSED, log))
         if stage == DP_STAGE.SPOKEN_EOHRIC2:
             if held_id(snap, DEATH_ITEM.ASGARNIAN_ALE.id) == 0:
-                _v56 = source_coins(snap, ALE_PRICE + 50)
+                ale = DEATH_ITEM.ASGARNIAN_ALE
+                if banked_id(snap, ale.id) > 0:
+                    space = make_space(snap, 1)
+                    return space if space else withdraw([{'id': ale.id, 'name': ale.name, 'qty': 1}])
+                _v56 = source_coins(snap, ALE_PRICE)
                 _v57 = (_v56 if _v56 is not None else make_space(snap, 1))
                 return (_v57 if _v57 is not None else Record({
                     'kind': 'buy',
@@ -608,10 +605,19 @@ def decide(snap):
                 }))
             return custom('buy Harold an Asgarnian ale', give_ale_to_harold)
         if stage == DP_STAGE.GIVEN_ALE:
-            cocktail = source_cocktail(snap)
-            _v58 = source_coins(snap, GAMBLE_STAKE_FLOAT + (((cocktail.est_gp if cocktail.est_gp is not None else 0) if (cocktail.kind if cocktail is not None else None) == 'buy' else 0)))
-            _v59 = (_v58 if _v58 is not None else cocktail)
-            return (_v59 if _v59 is not None else custom('give Harold a Blurberry special and gamble for the IOU', gamble_with_harold))
+            coins = source_gambling_coins(snap)
+            if coins:
+                return coins
+            drinks = [DEATH_ITEM.BLURBERRY_SPECIAL, DEATH_ITEM.PREMADE_BLURBERRY_SPECIAL]
+            if any([held_id(snap, drink.id) > 0 for drink in drinks]):
+                return custom('give Harold a Blurberry special and gamble for the IOU', gamble_with_harold)
+            space = make_space(snap, 1)
+            if space:
+                return space
+            banked = ([drink for drink in drinks if banked_id(snap, drink.id) > 0] or [None])[0]
+            if banked and not inside_harold_room(snap.tile):
+                return withdraw([{'id': banked.id, 'name': banked.name, 'qty': 1}])
+            return custom('gamble with Harold for the IOU', gamble_with_harold)
         if stage == DP_STAGE.GIVEN_IOU:
             if held_id(snap, DEATH_ITEM.IOU.id) == 0 and held_id(snap, DEATH_ITEM.COMBINATION.id) == 0:
                 return custom('reclaim IOU from Harold', reclaim_iou_from_harold)

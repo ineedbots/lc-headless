@@ -828,3 +828,59 @@ The owned container was stopped after validation. The prior slice was committed
 as `e12a53d`; this resumed-supplies slice remains uncommitted for review.
 Live 600 ms acceptance and renewed stdlib coverage remain pending, alongside
 #85/#167. None of these results imply completion of the remaining P3 work.
+
+
+### P3 progress: Harold drink acknowledgement and settled gamble outcomes
+
+The resumed-supplies slice was committed as `66c2fa6`. This next selective slice
+adapts upstream `877e9f1e` (#935) without replacing local room geometry,
+three-attempt conversation recovery, exception propagation or dice cleanup.
+
+One ale leaving the carried stack plus the gamble menu acknowledges service;
+the step then finishes the combination-topic dialogue and reports its result.
+It no longer requires every carried ale to disappear. Cocktails are optional:
+carried drinks are offered, banked drinks can be drawn outside Harold's room,
+and absent drinks do not cause a shopping trip. An already-entered room is not
+abandoned for a banked cocktail. The ale step also uses banked ale first.
+Gamble coin planning allows an affordable nonzero stake when the known bank
+has no more coins, reserving the ale price at startup if necessary.
+
+After Continue and the queued dialogue settle, the IOU or actual coin delta
+identifies the round as IOU, win, loss or abort. Unchanged coins without an IOU
+are an abort, regardless of panel text. A payable win reduces the estimated
+purse; an unexpectedly paid overbid raises the estimate. The local retry bound
+and cleanup remain in force.
+
+Focused Scene/decision cases cover stacked ale, missing acknowledgement, stale
+menus, optional drinks, low balances, banked ale, room-local cocktail policy,
+retry without a cocktail, payable-win purse changes and queued settlement with
+misleading panel text. Existing button/refusal/exception and room tests remain.
+Mechanism acknowledgement, secret-path interactions, live 600 ms acceptance
+and renewed coverage remain pending; P3 and the upstream baseline stay partial.
+
+
+Validation: Windows Release rebuild/full ported suite pass (2,955 native
+assertions); Linux Release rebuild/full ported suite pass (81.59 s), plus the
+matching text-option binding check. The Death Plateau scout and members-troll
+cache specs pass on both platforms (Windows 2.42 s; Linux 8.92 s), with all
+three cache paths configured and no selected cache test skipped. Dialect lint,
+LF checks and `git diff --check` pass. No C++ code changed.
+
+The first full runs exposed a stale mandatory-cocktail expectation in
+`test_defs_deathplateau_drink.py`; it now verifies that a carried cocktail is
+confirmed before staking. Both complete suites pass with that corrected case.
+The local 289 server script also confirms that ale service exposes the gamble
+menu and that the queue settles payouts/IOUs; this inspection is not live
+acceptance.
+
+Logs: `build/upstream-p3-harold-runtime-release-final.log`,
+`build/upstream-p3-harold-cache-release.log`,
+`build/upstream-p3-harold-linux-build.log`,
+`build/upstream-p3-harold-linux-runtime-final.log` and
+`build/upstream-p3-harold-linux-cache.log`. Docker reused the isolated Linux
+volumes with the runtime source from `66c2fa6` plus the changed source/tests.
+Final source/test archive SHA-256:
+`544ab3c81467de008254e7ea9456b3817ff620e154c6773db442bc0f3d8fe7c1`.
+The owned container was stopped after validation. This Harold slice remains
+uncommitted for review. Live acceptance, renewed coverage and existing #85/#167
+follow-ups remain open.

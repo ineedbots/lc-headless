@@ -276,15 +276,16 @@ def buys_harold_ale():
     spy_on(harold, 'open_dialogue', impl=lambda npc, log: result(False))
     expect(run_wait(harold.give_ale_to_harold(town.log))).to_be(False)
     spy_on(harold, 'open_dialogue', impl=lambda npc, log: result(True))
-    spy_on(harold, 'drive_until', impl=lambda expect_, prefer, log, ms=30000: result(expect_()))
+    spy_on(harold, 'drive_boxes', impl=lambda expect_, ms, prefer=None, log=None: result(expect_()))
     expect(run_wait(harold.give_ale_to_harold(town.log))).to_be(False)
-    expect(town.logged('never took the ale')).to_be(True)
+    expect(town.logged('never acknowledged the ale')).to_be(True)
 
-    def drinks(expect_, prefer, log, ms=30000):
+    def drinks(expect_, ms, prefer=None, log=None):
         town.drop(DEATH_ITEM.ASGARNIAN_ALE.id)
+        town.options = ['Would you like to gamble?']
         return expect_()
         yield
-    spy_on(harold, 'drive_until', impl=drinks)
+    spy_on(harold, 'drive_boxes', impl=drinks)
     spy_on(harold, 'drive_dialog', impl=lambda prefer, log: result(True))
     expect(run_wait(harold.give_ale_to_harold(town.log))).to_be(True)
 
@@ -390,8 +391,8 @@ class Dice:
             self.town.texts = ['You win!'] if self.win else ['You lose']
             return True
         self.town.main = -1
-        if self.win and self.pays:
-            self.coins.count = self.coins.count + 100
+        if self.pays:
+            self.coins.count += 100 if self.win else -100
         if self.iou:
             self.town.hold(DEATH_ITEM.IOU.id, 'Iou')
         return True
@@ -491,6 +492,7 @@ def gambles_for_the_iou():
     town.drop(DEATH_ITEM.IOU.id)
     drinks = []
     retries = []
+    town.hold(DEATH_ITEM.BLURBERRY_SPECIAL.id, 'Blurberry special')
 
     def confirms_drink(log):
         drinks.append(True)
@@ -523,6 +525,7 @@ def gambles_for_the_iou():
         raise ValueError('lost the panel')
         yield
     spy_on(harold, 'play_round', impl=crashes)
+    spy_on(harold, 'enter_harold_room', impl=lambda log: result(True))
     town.at = HAROLD_ROOM
     expect(lambda: run_wait(harold.gamble_with_harold(town.log))).to_throw('lost the panel')
 
@@ -959,3 +962,28 @@ def runs_the_custom_steps_decide_builds():
 
 
 test("decide's own runners talk to the right NPC and take the right door or cave", runs_the_custom_steps_decide_builds)
+
+
+
+def queued_round_verdicts():
+    for delta, iou, expected in [(100, False, 'win'), (-100, False, 'loss'), (0, False, 'abort'), (0, True, 'iou')]:
+        town = Burthorpe(HAROLD_ROOM)
+        dice = Dice(town, True, False, False)
+        town.count_dialog = True
+        spy_on(harold, 'open_dialogue', impl=lambda npc, log: result(True))
+        spy_on(harold, 'drive_until', impl=lambda expect_, prefer, log, ms=30000: result(expect_()))
+        spy_on(_core, 'answer_count', impl=dice.bet)
+        spy_on(_core, 'click_component', impl=dice.press)
+        # Stale/missing panel text cannot decide what the queued settlement did.
+        spy_on(reader, 'main_modal_texts', returns=['You lose!'] if delta > 0 else ['You win!'])
+        def settle(log):
+            dice.coins.count += delta
+            if iou:
+                town.hold(DEATH_ITEM.IOU.id, 'Iou')
+            return None
+            yield
+        spy_on(harold, 'drain_round_tail', impl=settle)
+        expect(run_wait(harold.play_round(101, town.log))).to_be(expected)
+
+
+test('settled queued coins or IOU decide the round even when panel text disagrees', queued_round_verdicts)

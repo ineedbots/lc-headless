@@ -283,13 +283,8 @@ def _fn31():
     def _fn38():
         inv = {_k: _v for _k, _v in [['coins', 500]]}
         step = decide(snap(Record({'progress': progress(DP_STAGE.GIVEN_ALE)})).with_fields({'inv': inv}))
-        expect(step).to_match_object(Record({
-        'kind': 'buy',
-        'item': 'Blurberry special',
-        'qty': 1,
-        'shop': Record({'npc': 'Barman', 'anchor': Record({'x': 2482, 'z': 3488, 'level': 1})}),
-    }))
-    test('given ale with coins but no cocktail buys a Blurberry special', _fn38)
+        expect(custom_name(step)).to_be('gamble with Harold for the IOU')
+    test('given ale with coins needs no cocktail purchase', _fn38)
 
     def _fn40():
         step = decide(snap(Record({'progress': progress(DP_STAGE.GIVEN_IOU), 'inv_ids': [DEATH_ITEM.IOU.id], 'inv': ['Iou']})))
@@ -490,7 +485,7 @@ for id in [2028, 2064]:
     _fn70, _fn72 = _cases__fn70(id)
     test(f'a carried cocktail {id} is given before gambling', _fn70)
 
-    test(f'withdraws banked cocktail {id} before buying one', _fn72)
+    test(f'withdraws optional banked cocktail {id} outside the room', _fn72)
 
 
 def _fn74():
@@ -504,7 +499,7 @@ test('startup deposit keeps a carried Blurberry special', _fn74)
 def _cases__fn75(coins):
     def _fn75():
         before = (snap(Record({'progress': progress(DP_STAGE.GIVEN_ALE)}))).with_fields({'bank': {}, 'bank_coins': 0, 'inv': {_k: _v for _k, _v in [['coins', coins]]}})
-        expect(decide(before).kind).to_be('buy')
+        expect(custom_name(decide(before))).to_contain('gamble')
         after = (before).with_fields({'inv': {'coins': coins - 30, 'blurberry special': 1}, 'inv_ids': {2028: 1}})
         expect(custom_name(decide(after))).to_contain('gamble')
     return [_fn75]
@@ -512,7 +507,7 @@ def _cases__fn75(coins):
 
 for coins in [131, 400]:
     _fn75, = _cases__fn75(coins)
-    test(f'buying the cocktail with {coins} coins leaves enough for gambling', _fn75)
+    test(f'{coins} coins can be gambled without buying a cocktail', _fn75)
 
 
 def _cases__fn78(id):
@@ -530,7 +525,7 @@ for id in [2028, 2064]:
 
 def _fn82():
     step = decide((snap(Record({'progress': progress(DP_STAGE.GIVEN_ALE)}))).with_fields({'bank': {}, 'bank_coins': 0, 'inv': {_k: _v for _k, _v in [['coins', 130]]}}))
-    expect(step.kind).to_be('wait')
+    expect(custom_name(step)).to_contain('gamble')
 
 
-test('reserves the cocktail price when the shop is still needed', _fn82)
+test('no cocktail purchase budget is required', _fn82)

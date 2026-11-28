@@ -89,7 +89,8 @@ ALE_MS = 45000
 
 def give_ale_to_harold(log):
     """Hand Harold the Asgarnian ale his `harold_drink` branch asks for."""
-    if held(DEATH_ITEM.ASGARNIAN_ALE.id) == 0:
+    before = held(DEATH_ITEM.ASGARNIAN_ALE.id)
+    if before == 0:
         log('no Asgarnian ale in the pack to give Harold')
         return False
     _w6 = yield from enter_harold_room(log)
@@ -99,17 +100,15 @@ def give_ale_to_harold(log):
     if not (_w7):
         return False
 
-    def drunk():
-        return held(DEATH_ITEM.ASGARNIAN_ALE.id) == 0
+    def served():
+        return held(DEATH_ITEM.ASGARNIAN_ALE.id) < before and any(['gamble' in option.lower() for option in chat_dialog.options()])
 
-    # Why: the branch ends on the 3-way menu that offers the gamble, so the drive stops when the ale leaves the pack.
-    _w8 = yield from drive_until(drunk, ['Can I buy you a drink?'], log, ALE_MS)
-    if not (_w8):
-        log('Harold never took the ale')
+    acknowledged = yield from drive_boxes(served, ALE_MS, [], log)
+    if not acknowledged:
+        log('Harold never acknowledged the ale with his gamble menu')
         return False
-    # Why: the branch signs off on the menu, and a menu left standing is a chat modal the next step's clicks get dropped behind.
-    yield from drive_dialog(['Can I buy you a drink?'], log)
-    return True
+    finished = yield from drive_dialog(['Where were you when you last had the combination?'], log)
+    return finished
 
 
 def give_blurberry_to_harold(log):
@@ -247,21 +246,18 @@ def play_round(bet, log):
     if not (_w20):
         log(f'Harold gamble: the roll landed but no verdict came; panel shows [{dice_state()}]')
         return 'abort'
-    # Why: `player_roll` writes the verdict into the panel before it unhides the Continue layer, and pressing Continue removes the panel.
-    won = any([('you win' in text.lower()) for text in reader.main_modal_texts()])
-    _w21 = yield from press_when_armed(continue_button, _core.click_component, lambda: not dice_open(), 'Continue', log)
-    if not (_w21):
+    continued = yield from press_when_armed(continue_button, _core.click_component, lambda: not dice_open(), 'Continue', log)
+    if not continued:
         return 'abort'
     yield from drain_round_tail(log)
-    log(f"Harold gamble: {('won' if won else 'lost')} {bet}, coins {before} → {coins()}")
     if combination_found():
         return 'iou'
-    if not won:
-        return 'loss'
-    if coins() <= before:
-        log(f'Harold gamble: a win of {bet} paid nothing and left no IOU')
+    after = coins()
+    if after == before:
+        log(f'Harold gamble: no coins or IOU settled for the bet of {bet}')
         return 'abort'
-    return 'win'
+    log(f"Harold gamble: {('won' if after > before else 'lost')} {bet}, coins {before} → {after}")
+    return 'win' if after > before else 'loss'
 
 
 MAX_ROUNDS = 25
@@ -275,19 +271,27 @@ def next_stake(purse, pack):
     return min(MAX_BET, pack, purse + 1)
 
 
-# Why: a win Harold could pay proves his purse was larger than the stake and nothing more, so the estimate goes up and hits the ceiling in a few rounds.
+# A payable win reduces the purse; an unexpectedly paid overbid raises the estimate.
 def purse_after(purse, stake, result):
     """The purse the round's verdict implies."""
-    return (purse + stake if result == 'loss' else min(MAX_BET, purse * 2 + 1))
+    if result == 'loss':
+        return purse + stake
+    if stake <= purse:
+        return purse - stake
+    return min(MAX_BET, purse * 2 + 1)
 
 
 def gamble_with_harold(log):
     """Roll against Harold, raising the stake past his purse, until he writes the IOU."""
     if combination_found():
         return True
-    _w22 = yield from give_blurberry_to_harold(log)
-    if not (_w22):
+    entered = yield from enter_harold_room(log)
+    if not entered:
         return False
+    if held(DEATH_ITEM.BLURBERRY_SPECIAL.id) > 0 or held(DEATH_ITEM.PREMADE_BLURBERRY_SPECIAL.id) > 0:
+        served = yield from give_blurberry_to_harold(log)
+        if not served:
+            return False
     purse = HAROLD_PURSE_START
     round_ = 1
     aborted = 0
