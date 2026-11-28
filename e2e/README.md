@@ -5,6 +5,7 @@ server. They are separate from the fake-server and stdlib tests run by CTest.
 
 | Scenario | Server | Coverage |
 |---|---|---|
+| [Upstream market](upstream_market/README.md) | Local revision 289 | Paired seven-kind dump and partial rune plateskirt set sale, exact receipt and retained float |
 | [Upstream production](upstream_production/README.md) | Local revision 289 | Smithing, final bow strings, intact plank selection, fruit pack pressure and Solo Law crafting |
 | [Upstream combat](upstream_combat/README.md) | Local revision 289 | AutoFighter and FireGiant fights, last food, restock and return |
 | [Navigation](navigation/README.md) | Local revision 289 | Guild quest-point gate, corrected staircase directions and observed agility-failure recovery |

@@ -10,7 +10,7 @@ from rs2004.banksort import sort_bank
 from rs2004.catalogs import Record
 from rs2004.market import CHAT_LIMIT, HELP_LINES, Ledger, PriceBooks, appraise, client_name, describe_appraisal, display_name
 from rs2004.market import format_ambiguous, format_gp, format_price_list, live_catalog, normalise_offer, noted_id, offer_covers
-from rs2004.market import offers_match, parse_command, resolve_prices, row_valid, sale_items, sale_name, sale_price, sale_stock
+from rs2004.market import offers_match, parse_command, resolve_prices, row_valid, sale_items, sale_name, sale_price, sale_stock, sale_quantity
 from rs2004.market import truncate_chat, unnoted_id
 from bots.marketmaker.logic import Desk, RateLimiter, advertise_due, bank_before_serving, buy_owes_settle, clock_of, deal_line
 from bots.marketmaker.logic import deal_of, deal_totals, decide_beat, float_shortfall, listed_rows, resolve_quote, settle_due
@@ -304,6 +304,8 @@ class MarketMaker(TaskBot):
     def pack_count(self, id):
         """Units of one row in the pack, noted and unnoted together."""
         noted = noted_id(self.cat, id)
+        if trade.on_offer_screen():
+            return sum([item.count for item in trade.pack() if item.id == id or item.id == noted])
         return inventory.count_by_id(id) + (0 if noted is None else inventory.count_by_id(noted))
 
     def sale_ready(self):
@@ -315,6 +317,8 @@ class MarketMaker(TaskBot):
         return self.ledger.held(id) + self.pack_count(id)
 
     def pack_coins(self):
+        if trade.on_offer_screen():
+            return sum([item.count for item in trade.pack() if item.id == self.coin_id])
         return inventory.count_by_id(self.coin_id)
 
     def float_short(self):
@@ -421,7 +425,8 @@ class MarketMaker(TaskBot):
             self.say(line)
 
     def want_to_buy(self, from_, want, query, qty_implied):
-        target = resolve_quote(Record({'cat': self.cat, 'book': self.book, 'query': query, 'side': 'selling', 'qty_implied': qty_implied}))
+        requested = float('inf') if want == 'all' else want
+        target = resolve_quote(Record({'cat': self.cat, 'book': self.book, 'query': query, 'side': 'selling', 'qty_implied': qty_implied, 'requested': requested, 'held': self.desk_state().held}))
         if target.kind == 'miss':
             if target.answer:
                 self.say(f"I don't sell '{query}'.")
@@ -429,13 +434,12 @@ class MarketMaker(TaskBot):
         if target.kind == 'ambiguous':
             self.say(format_ambiguous(target.candidates))
             return
-        order = Record({'set': target.set, 'max_qty': 0}) if target.kind == 'set' else Record({'item_id': target.id, 'max_qty': 0})
+        order = Record({'set': target.set, 'max_qty': requested}) if target.kind == 'set' else Record({'item_id': target.id, 'max_qty': requested})
         name = sale_name(self.cat, order)
         sell = sale_price(self.book, order)
-        asked = self.book.max_trade_value // sell if want == 'all' else want
         # Why: the bank is the shop's stock and the pack only what it's carrying, so the quote is sized against both,
         # and the difference is a bank trip, not a refusal.
-        max_qty = min(asked, sale_stock(order, self.desk_state().held), self.book.max_trade_value // sell)
+        max_qty = sale_quantity(requested, sale_stock(order, self.desk_state().held), sell, self.book.max_trade_value)
         if max_qty <= 0:
             self.say(f'I have no {name} right now.')
             return
@@ -483,7 +487,7 @@ class MarketMaker(TaskBot):
             for candidate in ([id] if noted is None else [noted, id]):
                 if left <= 0:
                     break
-                have = inventory.count_by_id(candidate)
+                have = sum([item.count for item in trade.pack() if item.id == candidate])
                 if have <= 0:
                     continue
                 take = min(left, have)
@@ -942,7 +946,10 @@ class Settle(Task):
             bot.back_off_bank('could not open the bank')
             return
         if inventory.used() > 0:
-            yield from bank.deposit_all_matching(lambda name, id: True)
+            yield from bank.deposit_all_matching(lambda name, id: id != bot.coin_id, batch_size=5)
+        excess = bot.pack_coins() - bot.coin_float
+        if excess > 0:
+            yield from bank.deposit_x_by_id(bot.coin_id, excess)
         # Why: the float is read off the live bank rather than the ledger, which goes stale when a trip has gone wrong.
         short = bot.coin_float - bot.pack_coins()
         in_bank = bank.count_by_id(bot.coin_id)

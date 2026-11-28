@@ -6,7 +6,7 @@
 import time
 
 from rs2004.catalogs import ContinueDialog, Record, names_match
-from rs2004.market import client_name, display_name, format_gp, live_catalog, noted_id, tradeable, unnoted_id
+from rs2004.market import client_name, display_name, format_gp, live_catalog, noted_id, tradeable, unnoted_id, offers_match
 
 # logic.ts
 
@@ -243,7 +243,8 @@ class JiveMarketDumper(TaskBot):
 
     # Why: an offered item leaves the pack view, so mid-window the pile has to count what is already staked or it reads as empty and a good trade gets declined for nothing.
     def pack_pile(self):
-        pack = [(Record({'id': i.id, 'count': i.count})) for i in inventory.items()]
+        items = trade.pack() if trade.on_offer_screen() else inventory.items()
+        pack = [Record({'id': i.id, 'count': i.count}) for i in items]
         mine = (held_with_offer(pack, [(Record({'id': o.id, 'count': o.count})) for o in trade.my_offer()]) if trade.active() else pack)
         return self.dumpable(mine)
 
@@ -301,7 +302,7 @@ class Restock(Task):
         if inventory.used() > 0:
             yield from bank.deposit_all_matching(lambda name, id: True)
             yield from execution.delay_ticks(1)
-        listed = yield from execution.delay_until(lambda: bank.is_open() and bank.loaded(), 5000)
+        listed = yield from execution.delay_until(lambda: bank.is_open() and bank.ready(), 5000)
         if not listed:
             bot.log(('[dumper] the bank list has not filled in, retrying' if bank.is_open() else '[dumper] the bank window closed, retrying'))
             return
@@ -315,7 +316,7 @@ class Restock(Task):
             bot.request_finish((f'[dumper] the bank holds nothing tradeable; {bot.trades} trade(s) took {format_gp(bot.gp)}gp' if len(bot.refused) == 0 else f'[dumper] all that is left is {len(bot.refused)} kind(s) {bot.maker} would not take; {bot.trades} trade(s) took {format_gp(bot.gp)}gp'))
             return
         for line in pile:
-            if not bank.is_open() or not bank.loaded():
+            if not bank.is_open() or not bank.ready():
                 bot.log('[dumper] the bank window closed mid-withdrawal, retrying')
                 return
             bot.set_status(f'withdrawing {line.count} {line.display_name}')
@@ -374,13 +375,27 @@ class Approach(Task):
             yield from execution.delay(BUSY_PAUSE_MS)
 
 
-def _staked(pile):
-    """Every line of the pile shows in our offer."""
+def item_counts(items):
+    counts = {}
+    for item in items:
+        counts[item.id] = counts.get(item.id, 0) + max(1, item.count)
+    return counts
+
+
+def pile_goods(pile):
+    available = item_counts(trade.pack() + trade.my_offer())
+    expected = {}
     for line in pile:
-        id = line.noted_id if line.noted_id is not None else line.id
-        if sum([max(1, o.count) for o in trade.my_offer() if o.id == id]) < line.count:
-            return False
-    return True
+        ids = [line.id] if line.noted_id is None else [line.id, line.noted_id]
+        total = 0
+        for id in ids:
+            count = available.get(id, 0)
+            if count > 0:
+                expected[id] = count
+            total += count
+        if total != line.count:
+            return None
+    return expected
 
 
 def describe(lines):
@@ -402,6 +417,17 @@ class Sell(Task):
 
     def execute(self):
         bot = self._bot
+        if trade.on_confirm_screen():
+            yield from trade.decline()
+            return
+        ready = yield from execution.delay_until(lambda: trade.partner() is not None or not trade.active(), 3000)
+        who = trade.partner()
+        if not ready or who is None:
+            yield from trade.decline()
+            return
+        if not names_match(who, bot.maker):
+            yield from trade.decline()
+            return
         coins_before = inventory.count_by_id(COINS)
         pile = bot.pack_pile()
         if len(pile) == 0:
@@ -410,6 +436,10 @@ class Sell(Task):
             return
         put = yield from self._put_up(pile)
         if not put:
+            return
+        goods = pile_goods(pile)
+        if goods is None:
+            yield from trade.decline()
             return
         bot.set_status(f'waiting on {bot.maker}')
         offered = yield from self._await_offer()
@@ -422,25 +452,43 @@ class Sell(Task):
             bot.refuse(pile)
             yield from trade.decline()
             return
-        yield from self._accept(pile, coins_before, offered)
+        yield from self._accept(pile, coins_before, offered, goods)
 
     def _put_up(self, pile):
         self._bot.set_status(f'offering {describe(pile)}')
-        for line in pile:
-            id = (line.noted_id if line.noted_id is not None else line.id)
-            n = min(line.count, inventory.count_by_id(id))
-            if n < 1:
-                continue
-            put = yield from trade.offer(line.name, n, lambda i: i.id == id)
-            if not put:
-                self._bot.log(f'[dumper] could not put up {n} {line.display_name}')
+        expected = pile_goods(pile)
+        if not expected:
+            return False
+        while trade.on_offer_screen():
+            offered = item_counts(trade.my_offer())
+            if offers_match(offered, expected):
+                return True
+            pack = trade.pack()
+            held = item_counts(pack)
+            batch = []
+            for id in expected:
+                missing = expected[id] - offered.get(id, 0)
+                if missing <= 0 or held.get(id, 0) != missing:
+                    continue
+                matches = [item for item in pack if item.id == id]
+                slot = matches[0] if matches else None
+                if slot is None or not trade.offer_all(slot.name, lambda item: item.id == id):
+                    return False
+                batch.append(id)
+                if len(batch) >= 5:
+                    break
+            if not batch:
                 return False
 
-        shown = yield from execution.delay_until(lambda: not trade.active() or _staked(pile), OFFER_SETTLE_MS)
-        if not shown:
-            self._bot.log('[dumper] the offer never showed every line, retrying')
-            return False
-        return trade.active()
+            def landed():
+                current = item_counts(trade.my_offer())
+                return all([current.get(id, 0) == expected[id] for id in batch])
+
+            yield from execution.delay_until_ticks(lambda: not trade.on_offer_screen() or landed(), 2)
+            current = item_counts(trade.my_offer())
+            if not any([current.get(id, 0) > offered.get(id, 0) for id in batch]):
+                return False
+        return False
 
     def _await_offer(self):
         """The coins the maker settles on, or zero when it puts up nothing for the pile."""
@@ -456,34 +504,51 @@ class Sell(Task):
             yield from execution.delay(POLL_MS)
         return coins
 
-    def _accept(self, pile, coins_before, offered):
+    def _accept(self, pile, coins_before, offered, goods=None):
         bot = self._bot
         bot.set_status(f'accepting {format_gp(offered)}gp')
         dead = 0
-        saw_confirm = False
+        confirmed_payment = 0
+        goods = pile_goods(pile) if goods is None else goods
+        if goods is None:
+            yield from trade.decline()
+            return
         for step in range(ACCEPT_STEPS):
             view = Record({'on_offer': trade.on_offer_screen(), 'on_confirm': trade.on_confirm_screen(), 'dead_ticks': dead})
-            saw_confirm = saw_confirm or view.on_confirm
             action = accept_action(view, HANDOVER_TICKS)
-            if action == 'done':
+            if action == 'done' or (action == 'wait' and confirmed_payment > 0 and inventory.count_by_id(COINS) - coins_before >= confirmed_payment):
                 break
             if action == 'wait':
                 dead += 1
                 yield from execution.delay_ticks(1)
                 continue
             dead = 0
-            trade.accept()
-            yield from execution.delay(ACCEPT_STEP_MS)
+            who = trade.partner()
+            if (who is not None and not names_match(who, bot.maker)) or (view.on_offer and (who is None or confirmed_payment > 0)):
+                yield from trade.decline()
+                return
+            if view.on_confirm and not trade.confirm_ready():
+                yield from execution.delay_ticks(1)
+                continue
+            payment = coins_on(trade.their_offer())
+            if not offers_match(item_counts(trade.my_offer()), goods) or payment < offered:
+                bot.log('[dumper] goods or payment changed, retrying the sale')
+                yield from trade.decline()
+                return
+            if trade.accept() and view.on_confirm:
+                confirmed_payment = payment
+            yield from execution.delay_until(lambda: not trade.on_offer_screen() if view.on_offer else not trade.on_confirm_screen(), ACCEPT_STEP_MS)
         if trade.active():
             bot.log('[dumper] the trade never closed, walking out of it')
             yield from trade.decline()
             return
         # Why: the pack shows the payment only once the window is gone, so the coins are waited for rather than read on the next tick.
-        yield from execution.delay_until(lambda: inventory.count_by_id(COINS) > coins_before, COINS_LAND_MS)
+        if confirmed_payment <= 0:
+            return
+        yield from execution.delay_until(lambda: inventory.count_by_id(COINS) - coins_before >= confirmed_payment, COINS_LAND_MS)
         gp = inventory.count_by_id(COINS) - coins_before
-        if gp <= 0:
-            never = '' if saw_confirm else f', and {bot.maker} never reached the confirm screen'
-            bot.log(f'[dumper] the window closed with no coins paid{never}')
+        if gp != confirmed_payment:
+            bot.log(f'[dumper] the expected payment of {confirmed_payment}gp did not arrive exactly')
             return
         bot.note_sale(pile, gp)
         bot.log(f'[dumper] dumped {describe(pile)} for {format_gp(gp)}gp')

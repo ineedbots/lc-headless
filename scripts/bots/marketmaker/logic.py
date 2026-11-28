@@ -6,7 +6,7 @@
 import time
 
 from rs2004.catalogs import Record
-from rs2004.market import display_name, format_gp, resolve_by_name, resolve_set, row_of, row_valid, sale_price
+from rs2004.market import display_name, format_gp, resolve_by_name, resolve_set, row_valid, sale_price, sale_quantity, sale_stock, set_variants, trade_row
 
 # Bank once free slots drop this low, so a purchase always has room to land.
 FREE_SLOT_FLOOR = 4
@@ -310,8 +310,7 @@ class RateLimiter:
 
 
 def _quotable(book, side, id):
-    row = row_of(book, id)
-    return row is not None and getattr(row, side) and row_valid(book, row)
+    return trade_row(book, id, side) is not None
 
 
 def resolve_quote(input):
@@ -327,9 +326,21 @@ def resolve_quote(input):
     qty_implied = input.qty_implied
     found_set = resolve_set(input.query) if side == 'selling' else None
     if found_set is not None:
-        known = len([id for id in found_set.item_ids if id not in cat.by_id]) == 0
-        if known and sale_price(book, Record({'set': found_set, 'max_qty': 1})) is not None:
-            return Record({'kind': 'set', 'set': found_set})
+        best = None
+        best_qty = 0
+        requested = input.requested if input.requested is not None else float('inf')
+        for variant in set_variants(found_set):
+            intent = Record({'set': variant, 'max_qty': requested})
+            price = sale_price(book, intent)
+            if price is None or any([id not in cat.by_id for id in variant.item_ids]):
+                continue
+            stock = sale_stock(intent, input.held) if input.held is not None else float('inf')
+            qty = sale_quantity(requested, stock, price, book.max_trade_value)
+            if qty > best_qty:
+                best = variant
+                best_qty = qty
+        if best is not None:
+            return Record({'kind': 'set', 'set': best})
         return Record({'kind': 'miss', 'answer': not qty_implied})
     candidates = [r for r in resolve_by_name(cat, input.query, qty_implied) if _quotable(book, side, r.id)]
     if len(candidates) == 0:

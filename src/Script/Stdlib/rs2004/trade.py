@@ -380,6 +380,10 @@ class _Trade:
             found = [item for item in found if pick(item)]
         return found[0] if found else None
 
+    def pack(self):
+        """Items in the live backpack beside the offer screen, or an empty list."""
+        return _items(self._side_com())
+
     def offer_all(self, item_name, pick=None):
         """Offers every one of the item. pick(item) chooses among stacks of that name."""
         if not self.on_offer_screen():

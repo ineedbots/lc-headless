@@ -2,6 +2,10 @@
 
 ## 1.0.0
 
+- Share market quote/appraisal eligibility and complete-set limits, support rune
+  plateskirt sets, retain MarketMaker's float during batch deposits, and verify
+  MarketDumper's batched goods, confirmation and exact payment receipt.
+
 This is the first 1.0 release for the project. Publish after the release commit
 is promoted to `master` and its CI checks pass.
 

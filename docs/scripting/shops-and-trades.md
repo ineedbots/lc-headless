@@ -84,6 +84,7 @@ def loop():
 |---|---|
 | `trade.request(player_name)` | Uses "Trade with" on the nearest player of that name. Doesn't wait; `False` when they aren't in view |
 | `trade.offer(item_name, n, pick=None)` | **Wait.** Offers `n`, never more: Offer 1, 5 or 10 when `n` is one of those, otherwise Offer X and the count dialog. Waits up to 4 seconds for them to show in your offer. `pick(item)` chooses among stacks with that name |
+| `trade.pack()` | Items in the live backpack beside the offer screen; empty once that side interface closes. Use this while offering, because the normal backpack snapshot can be stale |
 | `trade.offer_all(item_name, pick=None)` | Offers the whole stack with Offer All. Doesn't wait |
 | `trade.remove_all()` | **Wait.** Takes your whole offer back |
 | `trade.accept()` | Clicks Accept on whichever screen is open. Doesn't wait |

@@ -118,8 +118,9 @@ from the old baseline without changing the existing local corrections.
 Those initial slices were partial deliveries. Subsequent P2 acceptance, P3
 quest work and P4/P5 implementations are recorded below. P3-P5's
 selected behavior scopes are implemented and validated, including cross-platform,
-real-cache, script coverage and prepared-account live checks. P6-P9 remain
-pending, and the implemented/data baseline stays at the previous endpoint.
+real-cache, script coverage and prepared-account live checks. P6 implementation
+is complete, with platform and paired live checks passed; full script coverage
+acceptance remains pending the aggregate timeout tracked in #85. P7-P9 remain pending, and the implemented/data baseline stays at the previous endpoint.
 This is selective acceptance, not full upstream parity.
 
 | Package | Deliverable | Dependencies | Suggested PR split |
@@ -1308,3 +1309,35 @@ no new paired or older-revision live acceptance is claimed.
 P5 remains uncommitted for review. P6-P9, #85 and #167 remain pending, #166 stays
 open, and the overall API/navigation baseline remains unchanged. No push, PR or
 merge was performed. The owned Docker container is stopped and live probes ended.
+
+
+### P6 market implementation checkpoint (2026-11-28)
+
+P5 is committed as `29ac30b` (`fix(production): complete upstream P5 production
+and travel`). P6 implements shared eligibility and sale quantities, rune
+plateskirt alternatives, plural fallback and shop price curves, float-preserving
+batch deposits, live trade-side pack reads, bounded exact-ID dumper offer batches,
+confirmation checks and exact confirmed receipt. Resumed unowned confirmations
+are declined; acknowledged empty dumper banks finish while unread banks retry.
+
+The [market audit](UpstreamSyncMarketAudit.md) records each upstream disposition.
+[Paired market acceptance](../../e2e/upstream_market/README.md) covers a seven-kind
+ore dump and a partial rune plateskirt set order, including both final banks and
+the retained float. Final validation results are recorded in
+[e2e/VALIDATION.md](../../e2e/VALIDATION.md).
+
+P6 remains uncommitted for review. P7-P9, #85 and #167 remain pending; #166 remains
+open and the overall API/navigation baseline is unchanged. No push, PR or merge
+is part of this phase.
+
+
+P6 final validation status: full Release suites passed on Windows (1,049/1,049)
+and Linux (1,058/1,058), and all four paired live accounts passed. Final P6 and
+MarketMaker specs pass with tracing. A test-only source-name cache correction
+preserves attribution and the original deadlines, fixes the real-cache quest
+watchdog under tracing, and passes its regressions on Windows Debug/Release and
+Linux Release. The clean full collection still times out only the aggregate
+ported test at 900.09 seconds: 1,049/1,050 tests passed, but `partial: true`.
+Full coverage acceptance therefore remains pending #85; this is not a coverage
+pass or full P6 acceptance claim. The implementation and validation evidence are
+ready for review, with no collector or owned live process left running.

@@ -1179,3 +1179,138 @@ above is unaffected. No coverage floors or watchdogs changed.
 All owned live clients ended and the owned Docker container is stopped. P5
 changes remain uncommitted; P6-P9 and the existing #85/#167 work remain pending.
 No overall upstream API/navigation baseline advances.
+
+
+## Upstream P6 market and trade (2026-11-28)
+
+Parent client commit `29ac30b7d387ba9898ab84853c65ab05ab735023` (P5 committed).
+Local engine `8b83cbc82145ba27a6beb4f2615b5e6ae1088359`, revision 289, normal
+600 ms ticks. Client binary SHA256
+`4e7b5553fbaba3861fae92b7b29b627113ac706876625887e54c535f9128ea0e`.
+The final source/test archive is `build/upstream-p6-validated-source-tests.tar`
+(20 files), SHA256
+`5f788cbeae30d544ee2698b7a84653a4d30a580e33dd52aa9a625759da6e09e0`.
+The earlier application/spec freeze is `build/upstream-p6-complete-source-tests.tar`
+(17 files), SHA256
+`a63c61d5600996bf700048060193aa6fd6aac45126b9ea09c5e406983e973e8b`;
+the final archive adds only the test-only coverage tracer correction/regression.
+Validation prose evolves outside that archive; P6 remains uncommitted.
+
+### Paired scratch acceptance
+
+All four accounts passed with clean logout in `build/e2e/upstream-p6-live-pack`:
+seed `20261128T130303-seed-f4de`, run `20261128T130351-run-d620`.
+Launcher exit 0; `build/upstream-p6-live-pack-run.log` and the run's `results.json`
+record the group pass. Each wrapper measured 20 ticks (roughly 12 seconds).
+Time includes that probe and final banking, excluding seeding/login staggering.
+
+| Account | Outcome | Time taken |
+|---|---|---|
+| `p641220dmk` | Bought three each of seven ore kinds, paid exactly 210 gp, actual Settle deposited all 21 units; 790 gp float remained with no bank coins available to top up | 62,446 ms |
+| `p641220ddp` | Actual noted bank withdrawals and two offer batches, confirmation and exact 210 gp receipt; all takings banked, no ore left | 60,565 ms |
+| `p641220dsm` | Request for five rune sets filled with two complete plateskirt sets (no platelegs stocked); received 66 gp, actual Settle retained 200 gp and left 866 gp banked plus one helm and one skirt | 64,822 ms |
+| `p641220dby` | Exact confirmation and receipt of two helm/body/skirt sets for 66 gp; all six pieces banked, 934 gp remained banked | 69,590 ms |
+
+The [rerun guide](upstream_market/README.md) documents prerequisites. Only fresh
+generated characters were seeded. Their tutorial items were stashed and cleared
+with the local `~clearbank` debug procedure, then an acknowledged empty bank was
+asserted before giving the explicit test stock. No NPC/loc manipulation, server
+configuration changes, existing-player trades or existing-save edits were used.
+Low prepared prices and a scripted buyer isolate protocol acceptance; this is not
+market-price, profitability, endurance or revision-225/274 live evidence.
+
+Rejected attempts remain under `build/e2e/upstream-p6-{initial,final,paired,acceptance,confirmed}`.
+They do not count as group passes: the initial harness used an invalid bank option;
+intermediate seed attempts retained tutorial items until the `~clearbank` command
+and empty acknowledgement were corrected; one harness asserted ore receipt on the
+set seller; a later rerun exposed MarketMaker's normal-backpack offer lookup,
+which now uses the live trade-side pack with an empty-normal-pack regression.
+The first tutorial start briefly could not reach the guide; an operator teleport
+was sent only to the first attempt's named scratch dumper (the other account was
+already stopped). No manual tutorial intervention was used for the accepted run.
+
+### Runtime and platform checks
+
+- Windows Release: 1,049/1,049, 417.70 seconds, all three real-cache variables;
+  `build/upstream-p6-windows-full.log`. Release build exit 0 in
+  `build/upstream-p6-build-pack.log`.
+- Linux Release: 1,058/1,058, 657.54 seconds, all three real-cache variables;
+  `build/upstream-p6-linux-full.log`, build exit 0 in
+  `build/upstream-p6-linux-build.log`. Final bot/spec files were copied before
+  the aggregate ported test, and the final focused cases were also rerun.
+- Final 15 P6 outcomes: Windows `build/upstream-p6-focused-final.log` and Linux
+  `build/upstream-p6-linux-focused-complete.log`, exit 0. The full MarketMaker task
+  spec also passes on both platforms (`build/upstream-p6-maker-final.log` and the
+  Linux focused log), including offering every noted set component when the
+  normal inventory snapshot is empty. These final bot/spec changes followed the
+  broad Windows run; embedded stdlib bytes did not change.
+- Full dialect lint and final changed-source lint: exit 0,
+  `build/upstream-p6-lint-complete.log`, `build/upstream-p6-lint-last.log`.
+  LF, frozen archive byte comparison and `git diff --check` pass. The three
+  changed C++ files are test-only tracer support/regressions; changed functions
+  and classes were manually checked against the blank-line clause.
+  Pinned clang-format 19.1.5 checks all 638 C++ files.
+
+The initial broad Python run under concurrent build/load hit the existing #85
+watchdog sensitivity in account-leveler region rotation. It is a rejected run,
+not a P6 pass; no watchdog limits changed. The final Windows full suite passed.
+An initial rebuild could not replace the still-running owned test executable;
+that link attempt was rejected and the build rerun after it exited. An obsolete
+coverage attempt was stopped after the live-pack API changed and replaced by a
+clean rebuilt serial collection. Neither rejected attempt is coverage evidence.
+
+P7-P9, #85 and #167 remain pending. The umbrella #166 stays open and the overall
+API/navigation baseline does not advance. No push, PR or merge was performed.
+
+
+The first complete serial coverage attempt, `build/upstream-p6-coverage-final.log`,
+failed the unchanged real-cache quest lookup watchdog and timed out the aggregate
+ported case at 900.03 seconds (1,047/1,049 passed, 1,963.55 seconds total).
+Its report is explicitly partial, 43,416/81,850 (53.04%); archived as
+`build/upstream-p6-rejected-coverage-summary.json`. This is rejected evidence.
+The quest check failed again with tracing in isolation
+(`build/upstream-p6-cache-watchdog-retry.log`) and passed without tracing
+(`build/upstream-p6-cache-watchdog-untraced.log`). P6 and full MarketMaker focused
+specs passed under tracing (`build/upstream-p6-focused-traced.log`).
+
+The tracer normalized/allocated a Windows filename on every line before consulting
+its cache. Test-only support now owns and caches the raw source name, including
+misses, and resolves the normalized name only when it changes. Regressions check
+mixed separators, ignored files after a covered file, repeated ignored reads,
+exceptions and VM switching/reuse. No watchdog, CTest timeout, coverage denominator
+or 95% floor changed. The original one-second quest check passes with tracing
+using this optimization (`build/upstream-p6-optimized-cache-watchdog.log`).
+A fresh full serial collection uses `build/upstream-p6-coverage-optimized.log`.
+
+
+The tracer regression group passes 22 assertions in three cases on Windows Debug
+(`build/upstream-p6-tracer-tests-final.log`), Windows Release
+(`build/upstream-p6-release-tracer-tests.log`) and Linux Release
+(`build/upstream-p6-linux-tracer-tests.log`). Corresponding builds exited 0.
+`build/upstream-p6-format-final.log` records 638 C++ files checked, zero failures,
+with clang-format 19.1.5; blank-line grouping was separately reviewed. These
+three test-support changes follow the full Release platform runs above; the
+application binary hash and embedded Python source remain unchanged.
+
+
+### Final coverage limitation
+
+The clean optimized collection exited 1: **1,049/1,050 tests passed**, with only
+`rs2b0t's ported Python tests pass` timing out at **900.09 seconds**. Total time
+was **2,253.89 seconds** (`build/upstream-p6-coverage-optimized.log`). The original
+quest watchdog passed in this collection. The resulting report is
+**`partial: true`**, 43,417/81,850 (53.04%); it cannot establish the whole-stdlib
+95% floor. Its HTML/JSON/LCOV are under
+`build/windows-script-coverage/script-coverage/`. No full coverage pass is claimed.
+
+Final P6 and full MarketMaker task specs pass with the optimized tracer in
+`build/upstream-p6-final-focused-trace.log`; profiles are separate under
+`build/upstream-p6-final-focused-profiles`. These focused results do not replace
+full coverage acceptance. The aggregate timeout is recorded against #85, which
+already owns per-file/bounded-group discovery and scalable coverage collection.
+No causal claim of a P6 application regression is made from the timed-out
+aggregate: supported Release platform suites, focused runtime/tracing and paired
+live results above passed. #85 and #167 remain open; P7-P9 and the overall
+API/navigation baseline remain pending/unchanged. P6 implementation is complete,
+but full script coverage acceptance remains outstanding. The owned validation
+container is stopped, all live probes logged out, and no collector remains active.

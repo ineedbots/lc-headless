@@ -163,6 +163,12 @@ def row_valid(book, row):
     return prices.buy >= 1 and prices.sell > prices.buy
 
 
+def trade_row(book, id, side):
+    """The first row for an item, only when enabled and valid for this side."""
+    row = row_of(book, id)
+    return row if row is not None and getattr(row, side) and row_valid(book, row) else None
+
+
 # The saved books (bookStore.ts)
 
 
