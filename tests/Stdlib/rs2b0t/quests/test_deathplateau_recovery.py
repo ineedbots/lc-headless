@@ -75,8 +75,9 @@ def mountain_errands():
     expect(dp.decide(snap).run).to_be(dp.give_cert_to_dunstan)
     map.given_cert = True
     snap.inv_ids[dp.DEATH_ITEM.IRON_BAR.id] = 1
+    snap.inv_ids[dp.DEATH_ITEM.CLIMBING_BOOTS.id] = 1
     door.mock_implementation(answer(False))
-    expect(run_wait(dp.decide(snap).run(scene.log))).to_be(False)
+    expect(dp.decide(snap).name).to_be('have Dunstan spike the climbing boots')
     snap.inv_ids[dp.DEATH_ITEM.SPIKED_BOOTS.id] = 1
     expect(dp.decide(snap).kind).to_be('wait')
     snap.inv_ids[dp.DEATH_ITEM.BREAD.id] = 10

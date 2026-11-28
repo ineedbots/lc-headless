@@ -216,8 +216,8 @@ def _fn23():
 
     def _fn26():
         floor = equip_floor(snap(Record({'progress': progress(DP_STAGE.FOUND_COMBO), 'inv_ids': [DEATH_ITEM.BALL_RED.id]})), progress(DP_STAGE.GIVEN_IOU))
-        expect(floor).to_be(DP_STAGE.FOUND_COMBO)
-    test('holding any stone ball raises floor to FOUND_COMBO', _fn26)
+        expect(floor).to_be(DP_STAGE.GIVEN_IOU)
+    test('holding a stone ball does not prove the combination was read', _fn26)
 
 
 describe('equipFloor inventory awareness', _fn23)
@@ -226,16 +226,16 @@ describe('equipFloor inventory awareness', _fn23)
 def _fn27():
     def _fn28():
         m = effective_map(snap(Record({'inv_ids': [DEATH_ITEM.CLIMBING_BOOTS.id]})), progress(DP_STAGE.STARTED))
-        expect(m.tenzing).to_be(True)
-        expect(m.saba).to_be(True)
+        expect(m.tenzing).to_be(False)
+        expect(m.saba).to_be(False)
         expect(m.smithy).to_be(False)
-    test('climbing boots imply tenzing + saba', _fn28)
+    test('climbing boots do not prove Tenzing or Saba dialogue', _fn28)
 
     def _fn29():
         m = effective_map(snap(Record({'inv_ids': [DEATH_ITEM.SPIKED_BOOTS.id]})), progress(DP_STAGE.UNLOCKED_DOOR))
-        expect(m.given_cert).to_be(True)
-        expect(m.smithy).to_be(True)
-    test('spiked boots imply given_cert', _fn29)
+        expect(m.given_cert).to_be(False)
+        expect(m.smithy).to_be(False)
+    test('spiked boots do not prove certificate delivery', _fn29)
 
     def _fn30():
         m = effective_map(snap(Record({'inv_ids': [DEATH_ITEM.SECRET_MAP.id]})), progress(DP_STAGE.UNLOCKED_DOOR, [DP_FLAG.SUPPLIES]))

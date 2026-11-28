@@ -375,7 +375,11 @@ Goblin Diplomacy's `tools` is a function returning the current keep list, includ
 
 Before mining blurite, The Knight's Sword acquires a usable pickaxe even if its iron bars came from the bank. It also draws up to five banked Lobsters, Swordfish or Tuna when available; missing food does not block the quest, and it never leaves the cave to top food back up.
 
-Death Plateau uses a held or banked iron bar for Dunstan's boots first. If none is available, it collects the level 18 Wilderness iron bar spawn at (3111, 3657), waiting for a respawn when necessary. AIOQuester prepares the bread and trout but leaves the iron bar to the quest, so missing bars do not block preparation.
+Death Plateau uses a held or banked iron bar for Dunstan's boots first. If none is available, it collects the level 18 Wilderness iron bar spawn at (3111, 3657), waiting for a respawn when necessary. AIOQuester prepares the bread and trout on both fresh and resumed runs until the journal or secret map proves delivery,
+but leaves the iron bar to the quest, so missing bars do not block preparation.
+Banked certificates, secret maps and boots are recovered before requesting replacements;
+food delivery counts use unnoted item IDs. Boots and coloured balls alone do not prove
+that their associated quest conversations or combination-reading step are complete.
 
 If Harold's gamble dialogue stalls, Death Plateau closes it and retries the conversation up to twice before failing the step. These retries keep Harold's confirmed drink state and do not require another cocktail. A missed bet prompt logs the visible dialogue for diagnosis.
 

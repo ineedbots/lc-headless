@@ -1,6 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/engine/preparationPolicy.ts (MIT, see thirdparty/rs2b0t)."""
 
 import math
+from rs2004.quests.defs.deathplateau.journal import DP_FLAG
 from rs2004.quests.defs.ikov.areas import IKOV_BOWS, IKOV_OBJ
 from rs2004.quests.defs.ikov.journal import IKOV_STAGE
 from rs2004.catalogs.record import Record
@@ -200,6 +201,10 @@ def quest_preparation_request(module, food_name, status, stock=None, stock_ids=N
                 skill('woodcutting', 60)
             if not has('Bow string'):
                 skill('crafting', 10)
+    if id == 'death' and status == 'in_progress' and progress is not None and not has('Secret way map'):
+        delivered = any([flag in progress.flags for flag in [DP_FLAG.SUPPLIES, DP_FLAG.GOT_MAP, DP_FLAG.SCOUTED]])
+        if not delivered:
+            items.extend([Record({'item': supply.item, 'count': supply.count}) for supply in SUPPLIES.death])
     if id == 'tbwt' and not (progress is not None and 'agility' in progress.flags) and (((progress.stage if progress is not None else None) if (progress.stage if progress is not None else None) is not None else 0)) < TB_MAIN.ALL_BROTHERS:
         doses = sum([count(f'Agility potion({dose})') * dose for dose in [1, 2, 3, 4]])
         if doses < 4:

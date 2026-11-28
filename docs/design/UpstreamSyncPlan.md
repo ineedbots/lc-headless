@@ -778,3 +778,53 @@ both succeeded. Logs are `build/upstream-p3-linux-build.log`,
 and `build/upstream-p3-linux-cache.log`. The owned container was stopped after
 validation. Existing Windows Debug aggregate and native coverage issues #85/#167
 remain open. Death Plateau is the next focused quest group.
+
+
+### P3 progress: Death Plateau resumed supplies and bank recovery
+
+Selective state/planning changes from upstream `877e9f1e` (#935) now restore
+Tenzing's bread/trout preparation on in-progress runs until journal delivery
+flags or a secret map prove it unnecessary. The local #139 policy remains:
+preparation does not demand an iron bar; the quest uses bank stock or its
+Wilderness ground-spawn fallback once climbing boots need spiking.
+
+Carried climbing/spiked boots no longer imply completed map-track conversations,
+and a coloured ball does not prove the combination was read. Actual quest
+papers can still raise their corresponding stage or map milestone. Banked
+certificates, secret maps (including after scouting), and boots are withdrawn
+before requesting replacements. Spiked boots take priority over climbing boots.
+Boot replacement waits for observed inventory delivery after a successful
+house/dialogue transition. Unnoted IDs determine food quantities; cleanup banks
+same-name notes while retaining the intended unnoted ID.
+
+Focused decision/Scene cases cover resumed preparation, completed-delivery
+exclusions, unknown bank scans, banked paper/boot recovery, full-pack banking,
+noted food, iron-bar fallback, failed transitions and boots delivery timeout.
+Old tests that inferred dialogue progress from tradeable items now assert that
+those items alone do not advance the journal. Harold/dice outcomes, mechanism
+acknowledgement, secret-path interaction reconciliation and live acceptance
+remain pending; this is a partial P3 slice and leaves the upstream baseline
+unchanged.
+
+
+Validation: Windows Release rebuild and full ported suite pass (2,948 native
+assertions), including the final request-isolation and dialogue-refusal cases.
+Linux Release rebuild succeeds with warnings treated as errors; full ported
+suite passes in 78.98 s, plus the matching text-option binding check. The
+Death Plateau scout and members-troll cache specs pass on Windows (3.39 s)
+and Linux (7.74 s), with all three revision cache paths configured and no
+selected cache test skipped. Dialect lint, diff checks and LF checks pass.
+No C++ code changed.
+
+Logs: `build/upstream-p3-death-runtime-release-final.log`,
+`build/upstream-p3-death-cache-release.log`,
+`build/upstream-p3-death-linux-final-build.log`,
+`build/upstream-p3-death-linux-final-runtime.log` and
+`build/upstream-p3-death-linux-cache.log`. Docker reused the isolated Linux
+source/build volumes, applying changes on top of the runtime source committed
+in `e12a53d`; final source/test archive SHA-256:
+`37438506ca9021fb338cb83224dbb28bba05d72b793134687b1b9672c9bd05fa`.
+The owned container was stopped after validation. The prior slice was committed
+as `e12a53d`; this resumed-supplies slice remains uncommitted for review.
+Live 600 ms acceptance and renewed stdlib coverage remain pending, alongside
+#85/#167. None of these results imply completion of the remaining P3 work.
