@@ -2,6 +2,7 @@
 
 Requires Linux, vcpkg, and matching Clang/llvm-cov/llvm-profdata installations.
 Reports stay under build/linux-coverage/coverage; normal builds are unaffected.
+Runs the default CTest inventory, including per-file Python specs; hidden Slow cases stay excluded.
 """
 
 import argparse

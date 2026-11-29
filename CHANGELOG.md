@@ -11,6 +11,9 @@ is promoted to `master` and its CI checks pass.
 
 ### Highlights
 
+- Schedule embedded Python specs by file and make account policy deadline tests
+  deterministic with per-account monotonic time; retain real networking timers.
+
 - Finish the pinned upstream export/bot audit, consolidate bow and smelting
   tables across their consumers, and share exported Zaff stock with AccountLeveler.
 

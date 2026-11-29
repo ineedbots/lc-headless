@@ -21,6 +21,9 @@
 #include "Utils/StringUtils.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/catch_test_case_info.hpp>
+#include <catch2/interfaces/catch_interfaces_registry_hub.hpp>
+#include <catch2/interfaces/catch_interfaces_testcase.hpp>
 
 #include <pocketpy.h>
 
@@ -96,30 +99,15 @@ TEST_CASE("The standard library is embedded", "[Stdlib]")
     CHECK_FALSE(Stdlib::Find("rs2004/missing.py").has_value());
 }
 
-TEST_CASE("The standard library's Python tests pass", "[Stdlib]")
+namespace
 {
-    auto files = std::vector<std::filesystem::path>{};
-    for (const auto& entry : std::filesystem::directory_iterator{TEST_FOLDER})
+    void RunPlainSpec(const std::filesystem::path& file)
     {
-        const auto name = entry.path().filename().string();
-        if (name.starts_with("test_") && entry.path().extension() == ".py")
-        {
-            files.push_back(entry.path().filename());
-        }
-    }
-
-    std::ranges::sort(files);
-    REQUIRE_FALSE(files.empty());
-
-    for (const auto& file : files)
-    {
-        CAPTURE(file.string());
-
         auto fixture = StdlibFixture{};
         REQUIRE_NOTHROW(fixture.vm.RunFile(file));
 
         const auto tests = fixture.GetTests();
-        CHECK_FALSE(tests.empty());
+        REQUIRE_FALSE(tests.empty());
 
         for (const auto& test : tests)
         {
@@ -127,28 +115,99 @@ TEST_CASE("The standard library's Python tests pass", "[Stdlib]")
             CHECK_NOTHROW(fixture.vm.Call(test));
         }
     }
-}
 
-// rs2b0t's own tests keep its describe/test/expect; they import the bots from scripts/, as an account's script does.
-// Those that read the walker's data are real-cache tests. The quest engine's and the quests' are in quests/. Each
-// file is a section, so one runs alone with -c <file name>.
-TEST_CASE("rs2b0t's ported Python tests pass", "[Stdlib]")
-{
-    auto files = Rs2b0tSpecs::GetFiles(Rs2b0tSpecs::GetFolder());
-    REQUIRE_FALSE(files.empty());
-    const auto quests = Rs2b0tSpecs::GetFiles(Rs2b0tSpecs::GetFolder() / "quests");
-    REQUIRE_FALSE(quests.empty());
-    files.insert(files.end(), quests.begin(), quests.end());
-
-    for (const auto& file : files)
+    void RunPortedSpec(const std::filesystem::path& file, std::chrono::milliseconds timeout, std::optional<std::string_view> selectedSpec = std::nullopt)
     {
+        // Each file gets a fresh VM. The watchdog still bounds the whole run_specs call.
+        auto fixture = StdlibFixture{SCRIPTS_FOLDER, timeout};
         DYNAMIC_SECTION(file.filename().string())
         {
-            // A file is one run_specs call, so the watchdog bounds the whole file rather than one test.
-            auto fixture = StdlibFixture{SCRIPTS_FOLDER, 60s};
-            Rs2b0tSpecs::Run(fixture.vm, file);
+            Rs2b0tSpecs::Run(fixture.vm, TEST_FOLDER / file, selectedSpec);
         }
     }
+
+    constexpr std::pair<std::string_view, std::string_view> GROUPED_SPECS[] = {
+#define PORTED_SPEC_CASE(file, name) {file, name},
+#include "../Support/Script/PortedSpecCases.inc"
+#undef PORTED_SPEC_CASE
+    };
+}
+
+#include "StdlibSpecs.inc"
+
+#define PORTED_SPEC_CASE(file, name)                                  \
+    TEST_CASE("Python spec: " file ": " name, "[Stdlib][PortedSpec]") \
+    {                                                                 \
+        RunPortedSpec(file, 60s, name);                               \
+    }
+#include "../Support/Script/PortedSpecCases.inc"
+#undef PORTED_SPEC_CASE
+
+TEST_CASE("Every Python spec has exactly one primary registered case", "[Stdlib][SpecInventory]")
+{
+    auto expected = std::vector<std::string>{};
+    for (const auto& folder : {TEST_FOLDER, Rs2b0tSpecs::GetFolder(), Rs2b0tSpecs::GetFolder() / "quests", Rs2b0tSpecs::GetFolder() / "slow"})
+    {
+        for (const auto& file : Rs2b0tSpecs::GetFiles(folder))
+        {
+            const auto relative = file.lexically_relative(TEST_FOLDER).generic_string();
+            if (std::ranges::none_of(GROUPED_SPECS, [&relative](const auto& group)
+            {
+                return group.first == relative;
+            }))
+            {
+                expected.push_back("Python spec: " + relative);
+            }
+        }
+    }
+
+    auto groupedFiles = std::map<std::string, std::vector<std::string>>{};
+    for (const auto& [file, name] : GROUPED_SPECS)
+    {
+        groupedFiles[std::string{file}].emplace_back(name);
+        expected.push_back("Python spec: " + std::string{file} + ": " + std::string{name});
+    }
+
+    for (auto& [file, names] : groupedFiles)
+    {
+        CAPTURE(file);
+
+        auto fixture = StdlibFixture{SCRIPTS_FOLDER, 60s};
+        auto registered = Rs2b0tSpecs::GetNames(fixture.vm, TEST_FOLDER / file);
+        std::ranges::sort(names);
+        std::ranges::sort(registered);
+        CHECK(names == registered);
+    }
+
+    for (const auto& file : Rs2b0tSpecs::GetFiles(Rs2b0tSpecs::GetFolder() / "nav"))
+    {
+        if (file.filename() != "test_account_leveler_cache.py")
+        {
+            expected.push_back("Walker data: " + file.filename().string());
+        }
+    }
+
+    auto actual = std::vector<std::string>{};
+    auto levelerGroups = std::size_t{0};
+    for (const auto& test : Catch::getRegistryHub().getTestCaseRegistry().getAllTests())
+    {
+        const auto& info = test.getTestCaseInfo();
+        if (info.name.starts_with("Python spec: ") || info.name.starts_with("Walker data: test_"))
+        {
+            actual.push_back(info.name);
+            CHECK(info.isHidden() == info.name.starts_with("Python spec: rs2b0t/slow/"));
+        }
+
+        if (info.name.starts_with("Walker data: account leveler: "))
+        {
+            ++levelerGroups;
+        }
+    }
+
+    std::ranges::sort(expected);
+    std::ranges::sort(actual);
+    CHECK(actual == expected);
+    CHECK(levelerGroups == 14);
 }
 
 TEST_CASE("Market replies survive the native chat wire without becoming commands", "[Stdlib][WordPack]")
@@ -172,21 +231,4 @@ TEST_CASE("Market replies survive the native chat wire without becoming commands
     CHECK(WordPack::Unpack(WordPack::Pack("18-22")) == "18-22");
     const auto numberedReply = WordPack::Unpack(WordPack::Pack("2 matches: 'maple longbow' #851. which?"));
     CHECK(StringUtils::ToLower(StringUtils::Trim(numberedReply)) == "2 matches: 'maple longbow' #851. which?");
-}
-
-// Why: some of rs2b0t's tests run at a size pocketpy takes minutes over, such as 10,000 puzzle boxes, so the suite
-// runs a sample of each and this hidden case the whole: Rs2004HeadlessTests "[Slow]".
-TEST_CASE("rs2b0t's ported Python tests pass at full size", "[.][Slow]")
-{
-    const auto files = Rs2b0tSpecs::GetFiles(Rs2b0tSpecs::GetFolder() / "slow");
-    REQUIRE_FALSE(files.empty());
-
-    for (const auto& file : files)
-    {
-        DYNAMIC_SECTION(file.filename().string())
-        {
-            auto fixture = StdlibFixture{SCRIPTS_FOLDER, 1h};
-            Rs2b0tSpecs::Run(fixture.vm, file);
-        }
-    }
 }
