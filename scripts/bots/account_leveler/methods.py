@@ -10,7 +10,7 @@ from bots.account_leveler.combat import combat_plan, food_for
 from bots.account_leveler.equipment import gathering_tool, melee_equipment
 from bots.account_leveler.locations import locate_method, members_ready
 from bots.account_leveler.catalog import FISH, FLETCHING, WOODS, POTIONS, can_source_wood, can_catch, consumable_batch, next_milestone, smith_product
-from bots.account_leveler.types import stock_of
+from bots.account_leveler.types import stock_of, requirement_key
 def banked(item, count=28):
     return (Record({'item': item, 'count': count}))
 
@@ -94,6 +94,15 @@ def prerequisite_combat(s, objective, memory, random, levels):
 
 
 def select_method(s, objective, memory, random):
+    if objective in ['magic', 'smithing']:
+        from bots.account_leveler.utility_magic import utility_magic_plan
+        utility = utility_magic_plan(s, objective)
+        if utility:
+            return utility
+    if objective == 'prayer' and s.bank_ready:
+        for bone in ['Dragon bones', 'Babydragon bones', 'Big bones']:
+            if stock_of(s, bone) > 0:
+                return activity(objective, 'bury-' + bone.lower().replace(' ', '-'), 'BoneBurier', Record({'bone_name': bone}), [banked(bone, min(28, stock_of(s, bone)))])
     from bots.account_leveler.dragons import dragon_food_levels, dragon_prayer, dragon_ready, dragon_supply_levels, next_dragon_quest
     if s.allow_quests != False and objective in ['attack', 'strength', 'defence', 'prayer'] and s.levels.get(objective) < s.target:
         quest = next_dragon_quest(s, memory)
@@ -140,9 +149,15 @@ def select_method(s, objective, memory, random):
     elif objective == 'mining':
         return ore_plan(s, objective, ('Iron' if s.levels.get('mining') >= 30 else ('Copper' if stock_of(s, 'Copper ore') <= stock_of(s, 'Tin ore') else 'Tin')))
     elif objective == 'smithing':
+        if s.levels.get('smithing') >= 60 and (stock_of(s, 'Steel bar') >= 5 or s.levels.get('mining') >= 30):
+            return activity(objective, 'smith-steel-platebodies', 'SmithingBot', Record({'bar': 'Steel', 'product': 'Platebody'}), [tool('Hammer'), Record({'item': 'Steel bar', 'count': 25, 'minimum': 5})])
         metal = ('Iron' if s.levels.get('smithing') >= 15 and (s.levels.get('mining') >= 30 or stock_of(s, 'Iron ore') >= 28 or stock_of(s, 'Iron bar') >= 14) else 'Bronze')
         return (activity(objective, f'smith-{metal.lower()}', 'SmithingBot', Record({'bar': metal, 'product': smith_product(s.levels.get('smithing'), metal)}), [tool('Hammer'), banked(f'{metal} bar', 14)]) if stock_of(s, f'{metal} bar') >= 14 else smelt_plan(objective, metal))
     elif objective == 'crafting':
+        hide = 'Green dragon leather' if s.levels.get('crafting') >= 63 and stock_of(s, '#1745') >= 24 else ('Hard leather' if s.levels.get('crafting') >= 60 and (stock_of(s, 'Hard leather') >= 26 or stock_of(s, 'Cow hide') >= 26) else None)
+        if hide:
+            thread = consumable_batch(s, [Record({'item': 'Thread', 'count': 1})], 100)[0]
+            return activity(objective, 'craft-' + hide.lower().replace(' ', '-'), 'LeatherCrafter', Record({'leather_type': hide, 'thread_per_trip': thread.carry}), [tool('Needle'), thread, Record({'item': hide, 'id': 1745 if hide == 'Green dragon leather' else 1743, 'count': 26 if hide == 'Hard leather' else 24})])
         thread = (consumable_batch(s, [Record({'item': 'Thread', 'count': 1})], 100) or [None])[0]
         if s.levels.get('crafting') < 10 or stock_of(s, 'Leather') >= 26:
             _merged5 = {}
@@ -229,7 +244,14 @@ def select_method(s, objective, memory, random):
             return None
         if not s.quests.get('Rune Mysteries Quest'):
             return quest_plan(s, objective, 'runemysteries', 'Rune Mysteries Quest')
-        return activity(objective, 'craft-air-runes', 'RuneCrafter', Record({'rune': 'Air runes', 'mode': 'Solo'}), [tool('Air talisman'), banked('Rune essence', 27)])
+        from bots.account_leveler.rune_training import RUNE_TARGETS, rune_plan
+        from bots.account_leveler.crowding import crowd_blocked
+        names = sorted(RUNE_TARGETS.keys(), key=lambda name: stock_of(s, name) / RUNE_TARGETS[name])
+        for name in names:
+            plan = rune_plan(s, objective, name, memory)
+            if plan and not crowd_blocked(plan, memory, s.now):
+                return plan
+        return None
     else:
         return None
 
@@ -311,8 +333,32 @@ def smelt_plan(objective, metal='Bronze'):
 
 def producer(s, objective, need, memory, random):
     plan = None
+    if '(' in need.item or need.id is not None:
+        from rs2004.catalogs import item_db
+        rows = item_db()
+        recipe = [p for p in POTIONS if p.output_id == need.id or any([row.get('id') == p.output_id and row.get('name', '').lower() == need.item.lower() for row in rows])]
+        if recipe:
+            recipe = recipe[0]
+            if s.levels.get('herblore') < recipe.level or not s.quests.get('Druidic Ritual'):
+                return None
+            from bots.potion_maker import herb_by_name
+            herb = herb_by_name(recipe.herb)
+            missing = max(0, need.count - stock_of(s, requirement_key(need)))
+            herbs = max(0, missing - stock_of(s, '#' + str(herb.unf_id)))
+            needs = [banked(recipe.secondary, missing)]
+            if herbs:
+                needs += [banked(recipe.herb, herbs), banked('Vial of water', herbs)]
+            plan = activity(objective, 'brew-' + str(recipe.output_id), 'PotionMaker', Record({'herb': recipe.herb, 'secondary': recipe.secondary, 'output_id': recipe.output_id, 'output_count': need.count}), needs)
+            plan.output = Record({'item': need.item, 'id': recipe.output_id, 'count': need.count})
+            return plan
     _case16 = need.item.lower()
-    if _case16 == 'chaos rune':
+    if _case16 == 'law talisman':
+        from bots.account_leveler.rune_training import law_talisman
+        return law_talisman(s, objective, memory, random)
+    if _case16 in ['air rune', 'water rune', 'earth rune', 'fire rune', 'cosmic rune', 'nature rune', 'law rune']:
+        from bots.account_leveler.rune_training import rune_plan
+        plan = rune_plan(s, objective, need.item, memory)
+    elif _case16 == 'chaos rune':
         from bots.account_leveler.runes import can_steal_chaos
         if not can_steal_chaos(s):
             return None
@@ -324,7 +370,7 @@ def producer(s, objective, need, memory, random):
     elif _case16 in ['raw shrimps', 'raw trout', 'raw salmon', 'raw lobster', 'raw shark']:
         fish = ([f for f in FISH if f'raw {f.food.lower()}' == need.item.lower()] or [None])[0]
         plan = (fish_plan(s, objective, need.item) if s.levels.get('fishing') >= fish.level else None)
-    elif _case16 in ['logs', 'oak logs', 'willow logs']:
+    elif _case16 in ['logs', 'oak logs', 'willow logs', 'maple logs', 'yew logs']:
         plan = (logs_plan(s, objective, need.item) if s.levels.get('woodcutting') >= ([w for w in WOODS if w.item.lower() == need.item.lower()] or [None])[0].level else None)
     elif _case16 == 'copper ore':
         plan = ore_plan(s, objective, 'Copper')
@@ -332,6 +378,20 @@ def producer(s, objective, need, memory, random):
         plan = ore_plan(s, objective, 'Tin')
     elif _case16 == 'iron ore':
         plan = (ore_plan(s, objective, 'Iron') if s.levels.get('mining') >= 30 else None)
+    elif _case16 in ['unicorn horn', 'limpwurt root', 'uncut diamond', 'big bones', 'babydragon bones']:
+        plan = combat_plan(s, objective, memory, random, need.item)
+    elif _case16 == 'diamond':
+        if s.levels.get('crafting') < 43:
+            return None
+        plan = activity(objective, 'cut-diamond', 'GemCutter', Record({'gems': ['Diamond']}), [tool('Chisel'), banked('Uncut diamond', 1)])
+    elif _case16 == 'coal':
+        plan = ore_plan(s, objective, 'Coal') if s.levels.get('mining') >= 30 else None
+    elif _case16 == 'steel bar':
+        plan = activity(objective, 'smelt-steel', 'SmelterBot', Record({'bar': 'Steel'}), [banked('Iron ore', 9), banked('Coal', 18)]) if s.levels.get('smithing') >= 30 else None
+    elif _case16 == 'green dragon leather':
+        plan = activity(objective, 'tan-green-dragonhide', 'TannerBot', Record({'hide_type': 'Green dragonhide', 'buy_thread': False, 'coins_per_trip': 1000}), [Record({'item': 'Dragonhide', 'id': 1753, 'count': 26}), Record({'item': 'Coins', 'count': 1000, 'carry': 1000})])
+    elif _case16 == 'hard leather':
+        plan = activity(objective, 'tan-hard-leather', 'TannerBot', Record({'hide_type': 'Hard leather', 'buy_thread': False, 'coins_per_trip': 100}), [banked('Cow hide', 26), Record({'item': 'Coins', 'count': 100, 'carry': 100})])
     elif _case16 == 'iron bar':
         plan = (smelt_plan(objective, 'Iron') if s.levels.get('smithing') >= 15 else None)
     elif _case16 == 'bronze bar':
@@ -341,14 +401,41 @@ def producer(s, objective, need, memory, random):
     elif _case16 == 'cow hide':
         levels = Record({'attack': 5, 'strength': 5, 'defence': 5, 'hitpoints': 12})
         plan = (prerequisite_combat(s, objective, memory, random, levels) if any([s.levels.get(skill) < level for skill, level in list(levels.items())]) else combat_plan(s, objective, memory, random, 'Cow hide'))
-    elif _case16 == 'guam leaf':
-        plan = activity(objective, 'clean-guam', 'HerbCleaner', Record({'herbs': ['Guam leaf']}), [banked('#199', 14)])
+    elif _case16 in ['guam leaf', 'marrentill', 'tarromin', 'harralander', 'ranarr weed', 'irit leaf', 'kwuarm', 'cadantine', 'lantadyme']:
+        from rs2004.catalogs import HERBS
+        herb = [row for row in HERBS if row.name.lower() == _case16][0]
+        plan = activity(objective, 'clean-' + _case16.replace(' ', '-'), 'HerbCleaner', Record({'herbs': [herb.name]}), [banked('#' + str(herb.unid_id), need.count)])
     elif _case16 in ['#199', 'air talisman']:
         plan = combat_plan(s, objective, memory, random, need.item)
     elif _case16 == 'rune essence':
         plan = activity(objective, 'mine-essence', 'EssMiner', Record({}), [gathering_tool(s, 'pickaxe')])
     else:
-        return None
+        from rs2004.catalogs import HERBS
+        unid = [row for row in HERBS if '#' + str(row.unid_id) == _case16]
+        if unid:
+            plan = combat_plan(s, objective, memory, random, need.item)
+        else:
+            from bots.herblore_secondaries import SECONDARIES as SECONDARY_SOURCES
+            source = [row for row in SECONDARY_SOURCES if row.name.lower() == _case16]
+            if not source:
+                return None
+            row = source[0]
+            if row.anchor and row.anchor.z >= 3520 and row.anchor.z < 4000 and not s.wilderness:
+                return None
+            needs = []
+            if row.tool_name:
+                needs.append(tool(row.tool_name))
+            if row.grind_from:
+                needs.append(banked(row.grind_from, need.count))
+            if row.key_name:
+                needs.append(tool(row.key_name))
+            if row.need_shield:
+                needs.append(Record({'item': 'Dragonfire shield', 'count': 1, 'carry': 1, 'equip': True}))
+            plan = activity(objective, 'gather-' + _case16.replace(' ', '-'), 'HerbloreSecondaries', Record({'secondary': need.item, 'loadout': ''}), needs)
+            if row.take_food:
+                plan = with_food(s, plan)
+                plan.settings['food'] = plan.food
+                plan.settings['food_withdraw'] = 12
     plan = (locate_method(s, plan, memory, random) if plan else None)
     if plan is None:
         return None

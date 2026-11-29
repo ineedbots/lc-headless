@@ -1314,3 +1314,171 @@ live results above passed. #85 and #167 remain open; P7-P9 and the overall
 API/navigation baseline remain pending/unchanged. P6 implementation is complete,
 but full script coverage acceptance remains outstanding. The owned validation
 container is stopped, all live probes logged out, and no collector remains active.
+
+
+## Upstream P7 AccountLeveler (2026-11-28)
+
+Base client commit `2d8a5bd`, engine
+`8b83cbc82145ba27a6beb4f2615b5e6ae1088359`, revision 289 at normal 600 ms.
+Application binary SHA-256:
+`4e7b5553fbaba3861fae92b7b29b627113ac706876625887e54c535f9128ea0e`.
+The changes are bot scripts/tests and documentation; no application binary,
+embedded stdlib, native binding, generated catalog or server setting changed.
+
+Rerun instructions and preparation limits are in
+[upstream_leveler/README.md](upstream_leveler/README.md). Credentials, copied
+scripts, version manifests and logs remain under ignored `build/e2e/` roots.
+
+### Platform and runtime checks
+
+- Windows Release: **1,050/1,050**, **428.92 s**,
+  `build/upstream-p7-windows-complete.log`.
+- Linux Release: **1,059/1,059**, **572.42 s**,
+  `build/upstream-p7-linux-complete.log`.
+- Both collections configured revision 289/274/225 real caches. An initial
+  collection failed Scavvo's ground-floor/no-QP fixture and unrelated rune
+  stocking preparation. Corrected checks prove the upper-floor shop with 32 QP,
+  and rune stocking is restricted to plans that actually consume runes.
+- Final bot-only integration corrections follow the broad collections above;
+  final exact-source ported checks and source archive are recorded at closeout.
+  Neither broad pass is represented as a fresh full script-coverage collection.
+- Full dialect lint, pinned clang-format 19.1.5 (638 files, zero failures) and
+  11 port-tool unit tests passed. There are no authored C++ changes.
+
+The unchanged full script-coverage acceptance limitation remains #85 (P6's
+aggregate 900-second timeout). No CTest/VM deadline, coverage denominator or 95%
+floor was changed. Bot sources are outside the embedded-stdlib coverage trace.
+
+### Accepted live checkpoints
+
+The fresh mixed run at `build/e2e/upstream-p7-final`, session
+`20261128T183709-run-b15a`, has independently passing training/crowd cases below.
+Its buyer failed before the final market fixes, so the whole mixed launcher is
+**rejected**. The later isolated pair is independently passing with launcher
+exit 0 and both clean logouts.
+
+| Case | Account | Time taken | Observed checkpoint |
+|---|---|---|---|
+| Higher fletching | `p7be112dhi` | 83.395 s | Actual selected BankFletcher banks 28 yew shortbows at 65; planner chooses longbows at the 70 boundary. |
+| Clue skill prerequisite | `p7be112dcl` | 228.558 s | Hard-clue objective queues Agility 15; actual GnomeCourse earns 346 XP in four complete laps from 14 to 15. |
+| Crowd relocation | `p7be112dcr` | 163.782 s | Two sustained neighbors cause `crowd:3285,3366,0` cooldown and actual arrival at `2978,3247,0` (Rimmington). |
+| Crowd neighbors | `p7be112dca`, `p7be112dcb` | 120.023 / 120.598 s | Fresh idle characters provide the real nearby-player observations and cleanly log out. |
+| Supply maker | `p7ma8a361mk` | 66.605 s | Real MarketMaker completes a 1,000-ore sale for 11,000 gp. |
+| Supply buyer | `p7ma8a361by` | 72.626 s | P7 general buyer rounds 27 ore to a whole 1,000-unit lot, follows delayed readiness, verifies confirmation/receipt and banks exactly 1,000 ore plus 9,000 gp. |
+
+The pair is in `build/e2e/upstream-p7-market-final`, session
+`20261128T185321-run-6e4b`; log `build/upstream-p7-market-final-run.log`.
+These are prepared local trades at low prices, not public market/profitability
+or endurance claims. Generated partner names are substituted only in the harness.
+All selected individual checkpoint accounts above observed clean logout.
+The wrappers measure 20 normal server ticks before the work.
+
+### Rejected integration attempts and resulting corrections
+
+- `upstream-p7-initial` / `upstream-p7-second`: wrong bank floor in the first
+  clue fixture; early buyer failures. Successful companion checkpoints do not
+  make either mixed launcher a pass.
+- `upstream-p7-market-third` / `upstream-p7-market-fourth`: the inherited buyer
+  treated `chat.say()`'s `None` as a failed send. Runtime fixtures now use the
+  real void return contract, and both old axe and new supply paths are corrected.
+- `upstream-p7-market-complete`: delayed maker quote/readiness is now handled,
+  but requiring an offer-only partner header on confirmation rejected the trade.
+- `upstream-p7-market-verified`: confirmation readiness still waited for that
+  absent header. Final code retains the verified offer-screen identity, rejects
+  any explicitly changed name or screen regression, verifies both exact offers
+  and actual receipt, and awaits decline cleanup on failure.
+- `upstream-p7-hard-final`: seed result used `ht` instead of the harness's `cl`
+  case key; rejected despite prepared items being present.
+- `upstream-p7-hard-complete`: earned Agility 15, then failed a wrapper bank
+  return; the wrapper now uses the real leveler bank/travel port.
+- `upstream-p7-hard-bank`: earned Agility 15 but could not route into the Troll
+  mountains without worn Climbing boots. The local graph already requires them;
+  P7 now prepares/replaces/equips boots and hands off a newly found Troll clue
+  until they are worn. A resumed wrapper initially omitted held/worn stock;
+  its snapshot now matches the controller's bank+pack+equipment accounting.
+
+Failed and interrupted sessions remain preserved. The resumed hard-trail
+segments and final source/test evidence are recorded in the closeout below.
+
+### Final source checks
+
+The final 38-file bot/harness/test snapshot is
+`build/upstream-p7-closeout-source-tests.tar`, SHA-256
+`877ed41774a99c42dfbcaba49557e9373d4f17c44ead76710af7290fa4803d84`.
+`build/upstream-p7-closeout-files.json` records each file hash. The snapshot
+was copied into the owned Linux validation volume before checking; host files
+were subsequently compared byte for byte against that manifest.
+
+- Final complete ported runtime: **3,025 assertions passed** on each platform,
+  `build/upstream-p7-closeout-windows-ported.log` and
+  `build/upstream-p7-closeout-linux-ported.log`.
+- Final Debug runtime with tracing enabled: the three new specs passed separately,
+  `build/upstream-p7-closeout-debug-leveler.log`,
+  `build/upstream-p7-closeout-debug-controller_runtime.log`, and
+  `build/upstream-p7-closeout-debug-market_runtime.log`. These are focused
+  tracing checks, not the full coverage aggregate or a new coverage percentage.
+- Full dialect lint passed, `build/upstream-p7-closeout-lint.log`; LF/source
+  identity and `git diff --check` passed.
+
+The later hard fixture correction includes both completed Death Plateau and
+`death_map=8`, matching natural completed access. An initial resume put the
+repair setting outside the named bot settings namespace and did not apply it;
+that interrupted session (`20261128T191220-run-59cb`) is rejected. The next
+resume (`20261128T191343-run-628b`) explicitly logs the owned character's
+`death_map` repair and retains earned XP and the prepared five prior trail steps.
+No navigation edge or game-server source was changed for this fixture error.
+
+That segment crossed both Tenzing doors and all three boot-gated rocks, then
+exposed a second fixture error: Troll Stronghold completion is 50, not 11.
+It was interrupted in combat; a second staged shutdown closed its connection
+without confirmed logout. `20261128T192112-run-d0c1` then failed to bind the
+still-occupied operator port; neither attempt is a pass. The harness-only repair
+now sets completed Troll Stronghold 50 and its arena-introduction flag as well.
+These two harness files changed after the 38-file check; application/test source
+bytes remain identical. The fixture delta is separately archived and linted.
+
+Final harness delta archive `build/upstream-p7-final-fixture-delta.tar` has SHA-256
+`a177c568a7d3102fc74e66bb873cf530346098d3f4bb8d4f1d97820b0fe7f0af`;
+its two files pass `build/upstream-p7-hard-fixture-lint.log`. The combined
+38-file final archive is `build/upstream-p7-final-source-tests.tar`, SHA-256
+`a9747e2e0aca3a353913921a8b7da77fc7f904e2aab49d1b94f80028b6b60a41`,
+with `build/upstream-p7-final-files.json`. Only the two disclosed harness files
+differ from the platform-tested snapshot; all application/test bytes match.
+
+The corrected resume `20261128T192147-run-385a` logged in after the previous
+combat connection cleared. It banked/restocked normally, crossed the doors,
+three rock shortcuts, arena and cave, killed the coordinate guardian, completed
+step 3526 and opened casket 3527. The server confirmed Treasure Trail completion
+at `2026-11-29T01:35:18.701Z` (November 28 local). The final bank/logout result
+is recorded below. This character genuinely earned its missing Agility level;
+access quests, gear and five earlier trail steps were explicitly prepared.
+
+The suite manifest requested infinite run, but these P7 wrappers do not consume
+that generic setting. Training, travel, crowd and paired trade results therefore
+used natural run energy. During the completed trail's final reward-bank return,
+an operator command enabled infinite run for this scratch character only at
+`2026-11-29T01:39:15.367Z`; the normal 600ms world tick was unchanged. This
+assistance occurred after the guardian/casket completion and is included in
+its disclosed cleanup conditions. No teleport, XP or reward was granted.
+
+### P7 closeout
+
+**PASS:** `build/e2e/upstream-p7-hard-bank`, corrected resume
+`20261128T192147-run-385a`, launcher log
+`build/upstream-p7-hard-final-access-retry.log`, exit 0. Account `p7ha8302ccl`
+returned to Falador West, ran the normal inventory deposit flow, reported one
+completed trail and Agility 15 / 346 earned prerequisite XP, then logged out
+cleanly at `2026-11-29T01:41:15.142Z`. Final resume work time was **1,114.230 s**
+(18m 34.230s); login retries are outside that script timer. From the initial
+wrapper start (00:49:36.720Z) through final result (01:41:14.550Z), including
+interrupted/offline/fixture-repair intervals, the observation spans **51m 37.830s**.
+The five prior steps and access quests were prepared, and infinite run was
+assisted only during the final cleanup as disclosed above. This is not an
+uninterrupted fresh-account full random trail or whole 60-to-70 endurance run.
+
+P7 implementation and the documented automated/prepared live checks are complete.
+All owned probes are stopped and the owned Docker validation container is stopped;
+the user-run engine is left running. Full embedded-stdlib coverage acceptance
+remains #85, with no new coverage percentage claim. #166 remains open for P8/P9
+and broader acceptance, #167 remains separate, and no overall API/navigation data
+baseline is advanced.

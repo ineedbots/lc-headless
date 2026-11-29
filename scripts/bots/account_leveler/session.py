@@ -5,7 +5,7 @@ from bots.account_leveler.record import Record
 __all__ = ['uses_activity_cooldown', 'LevelerSession']
 
 def uses_activity_cooldown(plan):
-    return plan.combat == True or not not plan.quest or plan.script == 'RangingGuild'
+    return plan.combat == True or not not plan.quest or plan.script in ['RangingGuild', 'BankedClue', 'MarketSeller', 'HardClueAccess', 'ReclaimLawTalisman'] or plan.output is not None and plan.script == 'PotionMaker'
 
 
 class LevelerSession:

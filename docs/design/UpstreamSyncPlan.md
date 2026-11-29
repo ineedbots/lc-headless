@@ -120,7 +120,7 @@ quest work and P4/P5 implementations are recorded below. P3-P5's
 selected behavior scopes are implemented and validated, including cross-platform,
 real-cache, script coverage and prepared-account live checks. P6 implementation
 is complete, with platform and paired live checks passed; full script coverage
-acceptance remains pending the aggregate timeout tracked in #85. P7-P9 remain pending, and the implemented/data baseline stays at the previous endpoint.
+acceptance remains pending the aggregate timeout tracked in #85. P7 implementation and documented automated/prepared live checks are complete. P8-P9 remain pending, and the implemented/data baseline stays at the previous endpoint.
 This is selective acceptance, not full upstream parity.
 
 | Package | Deliverable | Dependencies | Suggested PR split |
@@ -1341,3 +1341,21 @@ ported test at 900.09 seconds: 1,049/1,050 tests passed, but `partial: true`.
 Full coverage acceptance therefore remains pending #85; this is not a coverage
 pass or full P6 acceptance claim. The implementation and validation evidence are
 ready for review, with no collector or owned live process left running.
+
+
+### P7 implementation closeout (2026-11-28)
+
+Implemented all three AccountLeveler slices: controller/training through 70,
+hard-clue requirements/access and optional Seers supply/economy. See the
+[behavior audit](UpstreamSyncLevelerAudit.md) for retained local behavior and
+[validation record](../../e2e/VALIDATION.md#upstream-p7-accountleveler-2026-11-28)
+for exact source provenance, rejected attempts and prepared live limits.
+Windows/Linux Release passed with all three caches; final application/test bytes
+passed 3,025 ported runtime assertions on each platform, focused Debug tracing,
+dialect lint and existing quality checks. Normal-tick live checkpoints exercised
+higher fletching, earned Agility 14-to-15, crowd relocation, a paired exact supply
+purchase and a prepared hard trail through guardian/casket and bank return.
+The trail required disclosed fixture repairs/resumes; whole 60-to-70 endurance
+and six naturally generated hard steps are not claimed. Full script coverage
+acceptance remains tracked by #85. P8/P9 and #166 remain open; #167 is separate.
+No overall API or navigation/data baseline advances in this commit.

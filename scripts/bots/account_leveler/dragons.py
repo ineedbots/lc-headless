@@ -76,7 +76,7 @@ def dragon_prayer(s, memory, random):
         return None
     id = choices[min(len(choices) - 1, math.floor(max(0, random()) * len(choices)))]
     green = id == DRAGON_CAMPS[0]
-    gear = melee_equipment(s)
+    gear = melee_equipment(s, False)
     weapon = gear[0].item
     _merged5 = {}
     for _k, _v in {

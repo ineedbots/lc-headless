@@ -30,8 +30,7 @@ def exact(items, ids, count):
 
 def quote(item, budget, read_lines):
     seen = list(read_lines())
-    if not chat.say(f'buying 1 {item}'):
-        return None
+    chat.say(f'buying 1 {item}')
     for poll in range(20):
         if not safe():
             break
@@ -81,11 +80,11 @@ class SeersAxeBuyer:
         except Exception as error:
             subscription()
             if trade.active():
-                trade.decline()
+                yield from trade.decline()
             raise error
         subscription()
         if trade.active():
-            trade.decline()
+            yield from trade.decline()
         return result
 
     def _receive(self, message):
@@ -157,7 +156,7 @@ class SeersAxeBuyer:
                 if exact(theirs, ids, 1):
                     accepted = trade.accept()
             elif trade.on_confirm_screen():
-                if not accepted or not names_match((trade.partner() if trade.partner() is not None else ''), MAKER):
+                if not accepted or trade.partner() is not None and not names_match(trade.partner(), MAKER):
                     return False
                 if trade.confirm_ready():
                     offers = Record({'mine': trade.my_offer(), 'theirs': trade.their_offer()})

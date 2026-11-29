@@ -17,6 +17,10 @@ class LevelerStock:
         self._bank = stock_counts(items)
         self.ready = True
 
+    @property
+    def bank_stock(self):
+        return Record(self._bank._fields)
+
     def total(self, carried):
         _merged1 = {}
         for _k, _v in (self._bank._fields if isinstance(self._bank, Record) else self._bank).items():

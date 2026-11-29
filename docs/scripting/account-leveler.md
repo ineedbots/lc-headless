@@ -37,7 +37,13 @@ eligible across shopping trips longer than a minute.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `target_level` | `60` | Every skill's target, from 2 to 60 |
+| `target_level` | `60` | Every skill's target, from 2 to 70 |
+| `hard_clues` | `false` | Prepare hard-clue requirements and farm Taverley hellhounds instead of stopping at the training target |
+| `market_supplies` | `false` | Try optional exact-item Seers purchases on world 1; consumables use whole 1,000-unit lots |
+| `market_budget` | `50000` | Maximum coins per optional supply purchase |
+| `market_reserve` | `200` | Minimum retained coins; the planner also protects at least 10% of banked coins |
+| `supplier_only` | `false` | On world 1, rotate self-supplied production and surplus sales; takes priority over the target and hard-clue setting |
+| `supply_seers` | `false` | After reaching the target, produce eligible surplus and sell it on world 1 |
 | `market_axes` | `true` | Try an optional Rune axe purchase near Seers on world 1 |
 | `market_axe_budget` | `50000` | Maximum price, also limited to 10% of banked coins with a 200-coin travel reserve |
 | `wilderness` | `true` | Allow eligible Wilderness camps and Edgeville monkey bars |
@@ -76,7 +82,7 @@ does not by itself cancel the quest and force a parent bank trip.
 Gnome-course training finishes its current lap before a goal, session limit or supply
 shortage sends the parent to a bank, so it does not abandon the raised platforms.
 Recent camps encourage rotation. This is best-effort unattended training, not a guarantee
-that every account can reach 60 without intervention.
+that every account can reach 70 without intervention.
 
 Progress is saved under `script.settings.AccountLevelerState.progress`, separate from the
 bot's settings schema. It contains the objective, recent camps, attempts, death count,
@@ -92,3 +98,52 @@ The entry is named `leveler.py` so pocketpy can distinguish it from the package.
 
 See the [revision 289 live validation record](https://github.com/ineedbots/lc-headless/issues/35#issuecomment-7056894788)
 for 600 ms provisioning and dragon scenarios, discovered failures and acceptance limits.
+
+
+Training through 70 uses maple/yew fletching and firemaking, steel platebodies,
+banked hard/green leather and the higher potion recipes when their inputs are
+available. Banked nature runes can select high alchemy or a complete superheat
+recipe using an owned eligible fire staff, affordable basic staff, or actual fire
+runes. Exact IDs distinguish bow and dragonhide variants. Banked large bones
+are buried before hunting more. Melee sessions can restock super attack/strength
+potions by total doses, accounting for unfinished potions, and carry owned doses.
+Spare rune purchases use at most a quarter of coins left after queued preparation;
+the ordinary supply budget and travel reserve remain available.
+
+Crowd detection requires two other named players within eight tiles for ten
+continuous seconds on the actual training site. Banks, clues, fishing and
+Wilderness dragon hunting are excluded. The site cools down for 30 minutes,
+including after restart; the controller clears queued work and selects another
+camp or skill. A crowded site is never selected as a fallback merely because
+all sites are cooling down.
+
+Eligible banked clues/caskets take priority over ordinary training. In hard-clue
+mode, missing skills and supported quests stay under the `hard-clues` objective;
+quest-point gates and quest prerequisite cycles are checked. A clue handoff waits
+for stripped gear to be restored before returning to the bank. Unavailable trails
+can be abandoned safely and their IDs remain suppressed for 30 minutes across
+child restarts, avoiding a discard/re-loot loop. The planner can fetch a Dusty key
+and replacement Dragonfire shield, prepare Death Plateau/recover and wear Climbing
+boots for Troll mountains clues, and reclaim a Law talisman from Dunstan after
+Troll Stronghold (or prepare Death Plateau, Agility 15 and Troll Stronghold).
+
+Optional market purchases require world 1, one exact catalog identity, a fresh
+quote from `seers market`, the expected partner and exact goods/payment on both
+screens, followed by exact receipt. Whole-lot partial fills are allowed; smaller
+consumable fragments are refused. Misses cool down that item for one hour and
+leave normal training available. Market alchemy also caps the unit price by the
+alchemy return less rune value. No player market is needed with default settings.
+
+Supplier production uses owned supplies and rotates gathering, bank processing,
+secondaries and eligible combat loot. Only banked output completes a supply lot.
+Surplus sales use the verified dumper, retain normal-training resource reserves,
+and sell whole 1,000-unit lots. Supplier-only rune/arrow sales retain 1,000 and
+start above 2,000 banked; failed sales cool down for 15 minutes. The bot never
+counts an unconfirmed trade as a completed sale.
+
+The planners share the existing bots and catalogs. Revision 289 is the live
+acceptance target. Revisions 274/225 can run available methods, but content added
+after their revision, members travel on 225, unavailable banks/quests, or a
+missing live catalog entry cannot be supplied by the newer plans. These modes do
+not add missing older-revision content. See the [P7 audit](../design/UpstreamSyncLevelerAudit.md)
+and [prepared live scenarios](../../e2e/upstream_leveler/README.md) for evidence limits.

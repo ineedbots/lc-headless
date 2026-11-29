@@ -11,6 +11,10 @@ is promoted to `master` and its CI checks pass.
 
 ### Highlights
 
+- Extend AccountLeveler targets through 70, select banked utility magic and bones,
+  stock melee potions by doses, prepare hard-clue requirements, avoid persistent
+  crowds, and add opt-in exact Seers supply purchases and surplus production/sales.
+
 - Complete selected upstream production/travel fixes: exact smithing tools and
   chainbody costs, final carried bow strings, bounded potion batches, optional
   fire-rune magic, full-pack gathering recovery, intact Brimhaven plank rows,

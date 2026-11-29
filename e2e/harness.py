@@ -99,6 +99,8 @@ def prepare(args, suite):
                             'accountDataLogEnabled': True, 'experienceLogEnabled': True, 'bankLogEnabled': True,
                             'inventoryLogEnabled': True, 'equipmentLogEnabled': True},
               'http': {'host': '127.0.0.1', 'port': args.operator_port}}
+    if 'world' in suite:
+        config['server']['world'] = suite['world']
     write_json(run_dir / 'client.json', config)
     for case, name in manifest['accounts'].items():
         settings = suite['settings'](case, prefix)
