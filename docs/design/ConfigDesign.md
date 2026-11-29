@@ -872,3 +872,92 @@ its settings copy and invokes `onSettingSave`; `AccountFile::SetScriptSetting` p
 `JsoncEditor::Set`. Reloaded scripts therefore see the saved value. Shared bot settings belong under
 `script.settings["Global"]`, not new top-level account keys; see the
 [settings reference](../scripting/settings.md#global-settings) for the schema.
+
+## 9. Authored credential and proxy serializers (#167)
+
+`AccountSettings_s` and `ProxySettings_s` use authored `to_json`/`from_json`
+function templates rather than `NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT`.
+Both directions accept nlohmann basic JSON types, including `json` and
+`ordered_json`. Reading still uses a default-constructed settings value for
+missing keys, resets missing members on reused objects, ignores unknown keys,
+and preserves nlohmann conversion errors. Writing retains the same keys and
+assignment order. Validation remains in the existing configuration validators.
+
+This addresses the LLVM 19 coverage failure tracked in
+[#167](https://github.com/ineedbots/lc-headless/issues/167). A two-translation-unit
+reproducer using the actual headers produces zero-hash unused mappings for
+these macro-generated readers, while their executed profiles have nonzero
+hashes. Clang omits the used mappings because the macro bodies originate in a
+system header. The serializers are instrumented but cannot be reported reliably.
+Clang 19 checks the body location separately in
+[`skipRegionMappingForDecl`](https://github.com/llvm/llvm-project/blob/llvmorg-19.1.7/clang/lib/CodeGen/CodeGenPGO.cpp#L1013).
+LLVM's system-header coverage switch removes the warning but attributes the
+bodies to the dependency's macro header, outside the authored-source report.
+It is therefore not the selected fix.
+
+Writing the equivalent bodies in the authored headers gives LLVM usable source
+locations for executed readers and writers. No coverage compiler switch, source
+filter, warning rejection, test timeout or watchdog is changed. Other generated
+configuration serializers are outside this narrow fix; this does not claim all
+system-header macro expansions have authored line coverage.
+
+### Supported CI toolchain check
+
+The workflow targets Ubuntu 24.04, installs unversioned `clang`, `llvm` and
+`libclang-rt-dev`, and does not pin an LLVM major. The
+[runner image inventory](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md)
+checked on 2026-11-29 lists Clang 16/17/18. An independent Ubuntu 24.04 container
+with Clang/LLVM 18.1.3 and libstdc++ 13 runs the same two-translation-unit
+reproducer warning-free both before and after the change. The authored readers
+appear with nonzero execution counts after the change. This checks the supported
+toolchain family; it is not a full GitHub Actions run and does not establish that
+CI previously failed.
+
+The original macro issue is reproduced with Debian 12 / Clang 19.1.7 / libc++ 19.
+One translation unit includes `AccountConfig_s.hpp` without calling a serializer;
+the other reads synthetic credentials and a proxy through `json::get`. Both
+compile with `-fprofile-instr-generate -fcoverage-mapping`, the nlohmann include
+path marked `-isystem`, and `JSON_DIAGNOSTICS=1`. The original report warns about
+two zero-hash reader mappings. With the authored bodies, the same commands give
+a warning-free report containing executed authored reader mappings.
+
+
+### Validation at #167
+
+Validated on the #85/P9-dependent branch `fix/167-serializer-coverage`, parent
+`23684dc`, with revision 225/274/289 caches supplied:
+
+- Windows MSVC Release: **1,607/1,607** tests pass, zero skips, **370.25 s**.
+- Linux Clang 19.1.7 / libc++ 19 native-coverage Debug build:
+  **1,616/1,616** tests pass, zero skips, **412.69 s**. The native collector exits
+  zero after warning-free text, JSON, LCOV and HTML generation.
+- The exported report contains two executed authored instantiations for each
+  reader and writer (ordinary and ordered JSON) for both settings types. All
+  report files are under authored `src/`; `main.cpp` remains included.
+- Native line coverage is **23,066/23,821 (96.83%)**, informational only. No
+  percentage from the prior rejected reports is used as a baseline.
+- Eight coverage-tool regressions pass on Linux, including the real LLVM fixture
+  retaining unlinked authored code at zero coverage and rejecting mapping
+  warnings. Windows passes seven with that Linux-only fixture skipped.
+- The pinned formatter checks all **640** authored C++ files successfully;
+  changed functions were also manually reviewed for declaration/block spacing.
+- Ubuntu 24.04 / Clang 18.1.3 before/after reproduction passes as described above;
+  no full GitHub Actions run was performed.
+
+The initial Windows suite was interrupted after a test-source initialization
+correction landed after compilation. It is not accepted validation; the rebuilt
+full run above supersedes it. No production source changed during those runs.
+No Python source changed, and the existing script coverage acceptance from #85
+is not recollected or represented as a new measurement here.
+
+Local evidence is under `build/issue167-*`: platform build/test logs, the
+before/after Clang 19 and Ubuntu reproduction logs, `native-proof.log`, and the
+copied `native-coverage/` report (including `html/index.html`). The prior rejected
+Linux profiles remain in `build/linux-coverage/coverage-before-issue167/` in the
+`rs2004-upstream-validation-build` Docker volume. `issue167-source-files.json`
+records matching Windows/Linux source hashes. The three-file code/test archive
+`issue167-source.tar` has SHA256
+`e41d2dadfb81d980457b1771855d85629e161d0efcb66183afd2f57e1662e7c3`.
+
+#167's implementation and local acceptance are complete. Issue closure remains
+subject to review and merge into `develop` under the repository workflow.

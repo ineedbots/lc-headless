@@ -228,6 +228,8 @@ in temporary working directories with synthetic caches and a loopback server. Th
 the coverage environment, so startup, shutdown and `main.cpp` contribute to the report too. The test target
 builds the client executable as a dependency. Collection uses the whole-archive test binary plus the small
 `main.cpp` object to avoid conflicting duplicate constexpr mappings from the full client binary.
+Credential and proxy serializers use authored function bodies so their executed mappings remain in
+the source report; see [the serializer coverage investigation](design/ConfigDesign.md#9-authored-credential-and-proxy-serializers-167).
 Linux terminal tests use private pseudo-terminals to check raw
 input and terminal restoration. C++ exercised by the embedded script tests contributes to native coverage.
 Python source coverage has its own report below.

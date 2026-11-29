@@ -11,6 +11,9 @@ is promoted to `master` and its CI checks pass.
 
 ### Highlights
 
+- Fix LLVM native coverage mappings for credential and proxy serializers while
+  preserving configuration defaults and JSON conversion behavior.
+
 - Schedule embedded Python specs by file and make account policy deadline tests
   deterministic with per-account monotonic time; retain real networking timers.
 

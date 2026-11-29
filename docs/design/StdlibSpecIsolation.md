@@ -181,3 +181,15 @@ spacing-only snapshot. Documentation closeout is outside the code archive.
 
 #85's implementation is ready for review; native coverage acceptance remains
 blocked by #167, and issues stay open pending their acceptance/merge policy.
+
+
+### Native coverage follow-up (#167)
+
+The later serializer fix on `fix/167-serializer-coverage` completes the local
+native gate: all 1,616 coverage-build tests pass with all three caches, and the
+collector completes without LLVM warnings. Executed credential/proxy readers
+and writers remain in the authored-source report. The #85 results and rejected
+runs above describe its original commit; see the
+[current serializer investigation and acceptance](ConfigDesign.md#9-authored-credential-and-proxy-serializers-167)
+for the follow-up change, toolchain check and evidence. Review and merge remain
+pending for these dependent branches.

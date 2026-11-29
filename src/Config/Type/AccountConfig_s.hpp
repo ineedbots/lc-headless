@@ -12,7 +12,22 @@ struct AccountSettings_s
     std::string password;
 };
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(AccountSettings_s, username, password)
+template <typename TJson>
+    requires nlohmann::detail::is_basic_json<TJson>::value
+void to_json(TJson& value, const AccountSettings_s& settings)
+{
+    value["username"] = settings.username;
+    value["password"] = settings.password;
+}
+
+template <typename TJson>
+    requires nlohmann::detail::is_basic_json<TJson>::value
+void from_json(const TJson& value, AccountSettings_s& settings)
+{
+    const auto defaults = AccountSettings_s{};
+    settings.username = value.value("username", defaults.username);
+    settings.password = value.value("password", defaults.password);
+}
 
 struct ScriptConfig_s
 {
