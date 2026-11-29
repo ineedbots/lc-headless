@@ -11,6 +11,10 @@ is promoted to `master` and its CI checks pass.
 
 ### Highlights
 
+- Add the self-supplied Shades of Mort'ton minigame bot: serum and temple work,
+  sacred oil and magic pyres, tiered shade/key progression, silver chests,
+  protected loot processing and bank restocking, with headless progress reports.
+
 - Extend AccountLeveler targets through 70, select banked utility magic and bones,
   stock melee potions by doses, prepare hard-clue requirements, avoid persistent
   crowds, and add opt-in exact Seers supply purchases and surplus production/sales.

@@ -1482,3 +1482,226 @@ the user-run engine is left running. Full embedded-stdlib coverage acceptance
 remains #85, with no new coverage percentage claim. #166 remains open for P8/P9
 and broader acceptance, #167 remains separate, and no overall API/navigation data
 baseline is advanced.
+
+## Upstream P8: Shades of Mort'ton
+
+Source: rs2b0t `877e9f1e` (#935), reviewed at pinned endpoint
+`2fb49e8a2a6f40878d7d68e4567eab09fe24a640`; local base P7 `94dd980`.
+See [the implementation audit](../docs/design/UpstreamSyncShadesAudit.md) and
+[rerun guide](upstream_shades/README.md). This is minigame acceptance, separate
+from proving the prerequisite Mort'ton quest.
+
+The normal Release suites ran with revision-289/274/225 caches. The initial
+snapshot passed 1,050 Windows tests in 148.35 s and 1,059 Linux tests in 170.10 s.
+The final Windows snapshot, including the added Mort'ton cache case, passed
+**1,051/1,051 in 194.43 s** (`build/upstream-p8-windows-final-complete.log`).
+The final Linux snapshot passed **1,060/1,060 in 251.98 s**
+(`build/upstream-p8-linux-final-complete.log`).
+Seven focused pocketpy Debug files and the revision-289 cache case passed;
+logs use `build/upstream-p8-final-debug-*.log`. The all-ported Linux checkpoint
+passed 3,053 native assertions before the later recovery/navigation specs and
+native-message/Tile fixes; it is superseded by the final suite for acceptance.
+
+Focused embedded line traces have no failed profiles. Against the compiled
+manifest, `rs2004/mortton/data.py` is **49/49**, `minigame.py` **342/360 (95%)**,
+`route.py` **196/204 (96.08%)**, and `__init__.py` **1/1**. Artifacts are
+`build/upstream-p8-final-profiles/`, `upstream-p8-focused-manifest.json` and
+`upstream-p8-focused-coverage-summary.log`. This is a focused result for the new
+modules, not repository-wide coverage acceptance; aggregate timeout #85 remains
+separate. Bot files remain outside the embedded stdlib denominator.
+
+The application/test archive `build/upstream-p8-initial-tested-source.tar` initially
+contains 27 files, SHA-256
+`568e44985cda7da70cd5125491c62b16c0d71f2a5e9c14766363bf5d0ab8a185`.
+Its per-file hashes, the final live bot copies and the compiled embedded sources
+were compared against the checkout by `build/p8_provenance.py`.
+The initial archive retains CRLF in one Python test; normalization and its
+replacement snapshot are recorded at closeout. No application-source bytes
+depend on that normalization.
+
+The LF-normalized replacement `build/upstream-p8-tested-source.tar` has SHA-256
+`33ccf09243cb09a5a85ffebbde565d0813f5a58aff5c9165447805a31d47055d`, with
+`build/upstream-p8-tested-files.json`. Only that test's line endings differ;
+its focused runtime case passed again on Windows and Linux
+(`build/upstream-p8-lf-runtime-windows.log`, `upstream-p8-lf-runtime-linux.log`).
+At that checkpoint, all application bytes matched the platform suites and live
+snapshot. Subsequent native-shop hardening and the completion snapshot are
+recorded below.
+
+Live engine: `8b83cbc82145ba27a6beb4f2615b5e6ae1088359`.
+Final Release client SHA-256:
+`88b1e38f4f4a0f2b08c5bcb027ff5babca7f5c98aa0628487eb69af165446608`.
+The final fixture requests natural run energy and changes no world speed.
+It seeds one silver-brown access key, ordinary magic logs, food, coins, optional
+prayer potions, tools, worn gear and prerequisite levels/quests. It seeds no
+remains, serum, oil, pyre logs, spare chest keys or rewards. The post-chest
+restocking checkpoint is requested explicitly by the wrapper; full supply
+exhaustion and naturally earned lower-tier access are not claimed.
+
+Rejected/interrupted attempts are retained:
+
+- `build/e2e/upstream-p8-first`, account `p89696c3sh`, seed
+  `20261128T233802-seed-5fa9`, run `20261128T233924-run-55f2`: actual local
+  tarromin, log fire/ashes, vial filling and serum mixing succeeded. Temple
+  shopping then failed on the unsupported upstream `reader.chat` call. The
+  script failed and the account logged out; this is not acceptance. Replaced
+  the call with native `game_messages` and removed the mock of the absent API.
+- `build/e2e/upstream-p8-native-messages`, account `p873a148sh`, seed
+  `20261128T234758-seed-3674`, run `20261128T234921-run-876b`: stopped cleanly
+  during travel after the new
+  navigation spec exposed upstream's `Tile.from_` spelling. The corrected
+  native call is `Tile.from_tile`; this interrupted attempt is not acceptance.
+
+The fresh final account `p85f19afsh`, in
+`build/e2e/upstream-p8-final`, seeded in `20261128T235139-seed-4390`, runs in
+`20261128T235317-run-b9b8`. Its measured 20 ticks took approximately 12 seconds.
+Final live result and cleanup are recorded at closeout below.
+
+### P8 native shop and final fixture follow-up
+
+The bank-start run `20261128T235317-run-b9b8` made its own serum. At 06:01 UTC,
+inventory records 123/126 showed a single food note sold (96 to 95 notes,
+50,000 to 50,060 coins) with no corresponding unnoted food receipt. The
+controller correctly requested bank resupply, deposited/restocked and started
+another journey. It was stopped cleanly at `2026-11-29T06:08:12.865Z` for the
+focused diagnosis; this run is **not** a silver-chest acceptance pass.
+
+Separate native probes passed with clean logout:
+
+- Permanent-access probe: `build/e2e/upstream-p8-unnote`, account `p8ufe63b0un`,
+  run `20261129T000540-run-58cb`. Real noted buyback reached 9 food, 5 magic logs
+  and 5 prayer potions; coins moved from 20,000 to 17,295.
+- Temporary-serum access and single-item follow-up:
+  `build/e2e/upstream-p8-unnote-temporary`, account `p8u605587tu`, run
+  `20261129T000921-run-e5fa`. Seeded serum opened access and real buyback reached
+  9, then 12 food, 5 logs and 5 potions; coins ended at 16,905. These probes
+  isolate trading and do not prove serum production or an expedition.
+
+The receipt evidence motivated a bounded wait for shop stock after the backpack
+sale receipt; packet ordering is the inferred failure mechanism, not a captured
+wire trace. The regression spec delays stock until after note removal and now
+passes. Failed transactions also report sale/purchase quantities. No changes
+were made to server shops, ticks, prices or packet decoding.
+
+The completion source/test/harness archive is
+`build/upstream-p8-completion-source.tar` (34 files), SHA-256
+`237f1f4bffc24ee0e428a6c0e4818268a8dc8a1c400b3f3b5df215e24a1a493b`, with
+`build/upstream-p8-completion-files.json`. Besides the shop fix/regression and
+additional harnesses, the entry's line endings and two package files' trailing
+blank lines were normalized. Rebuilt Release binary SHA-256 is
+`6ffb67f5e2cb4965633fbb116a13b63b919b9fcbe515006fa43beb9369cb8e39`.
+Completion focused Debug specs/cache and the embedded manifest pass, with clean
+profiles under `build/upstream-p8-completion-profiles/`. Focused module coverage
+remains 49/49, 342/360, 196/204 and 1/1; aggregate #85 is unchanged.
+After the shop fix and whitespace normalization, the full ported-script case
+passed again on Windows and Linux, **3,074 native assertions each**
+(`build/upstream-p8-completion-windows-ported.log`,
+`upstream-p8-completion-linux-ported.log`). The final cache case, full dialect
+lint and pinned format check pass. The broad 1,051/1,060 platform suites above
+precede this last bot-only receipt hardening; these final script/cache checks
+validate that delta. No native application behavior changed after those suites.
+
+The final prepared expedition uses `build/e2e/upstream-p8-prepared`, account
+`p8p2788f2pr`, seed `20261129T001004-seed-055e`, run
+`20261129T001204-run-ec27`. It starts with carried raw supplies in Mort'ton as
+described in the rerun guide; the sole access key is withdrawn from the bank,
+so no spare chest key is seeded. The initial seed omitted Crafting although the
+declared completed quest/temple work requires it. Before any expedition action,
+the harness-only `repair_crafting` flag set this scratch character to Crafting
+90. Fresh seeds now include it. This corrects preparation rather than training
+Crafting; no serum, oil, remains, pyre logs or rewards are granted by the repair.
+The corrected wrapper was explicitly copied before starting; the legacy seed
+file in that run directory remains as evidence of the omission. Actual script
+hashes are in the session's `version.json`. The 20-tick clock measured 12,000 ms.
+
+### P8 interruption and resumed recovery checks
+
+The initial prepared segment made serum, repaired the temple from 0%, lit its
+altar, produced sacred oil and collected five Fiyr remains. The external server
+connection closed at `2026-11-29T06:37:08.652Z`; the old client subsequently
+stopped. This segment has no completed pyre/chest result and is not a pass.
+
+The engine was running again at the same SHA on continuation. First resume
+`20261129T100449-run-14f3` confirmed all five remains still carried, but the save
+placed the character in the catacombs. Its fresh preparation phase attempted
+village travel without the custom dungeon exit. It was stopped cleanly at
+`2026-11-29T16:05:47.239Z`. The controller now exits before village shopping;
+the regression spec verifies both ordering and an unsuccessful exit.
+
+The cold-temple segment had also exhausted temporary serum while buying more
+building materials. A local serum attempt then hunted tarromin even though no
+ashes or loose log remained. Local preparation now checks that prerequisite
+before combat and requests bank supplies immediately. A regression spec verifies
+no attack/wait begins, while a pending fire, carried fuel or nearby ashes still
+qualify.
+
+Safe resume `20261129T100605-run-8610` uses the same generated character and
+unchanged client binary. Its wrapper restores only five **observed** prior kills
+and asserts that their five remains are still carried; no game items, XP or
+quest state are granted. `repair_crafting` is disabled on resume. The fresh
+20-tick clock measured 12,006 ms. The custom exit worked live, and the missing
+ashes check immediately requested Canifis bank resupply.
+
+The updated 34-file archive is `build/upstream-p8-resume-source.tar`, SHA-256
+`d5f4926198ec149cfb6b9652583bb26712cf741247ffa407005761d899b40a02`, with
+`build/upstream-p8-resume-files.json`. Both full ported-script suites passed
+again (**3,074 native assertions each**), as did full dialect lint
+(`build/upstream-p8-resume-{windows,linux}-ported.log`,
+`upstream-p8-resume-lint.log`). These last fixes affect bot/harness Python only;
+the embedded sources and focused coverage percentages are unchanged.
+
+The safe resume reached the bank, but three ghast spoilages consumed most of its
+four-lobster travel load. It returned for supplies without enough food to hunt
+serum ingredients and was stopped cleanly at `2026-11-29T16:19:01.657Z`.
+Bank departures now take eight loose lobsters; local shop top-ups remain four.
+A runtime regression exercises the actual bank load, simulated spoilage, combat
+readiness and remaining inventory space.
+
+Travel resume `20261129T101918-run-054a` uses the same character, no grants and
+an explicit bank departure. It verified all five previously collected remains
+in the bank snapshot at `2026-11-29T16:20:43.639Z`. Its 20-tick clock measured
+12,015 ms. Five swamp spoilages left three of the eight travel lobsters, and
+serum ingredient combat began in Mort'ton.
+
+The current 34-file source archive is `build/upstream-p8-travel-source.tar`,
+SHA-256 `5fcb91135a004c220273c74f408666c7a9d7fd6746cc44229396bf67fafe22f7`,
+with `build/upstream-p8-travel-files.json`. Its bytes match the Windows source,
+live bot copies, focused embedded manifest and Linux source/test tree. Both full
+ported-script cases pass again, **3,074 native assertions each**, and full
+Python dialect lint passes (`build/upstream-p8-travel-{windows,linux}-ported.log`,
+`upstream-p8-travel-lint.log`). The owned Linux validation container was stopped
+after this comparison. The application binary and focused embedded coverage
+remain unchanged.
+
+### P8 prepared live acceptance passed
+
+Travel resume `20261129T101918-run-054a` completed with `E2E_RESULT passed=true`
+at `2026-11-29T17:11:37.681Z`: **3 cremations, 3 silver chests, 8 total observed
+Fiyr kills (5 from the earlier segment), 1 cycle and restocked=true**. Runtime
+was 3,138,043 ms. The account logged out cleanly at `17:11:38.265Z`; the harness
+reported PASS. Launcher record:
+`build/upstream-p8-prepared-travel-resume-run.log`.
+
+The normal controller identified tarromin at `16:47:39.433Z`, burned a magic log
+for ashes, made serum 207 at `16:49:53.235Z`, rebuilt the cold temple from 0%,
+then lit its altar at `16:57:59.238Z` and sanctified oil. It collected three new
+Fiyr remains, made three magic pyre logs with four-dose sacred oil, and completed
+the funerals at approximately `17:03:55`–`17:04:21Z`. It spent three earned
+silver keys on chests at approximately `17:05:24`–`17:05:58Z`, retaining one
+silver-brown access key. Inventory records show the new battlestaff (1391) and
+spear (1259) sold at `17:07:13Z` and `17:07:18Z` for 2,800 and 832 coins.
+The controller completed its disposal phase before the harness requested a bank
+checkpoint. It walked out through Mort Myre, opened Canifis bank, deposited and
+loaded the next expedition before declaring success. The five earlier remains
+and 21 previously produced sacred-oil doses were still present in the bank.
+
+This closes P8's prepared live acceptance, including actual serum/temple/oil,
+pyres, earned silver chests, sales and resupply at normal 600-ms ticks. It is
+**segmented**, following the external server interruption and documented recovery
+attempts, with a prepared access key and pre-action Crafting fixture correction.
+No gameplay supplies, XP or quest changes were granted during the resumed run.
+The final bank checkpoint is explicit, rather than natural supply exhaustion.
+This does not establish uninterrupted fresh Loar-to-Fiyr progression, every
+random chest reward, optional alchemy live acceptance, older-revision live
+behavior or process-restart persistence of owned pyre/shop transactions.
+P9 and aggregate coverage #85 remain pending.

@@ -335,6 +335,7 @@ namespace
     WALKER_DATA_SPEC("test_jive_market_dumper_settings.py")
     WALKER_DATA_SPEC("test_lostcity_safespot_cache.py")
     WALKER_DATA_SPEC("test_market_tables_cache.py")
+    WALKER_DATA_SPEC("test_mortton_minigame_cache.py")
     WALKER_DATA_SPEC("test_mule_crafter_logic.py")
     WALKER_DATA_SPEC("test_observatory_ladder_cache.py")
     WALKER_DATA_SPEC("test_quest_banks.py")

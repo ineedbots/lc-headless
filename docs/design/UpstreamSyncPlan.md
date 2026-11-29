@@ -120,7 +120,7 @@ quest work and P4/P5 implementations are recorded below. P3-P5's
 selected behavior scopes are implemented and validated, including cross-platform,
 real-cache, script coverage and prepared-account live checks. P6 implementation
 is complete, with platform and paired live checks passed; full script coverage
-acceptance remains pending the aggregate timeout tracked in #85. P7 implementation and documented automated/prepared live checks are complete. P8-P9 remain pending, and the implemented/data baseline stays at the previous endpoint.
+acceptance remains pending the aggregate timeout tracked in #85. P7 and P8 implementation and documented automated/prepared live checks are complete. P9 remains pending, and the implemented/data baseline stays at the previous endpoint.
 This is selective acceptance, not full upstream parity.
 
 | Package | Deliverable | Dependencies | Suggested PR split |
@@ -1359,3 +1359,32 @@ The trail required disclosed fixture repairs/resumes; whole 60-to-70 endurance
 and six naturally generated hard steps are not claimed. Full script coverage
 acceptance remains tracked by #85. P8/P9 and #166 remain open; #167 is separate.
 No overall API or navigation/data baseline advances in this commit.
+
+## P8 implementation and validation closeout (2026-11-29)
+
+Ported upstream #935 (`877e9f1e`) as `bots/shades.py` and the
+`shades_of_mortton` package, with reusable `rs2004.mortton` operations.
+The controller covers local serum, temple repair and oil, noted buyback,
+magic pyres, all shade/key tiers, surplus silver chests, loot disposal and bank
+resupply. Prayer potions and high alchemy remain explicit settings. See the
+[port audit](UpstreamSyncShadesAudit.md) and
+[user guide](../scripting/shades-of-mortton.md) for contracts and adaptations.
+
+Windows/Linux Release suites passed 1,051/1,060 tests with all three revision
+caches. After the final bot-only recovery/travel changes, both full ported-script
+cases passed again with 3,074 native assertions each; dialect lint and the pinned
+C++ format check pass. Focused new embedded-module coverage is 100%, 95%, 96.08%
+and 100%; aggregate coverage acceptance remains pending #85.
+
+Normal-600-ms revision-289 prepared live acceptance completed three Fiyr
+cremations, three earned silver chests, loot sales and a normal bank reload,
+then logged out cleanly. This is a segmented acceptance run on one scratch
+character following an external server interruption. It seeds one access key,
+not spare chest keys or serum/oil/remains/rewards; the wrapper requests the
+final bank checkpoint after a completed cycle. It does not prove fresh
+Loar-to-Fiyr progression or older-revision live behavior. Exact sessions, source
+hashes, fixture correction and recovery failures are retained in
+[the validation record](../../e2e/VALIDATION.md#p8-interruption-and-resumed-recovery-checks).
+
+P8's selected implementation and validation gates are complete. P9, #85 and #167
+remain pending; #166 stays open. No overall API/navigation baseline advances.

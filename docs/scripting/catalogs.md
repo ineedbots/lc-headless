@@ -625,6 +625,7 @@ The data comes from rs2b0t through `tools/catalogs/export_rs2b0t.ts`, run with B
 | Two-account | FlaxRunner, MuleCrafter | `flax_runner.py` (a runner picks, a spinner spins), `mule_crafter.py` (a crafter and its mules) |
 | Four-account | JiveKQ | `jive_kq.py`, its parts in `bots/jivekq/`: four accounts in one client kill the Kalphite Queen together, talking over `send_bot_message` |
 | Account progression | AccountLeveler | [`bots/leveler.py`](account-leveler.md), with its planner, supply adapters and controller in `bots/account_leveler/` |
+| Minigames | ShadesOfMortton | [`bots/shades.py`](shades-of-mortton.md), with its controller and supply policies in `bots/shades_of_mortton/` |
 | Bank coordination | MuleDepot | `mule_depot.py`: dump and supply roles with per-client delivery accounting |
 | Utility | BankSorter | `bank_sorter.py` |
 | Gathering | FlourCollector | `flour_collector.py`: fills banked empty pots at Sinclair Mansion and banks the flour at Seers; requires Murder Mystery started |
