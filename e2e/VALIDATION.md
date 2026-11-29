@@ -1705,3 +1705,78 @@ This does not establish uninterrupted fresh Loar-to-Fiyr progression, every
 random chest reward, optional alchemy live acceptance, older-revision live
 behavior or process-restart persistence of owned pyre/shop transactions.
 P9 and aggregate coverage #85 remain pending.
+
+
+## Upstream P9 catalog and audit validation (2026-11-29)
+
+P8 is committed as `11533dfcaeb5d8a345c66134c27fa39762fb70d2`. P9 finishes the
+selected catalog/export review against upstream
+`2fb49e8a2a6f40878d7d68e4567eab09fe24a640`; see the
+[complete audit](../docs/design/UpstreamSyncCatalogAudit.md). It adds no live
+acceptance scenario or gameplay algorithm. Prior P1–P8 live results and their
+prepared-account/recovery limitations remain above; they are not upgraded here.
+Per user scope, work to complete #85 is excluded. #85 and #167 remain open and
+no overall API/navigation baseline advances.
+
+The final source/test/tool snapshot is `build/upstream-p9-source-tests.tar`,
+13 relative-path files, SHA-256
+`fcb491ff77c611b6b92c94e853b5b3970369d0f9af76dc6a4a56c8441962c420`.
+Root and Linux copies were verified byte-for-byte against it; hashes are indexed
+in `build/upstream-p9-source-files.json`, with verification logs
+`build/upstream-p9-provenance.log` and `build/upstream-p9-linux-provenance.log`.
+The earlier `build/upstream-p9-initial-source-tests.tar` is superseded; its only
+later differences are tool/metadata changes, not application or runtime-spec
+bytes. No authored C++ files changed.
+
+Final Windows client SHA-256:
+`61d54221c4f5733293ea4f2cfa1ab76efa44c451624ee35c4be6e4fdf45bf315`.
+Final Linux client SHA-256:
+`bdaca7342a6df2a54ee3d09977da79453073206373b11de86a6520057f8931c5`.
+
+Accepted final checks:
+
+- Windows Release full CTest: **1,051/1,051**, **107.02 s**, four workers, all
+  three cache variables set; `build/upstream-p9-windows-release-final-tests.log`.
+  This includes the full ported/runtime suite and warning-free example/bot load.
+- Linux Release full CTest: **1,060/1,060**, **621.60 s**, serial, all three
+  cache variables set; `build/upstream-p9-linux-release-tests.log`. Includes the
+  full ported/runtime suite (65.21 s) and warning-free example/bot load.
+- Windows Debug and rebuilt Release focused runtime: all four P9 outcome groups
+  pass; `build/upstream-p9-focused-debug.log` and
+  `build/upstream-p9-focused-rebuilt-release.log`. Linux Release focused outcomes
+  pass in `build/upstream-p9-linux-focused.log`.
+- Focused embedded tracing passes in `build/upstream-p9-focused-traced-final.log`:
+  new `_production.py` **66/66 (100%)**, changed `_shops.py` **2,242/2,242 (100%)**.
+  Manifest/source equality is checked. Manifest, raw profiles and summary are
+  `build/upstream-p9-focused-manifest.json`, `build/upstream-p9-focused-profiles/`
+  and `build/upstream-p9-focused-coverage-summary.log`. This is focused evidence,
+  not aggregate coverage acceptance; the aggregate collector was not run.
+- Windows full port-tool unit selection **15/15**; Linux new/existing audit-tool
+  unit selection **8/8**. Logs: `build/upstream-p9-tools-tests.log` and
+  `build/upstream-p9-linux-audit-tests.log`. Full dialect lint passes in
+  `build/upstream-p9-final-lint.log`.
+- `coverage.py --all` and `--bots`: nothing missing. Reproduced all original 205
+  findings and verified all 213 upstream commit SHAs in traversal order. All 105
+  replacement rows have existing pinned upstream names and checked local anchors.
+- Selective production regeneration is byte-identical; the full catalog candidate
+  matches all seven retained outputs semantically after the two Zaff additions.
+  All five navigation candidates are byte-identical. Candidate hashes/comparison:
+  `build/upstream-p9-candidate-comparison.json`; regeneration log:
+  `build/upstream-p9-regeneration.log`.
+
+Rejected setup/intermediate checks are retained. The first Windows focused run
+read stale embedded shops because a copied candidate retained an earlier source
+mtime; its serial full suite was stopped during the ported case and is not
+accepted (`build/upstream-p9-windows-release-tests.log`). Explicitly updating the
+source mtime and rebuilding fixed the snapshot mismatch; the fresh full pass
+above uses current embedded data. The first focused trace lacked its raw output
+directory and is rejected; the clean-directory rerun above passes. An attempted
+Linux full tool selection used the image's older Python without
+`tokenize.FSTRING_START`; it is rejected (`build/upstream-p9-linux-tools-tests.log`).
+The supported full tool run is Windows, and Linux's compatible eight audit tests
+pass separately. The Linux export CLI attempt lacked an upstream checkout and
+is not claimed as a pass; the pinned export audit ran on Windows. None of these
+setup corrections changes watchdogs, thresholds or #85 tracing/aggregation.
+
+All owned test/client processes ended and the owned Docker validation container
+is stopped. Existing user server state was left intact. No push, PR or merge.

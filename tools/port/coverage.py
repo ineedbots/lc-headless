@@ -4,8 +4,8 @@ lists what's left out on purpose (docs/design/BotApiDesign.md §15). Run with CP
 
     python -I tools/port/coverage.py ../rs2b0t                  # the public API, index.d.ts
     python -I tools/port/coverage.py ../rs2b0t api/thieving     # each module under src/bot/api/thieving
-    python -I tools/port/coverage.py ../rs2b0t --bots           # each bot's imports from outside its folder
-    python -I tools/port/coverage.py ../rs2b0t --all            # public API, modules, runtime, data and bot imports
+    python -I tools/port/coverage.py ../rs2b0t --bots           # bot imports and explicit runnable-entry inventory
+    python -I tools/port/coverage.py ../rs2b0t --all            # public API, modules, runtime, data and bots
 
 It exits with 1 when something is missing, so a phase's "Done when" can run it.
 """
@@ -14,6 +14,7 @@ import os
 import json
 import re
 import sys
+import ast
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -29,11 +30,11 @@ NOT_PORTED_FILES = (
     'event/webwalk/pathPaintTheme.ts', 'event/webwalk/pathScenePaint.ts', 'event/webwalk/pathPublish.ts',
     'event/webwalk/NavWorker.ts', 'api/ai/clues/cluePaint.ts',
     'event/webwalk/coverageLogic.ts', 'event/webwalk/data/navTargets.ts', 'event/webwalk/navPack.ts',
+    # Browser worker pool and baked collision-pack decoder; native cache/pathfinding owns both.
+    'event/webwalk/NavWorkerClient.ts', 'event/webwalk/decodeCollisionPack.ts',
 )
 # Left out on purpose: single names, by the module that exports them.
 NOT_PORTED_NAMES = {
-    'index.d.ts': {'apiVersion', 'registerScript', 'cameraYaw', 'cameraPitch', 'setCameraYaw', 'onPaint', 'snapshotGeneration',
-                   'snapshotReady', 'waitSnapshotAfter', 'toString', 'constructor'},
     'api/bank/Bank.ts': {'BackpackItem'},
     'api/inventory/Inventory.ts': {'backpackSnapshots'},
     'runtime/ScriptRunner.ts': {'ScriptRunner'},
@@ -49,6 +50,11 @@ NOT_PORTED_NAMES = {
     'api/combat/CombatStyleLogic.ts': {'AUTO_CHOOSE_COM', 'AUTO_TOGGLE_COM'},
     # rs2b0t's 289 modal ids for the duel screens; rs2004.duel finds each screen by its text.
     'api/duel/Duel.ts': {'DUEL_SELECT_MODAL', 'DUEL_CONFIRM_MODAL', 'DUEL_WIN_MODAL'},
+    # URL query settings and saved browser loadout/price-book JSON have no headless surface.
+    'index.d.ts': {'apiVersion', 'registerScript', 'cameraYaw', 'cameraPitch', 'setCameraYaw', 'onPaint',
+                   'snapshotGeneration', 'snapshotReady', 'waitSnapshotAfter', 'toString', 'constructor',
+                   'SettingsStore.isUrlOverride'},
+    'api/namedEntries.ts': {'parseNamedEntries', 'upsertNamedEntry', 'firstFreeName'},
 }
 
 
@@ -135,7 +141,7 @@ def check_dts(rs2b0t, hay):
     for block in re.finditer(r'^export (?:const|(?:abstract )?class) ([A-Za-z_0-9]+)[^{\n]*\{\n(.*?)^\};?$', dts, re.M | re.S):
         owner, body = block.group(1), block.group(2)
         for name in sorted(set(re.findall(r'^\s{4}(?:readonly |static |abstract |protected )*([a-zA-Z_][A-Za-z0-9_]*)\??\s*[(:<]', body, re.M))):
-            if not left_out('index.d.ts', name) and not present(hay, name):
+            if not left_out('index.d.ts', name) and not left_out('index.d.ts', f'{owner}.{name}') and not present(hay, name):
                 missing.append(f'{owner}.{name}')
     for name in missing:
         print(f'index.d.ts: missing {name}')
@@ -196,6 +202,57 @@ def check_bots(rs2b0t, hay):
     return total
 
 
+def bot_definition(file, seen=None):
+    """Find a concrete BOT registration, including the entry file's explicit BOT re-export.
+
+    This is a structural presence gate. Embedded runtime specs still validate imports and behavior.
+    """
+    seen = set() if seen is None else seen
+    file = os.path.realpath(file)
+    if file in seen or not os.path.isfile(file):
+        return False
+    seen.add(file)
+    with open(file, encoding='utf-8') as source:
+        tree = ast.parse(source.read(), filename=file)
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'BOT' for t in node.targets):
+            value = node.value
+            if isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id == 'define_bot':
+                return {'name', 'create'} <= {kw.arg for kw in value.keywords}
+        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module and node.module.startswith('bots.'):
+            if any(alias.name == 'BOT' and (alias.asname or 'BOT') == 'BOT' for alias in node.names):
+                target = os.path.join(ROOT, 'scripts', *node.module.split('.')) + '.py'
+                if bot_definition(target, seen):
+                    return True
+    return False
+
+
+def check_bot_presence(rs2b0t):
+    """Require an explicit disposition and concrete local registration for every upstream bot folder."""
+    with open(os.path.join(HERE, 'bots.json'), encoding='utf-8') as source:
+        rows = json.load(source)['bots']
+    actual = {entry.name for entry in os.scandir(os.path.join(rs2b0t, 'src/bot/scripts')) if entry.is_dir()}
+    reviewed = set()
+    missing = 0
+    for row in rows:
+        name = row['upstream']
+        if name in reviewed:
+            raise ValueError(f'duplicate bot disposition: {name}')
+        reviewed.add(name)
+        if not row['entrypoints']:
+            raise ValueError(f'bot has no runnable entrypoints: {name}')
+        for file in row['entrypoints']:
+            if not file.startswith('scripts/bots/') or '..' in file.split('/'):
+                raise ValueError(f'invalid bot entrypoint: {file}')
+            if not bot_definition(os.path.join(ROOT, file)):
+                print(f'{name}: missing BOT registration at {file}')
+                missing += 1
+    for name in sorted(actual ^ reviewed):
+        print(f'{name}: upstream bot inventory changed; review its disposition')
+        missing += 1
+    return missing
+
+
 def main(argv):
     if len(argv) < 2:
         print(__doc__)
@@ -209,8 +266,10 @@ def main(argv):
         missing = check_dts(rs2b0t, hay)
         missing += check_modules(rs2b0t, hay, ['api', 'event', 'runtime', 'data'])
         missing += check_bots(rs2b0t, hay)
+        missing += check_bot_presence(rs2b0t)
     elif rest == ['--bots']:
         missing = check_bots(rs2b0t, hay)
+        missing += check_bot_presence(rs2b0t)
     elif rest:
         missing = check_modules(rs2b0t, hay, rest)
     else:

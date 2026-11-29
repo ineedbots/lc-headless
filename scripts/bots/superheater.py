@@ -5,6 +5,7 @@
 import _core
 from rs2004.execution import event_signal
 from rs2004.catalogs import ContinueDialog
+from rs2004.catalogs._production import SMELTING_RECIPES
 from rs2004.bank_magic import FIRE_STAVES, pick_fire_staff, funded_casts, recipe_batch
 
 BOOTH = {'name': 'Bank booth', 'op': 'Use-quickly'}
@@ -33,14 +34,8 @@ class Recipe:
 
 
 RECIPES = [
-    Recipe('Bronze', 1, [('Copper ore', 1), ('Tin ore', 1)]),
-    Recipe('Iron', 15, [('Iron ore', 1)]),
-    Recipe('Silver', 20, [('Silver ore', 1)]),
-    Recipe('Steel', 30, [('Iron ore', 1), ('Coal', 2)]),
-    Recipe('Gold', 40, [('Gold ore', 1)]),
-    Recipe('Mithril', 50, [('Mithril ore', 1), ('Coal', 4)]),
-    Recipe('Adamant', 70, [('Adamantite ore', 1), ('Coal', 6)]),
-    Recipe('Rune', 85, [('Runite ore', 1), ('Coal', 8)]),
+    Recipe(row['bar'], row['level'], [(part['ore'], part['per_bar']) for part in row['ingredients']])
+    for row in SMELTING_RECIPES
 ]
 # Thurgo smelts blurite bars in a quest; it's offered, gated by level, and listed last.
 BLURITE = Recipe('Blurite', 13, [('Blurite ore', 1)])

@@ -11,6 +11,9 @@ is promoted to `master` and its CI checks pass.
 
 ### Highlights
 
+- Finish the pinned upstream export/bot audit, consolidate bow and smelting
+  tables across their consumers, and share exported Zaff stock with AccountLeveler.
+
 - Add the self-supplied Shades of Mort'ton minigame bot: serum and temple work,
   sacred oil and magic pyres, tiered shade/key progression, silver chests,
   protected loot processing and bank restocking, with headless progress reports.

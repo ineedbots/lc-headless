@@ -13,6 +13,11 @@ rs2b0t's web walker data, exported by `tools/nav/export_rs2b0t.ts` and used by `
 To refresh it from an rs2b0t checkout, run `bun tools/nav/export_rs2b0t.ts <rs2b0t folder> data/nav` and commit the result.
 The current upstream baseline is `27e57fa331656df5a0d9b7b1cd1f4ec0c44519bb`.
 Use that revision when regenerating a local engine correction without an upstream refresh.
+P9 rechecked all five exports against reviewed endpoint
+`2fb49e8a2a6f40878d7d68e4567eab09fe24a640`: each is byte-identical with the
+retained overlays/corrections. The reviewed endpoint and regeneration baseline
+remain distinct; aggregate acceptance is still pending #85. See the
+[final audit](../../docs/design/UpstreamSyncCatalogAudit.md).
 
 Selective overlays from upstream [`877e9f1e` (#935)](https://github.com/rs2b2t/rs2b0t/commit/877e9f1e5899a6a4f14398685b286252828dc462)
 add the Champions' Guild 32-quest-point gate in both directions, exact guild

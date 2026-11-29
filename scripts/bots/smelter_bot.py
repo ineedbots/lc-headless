@@ -4,6 +4,7 @@
 import time
 
 from rs2004.catalogs import ContinueDialog
+from rs2004.catalogs._production import SMELTING_RECIPES
 
 DEFAULT_BANK_STAND = Tile(3269, 3167, 0)
 DEFAULT_FURNACE_STAND = Tile(3275, 3185, 0)
@@ -30,14 +31,8 @@ class Recipe:
 
 
 RECIPES = [
-    Recipe('Bronze', 1, [Ingredient('Copper ore', 1), Ingredient('Tin ore', 1)]),
-    Recipe('Iron', 15, [Ingredient('Iron ore', 1)]),
-    Recipe('Silver', 20, [Ingredient('Silver ore', 1)]),
-    Recipe('Steel', 30, [Ingredient('Iron ore', 1), Ingredient('Coal', 2)]),
-    Recipe('Gold', 40, [Ingredient('Gold ore', 1)]),
-    Recipe('Mithril', 50, [Ingredient('Mithril ore', 1), Ingredient('Coal', 4)]),
-    Recipe('Adamant', 70, [Ingredient('Adamantite ore', 1), Ingredient('Coal', 6)]),
-    Recipe('Rune', 85, [Ingredient('Runite ore', 1), Ingredient('Coal', 8)]),
+    Recipe(row['bar'], row['level'], [Ingredient(part['ore'], part['per_bar']) for part in row['ingredients']])
+    for row in SMELTING_RECIPES
 ]
 BAR_OPTIONS = [r.bar for r in RECIPES]
 # The smelting menu's names for the bars rs2b0t calls otherwise.

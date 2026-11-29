@@ -1,6 +1,7 @@
 """Ported from rs2b0t's src/bot/scripts/AccountLeveler/equipment.ts (MIT, see thirdparty/rs2b0t)."""
 
 from rs2004.catalogs import AXES, PICKAXES, item_db
+from rs2004.catalogs._production import BOW_TIERS, DRAGONHIDE_TIERS, DRAGONHIDE_SLOTS
 from bots.account_leveler.record import Record
 
 __all__ = ['gathering_tool', 'melee_equipment', 'ranged_bow']
@@ -19,21 +20,7 @@ metals = [
     Record({'item': 'Iron', 'level': 1}),
     Record({'item': 'Bronze', 'level': 1}),
 ]
-bows = [
-    Record({'item': 'Magic shortbow', 'id': 861, 'level': 50}),
-    Record({'item': 'Magic longbow', 'id': 859, 'level': 50}),
-    Record({'item': 'Yew shortbow', 'id': 857, 'level': 40}),
-    Record({'item': 'Yew longbow', 'id': 855, 'level': 40}),
-    Record({'item': 'Maple shortbow', 'id': 853, 'level': 30}),
-    Record({'item': 'Maple longbow', 'id': 851, 'level': 30}),
-    Record({'item': 'Willow shortbow', 'id': 849, 'level': 20}),
-    Record({'item': 'Willow longbow', 'id': 847, 'level': 20}),
-    Record({'item': 'Oak shortbow', 'id': 843, 'level': 5}),
-    Record({'item': 'Oak longbow', 'id': 845, 'level': 5}),
-    Record({'item': 'Shortbow', 'id': 841, 'level': 1}),
-    Record({'item': 'Longbow', 'id': 839, 'level': 1}),
-]
-
+bows = [Record({'item': row['name'], 'id': row['id'], 'level': row['level']}) for row in BOW_TIERS]
 
 def cost(s, level, choice):
     if level < choice.level or (choice.quest and not s.quests.get(choice.quest)):
@@ -146,7 +133,7 @@ def ranged_bow(s):
 
 def ranged_armour(s):
     from bots.account_leveler.types import stock_of
-    tiers = [(70, [2503, 2497, 2491]), (60, [2501, 2495, 2489]), (50, [2499, 2493, 2487]), (40, [1135, 1099, 1065])]
+    tiers = [(row['level'], [row[slot] for slot in DRAGONHIDE_SLOTS]) for row in DRAGONHIDE_TIERS]
     from rs2004.catalogs import item_db
     rows = {row.get('id'): row for row in item_db()}
     kit = []

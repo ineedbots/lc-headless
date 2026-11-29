@@ -1,19 +1,26 @@
 [
     {
         "module": "event/webwalk/dungeonTravel.ts",
-        "exports": ["dungeonTravelEdges", "withDungeonTools"],
+        "exports": [
+            "dungeonTravelEdges",
+            "withDungeonTools"
+        ],
         "implementation": "tools/nav/export_rs2b0t.ts",
         "anchor": "allTransportRows()"
     },
     {
         "module": "event/webwalk/lighthouseTravel.ts",
-        "exports": ["lighthouseTravelEdges"],
+        "exports": [
+            "lighthouseTravelEdges"
+        ],
         "implementation": "tools/nav/export_rs2b0t.ts",
         "anchor": "allTransportRows()"
     },
     {
         "module": "event/webwalk/exec/dungeonEntry.ts",
-        "exports": ["handleDungeonEntry"],
+        "exports": [
+            "handleDungeonEntry"
+        ],
         "implementation": "src/Script/Stdlib/rs2004/traversal.py",
         "anchor": "def _dungeon_entry("
     },
@@ -554,8 +561,505 @@
     },
     {
         "module": "client/config/worlds.ts",
-        "exports": ["resolveNodeId"],
+        "exports": [
+            "resolveNodeId"
+        ],
         "implementation": "scripts/bots/aio_quester.py",
         "anchor": "'world': str(game.world())"
+    },
+    {
+        "module": "api/acquisition/flaxPocket.ts",
+        "exports": [
+            "POCKET_CAP",
+            "CARVE_DROP",
+            "flaxAt",
+            "findFlaxBoundary",
+            "flaxBlocksExit",
+            "carveFlaxPocket"
+        ],
+        "implementation": "scripts/bots/flax_picker.py",
+        "anchor": "def carve_out(",
+        "reason": "FlaxPicker owns pocket/boundary queries and carving; other flax entries reuse its controller."
+    },
+    {
+        "module": "api/ai/quests/data/barbarianOutpost.ts",
+        "exports": [
+            "barbarianOutpostPlankSpawns"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/quests/defs/observatory/areas.py",
+        "anchor": "'PLANK_SPAWNS':",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "api/ai/quests/engine/provisioning.ts",
+        "exports": [
+            "planItemFromBank"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/quests/engine/provisioning.py",
+        "anchor": "def plan_provisioning(",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "api/ai/quests/engine/questSteps.ts",
+        "exports": [
+            "customStep",
+            "waitStep",
+            "waitForJournal",
+            "journalStep",
+            "decideJournalStage"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/quests/engine/types.py",
+        "anchor": "def quest_step(",
+        "reason": "Quest step records and per-quest journal/stage decisions retain the existing local representation."
+    },
+    {
+        "module": "api/ai/quests/engine/retainLoadout.ts",
+        "exports": [
+            "unnotedCounts",
+            "retainGearAndFood"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/quests/defs/tbwt/loadout.py",
+        "anchor": "def retain_loadout(",
+        "reason": "TBWT and Watchtower retain their quest-specific unnoted/gear/food policies, not a new general facade."
+    },
+    {
+        "module": "api/ai/quests/engine/snapshotItems.ts",
+        "exports": [
+            "cachedBankId",
+            "inventoryAndBankCount",
+            "hasName",
+            "wornName",
+            "bankedItem",
+            "wornItem",
+            "heldOrBankedItem",
+            "heldOrWornItem",
+            "countHeldItems"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/quests/engine/types.py",
+        "anchor": "class QuestSnapshot:",
+        "reason": "Local quest consumers query snapshot maps/sets directly or use held_id/banked_id; these extraction wrappers are not public Python aliases."
+    },
+    {
+        "module": "api/ai/quests/food.ts",
+        "exports": [
+            "questFoodNames"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/quests/defs/tbwt/loadout.py",
+        "anchor": "def food_names(",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "api/ai/quests/journalReader.ts",
+        "exports": [
+            "questProgressAt"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/quests/engine/types.py",
+        "anchor": "class QuestProgress:",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "api/ai/quests/journalReader.ts",
+        "exports": [
+            "readQuestJournal"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/quests/defs/fremenniktrials/journal.py",
+        "anchor": "def read_fremennik_progress(",
+        "reason": "Journal readers remain quest-specific, including modal cleanup and last-good recovery."
+    },
+    {
+        "module": "api/ai/quests/journalText.ts",
+        "exports": [
+            "matchJournal"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/quests/defs/fremenniktrials/journal.py",
+        "anchor": "def parse_fremennik_journal(",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "api/ai/quests/nails.ts",
+        "exports": [
+            "steelBarsForNails"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/quests/defs/dragonslayer/__init__.py",
+        "anchor": "math.ceil(need / 2)",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "api/ai/quests/tieredGear.ts",
+        "exports": [
+            "selectTieredGear"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/quests/defs/ikov/gear.py",
+        "anchor": "def best_in_bank(",
+        "reason": "Quest-specific tiered selection keeps refused gear and occupied-slot behavior."
+    },
+    {
+        "module": "api/bank/Banking.ts",
+        "exports": [
+            "openNearestBank"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/bank.py",
+        "anchor": "def open_bank_access(",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "api/bank/bankOps.ts",
+        "exports": [
+            "withdrawXOpIndex"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/bank.py",
+        "anchor": "def withdraw_op(",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "api/bank/bankSortRules.ts",
+        "exports": [
+            "matchedCategory"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/banksort.py",
+        "anchor": "def _rule_for(",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "api/bot/AgilityCourseBot.ts",
+        "exports": [
+            "AgilityCourseBot"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/agility_course.py",
+        "anchor": "def advance_course(",
+        "reason": "Shared course operations plus course-specific controllers replace the browser base class."
+    },
+    {
+        "module": "api/combat/hunting/HuntingBot.ts",
+        "exports": [
+            "HuntingBot"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/hunting/combat.py",
+        "anchor": "class Fight(",
+        "reason": "Native TaskBot consumers compose shared hunting tasks; no matching browser base class is needed."
+    },
+    {
+        "module": "api/crafting/rideSpinningWheel.ts",
+        "exports": [
+            "rideSpinningWheel"
+        ],
+        "implementation": "scripts/bots/flax_spinner.py",
+        "anchor": "class Spin(",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "api/firemaking/LightFire.ts",
+        "exports": [
+            "waitForFireSpace"
+        ],
+        "implementation": "scripts/bots/firemaker.py",
+        "anchor": "self.status = 'waiting for a clear lane'",
+        "reason": "The local loop rechecks a legal lane every tick and yields for pending events."
+    },
+    {
+        "module": "api/game/Game.ts",
+        "exports": [
+            "waitForPlayerTile"
+        ],
+        "implementation": "scripts/bots/aio_quester.py",
+        "anchor": "lambda: game.ingame() and game.tile() is not None",
+        "reason": "Bot startup uses execution.delay_until on login/tile availability directly."
+    },
+    {
+        "module": "api/magic/BankMagicBot.ts",
+        "exports": [
+            "BankMagicBot"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/bank_magic.py",
+        "anchor": "def recipe_batch(",
+        "reason": "Shared fuel/batch functions plus explicit Alcher/Superheater tasks replace class inheritance."
+    },
+    {
+        "module": "api/magic/alchemy.ts",
+        "exports": [
+            "HIGH_ALCH_RATE",
+            "LOW_ALCH_RATE",
+            "HIGH_ALCH_LEVEL",
+            "LOW_ALCH_LEVEL",
+            "HIGH_ALCH_SPELL",
+            "LOW_ALCH_SPELL",
+            "SPELL_HIGH",
+            "SPELL_LOW",
+            "resolveAlchSpell",
+            "alchValueOf",
+            "ALCH_FODDER_OBJS",
+            "CUSTOM_ALCH_KEY",
+            "ALCH_ITEMS",
+            "customAlchItem",
+            "DEFAULT_ALCH_ITEMS",
+            "alchItem",
+            "selectedAlchItems",
+            "nextAlchTarget"
+        ],
+        "implementation": "scripts/bots/alcher.py",
+        "anchor": "ALCH_ITEMS = _alch_items()",
+        "reason": "Alcher owns the catalog and selectors; AccountLeveler imports that same owner."
+    },
+    {
+        "module": "api/magic/alchemy.ts",
+        "exports": [
+            "HIGH_ALCH_FIRES",
+            "LOW_ALCH_FIRES"
+        ],
+        "implementation": "scripts/bots/alcher.py",
+        "anchor": "'use_fire_runes':",
+        "reason": "Existing Alcher fuel selection uses five fires for High and three for Low."
+    },
+    {
+        "module": "api/magic/fireStaves.ts",
+        "exports": [
+            "NATURE_RUNE"
+        ],
+        "implementation": "scripts/bots/alcher.py",
+        "anchor": "NATURE_RUNE = 'Nature rune'",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "api/magic/superheat.ts",
+        "exports": [
+            "MAGIC_REQUIRED",
+            "SUPERHEAT_SLOTS",
+            "barsPerTrip"
+        ],
+        "implementation": "scripts/bots/superheater.py",
+        "anchor": "def bars_per_trip(",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "api/magic/superheat.ts",
+        "exports": [
+            "SUPERHEAT_FIRES",
+            "superheatBatchSize"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/bank_magic.py",
+        "anchor": "def recipe_batch(",
+        "reason": "Superheater supplies four-fire fuel/slot budgets to funded_casts and recipe_batch; P5 specs cover short stock."
+    },
+    {
+        "module": "api/map/regions.ts",
+        "exports": [
+            "inWestArdougne"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/quests/defs/biohazard/areas.py",
+        "anchor": "def bio_area(",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "api/market/catalog.ts",
+        "exports": [
+            "normalizeItemName"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/market/catalog.py",
+        "anchor": "def _exactish(",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "event/webwalk/geometry/localReach.ts",
+        "exports": [
+            "localReachProbe"
+        ],
+        "implementation": "src/Game/Map/PathFinder.cpp",
+        "anchor": "PathFinder::",
+        "reason": "Native path/reachability probes retain native collision ownership."
+    },
+    {
+        "module": "data/bankStandCoordinates.ts",
+        "exports": [
+            "BANK_STAND_COORDINATES"
+        ],
+        "implementation": "data/nav/banks.json",
+        "anchor": "3253",
+        "reason": "The validated bank graph is the shared bank source; retain local corrected approaches and script-specific overrides."
+    },
+    {
+        "module": "data/bows.ts",
+        "exports": [
+            "BOW_TIERS"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/catalogs/_production.py",
+        "anchor": "BOW_TIERS =",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "data/dragonhide.ts",
+        "exports": [
+            "DRAGONHIDE_SLOTS",
+            "DRAGONHIDE_TIERS"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/catalogs/_production.py",
+        "anchor": "DRAGONHIDE_TIERS =",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "data/cookSurfaceSearch.ts",
+        "exports": [
+            "findCookSurface"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/catalogs/tables.py",
+        "anchor": "def nearest_cook_surface(",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "data/eligibleItems.ts",
+        "exports": [
+            "eligibleItems"
+        ],
+        "implementation": "scripts/bots/gem_cutter.py",
+        "anchor": "def eligible_gems(",
+        "reason": "GemCutter and HerbCleaner retain their own sorted eligibility policies over their canonical catalogs."
+    },
+    {
+        "module": "data/fishingMethods.ts",
+        "exports": [
+            "FISH_RECIPES"
+        ],
+        "implementation": "scripts/bots/account_leveler/catalog.py",
+        "anchor": "FISH = [",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "data/gatheringLocations.ts",
+        "exports": [
+            "normalizeGatherRadius"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/catalogs/gathering.py",
+        "anchor": "def resolve_camp_radius(",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "data/gems.ts",
+        "exports": [
+            "gemById",
+            "gemByUncutId",
+            "gemByCutId"
+        ],
+        "implementation": "scripts/bots/gem_cutter.py",
+        "anchor": "def gem_by_uncut_id(",
+        "reason": "GEMS is the local source; uncut lookup is callable, other consumers query cut_id directly. No unused wrapper API is promised."
+    },
+    {
+        "module": "data/herbloreSecondarySources.ts",
+        "exports": [
+            "DRAGONFIRE_SHIELD",
+            "SECONDARY_SOURCES",
+            "secondarySourceByName",
+            "secondarySourceById"
+        ],
+        "implementation": "scripts/bots/herblore_secondaries.py",
+        "anchor": "SECONDARIES = [",
+        "reason": "The secondary-gathering catalog is distinct from potion recipes; name/id queries use these same rows."
+    },
+    {
+        "module": "data/herbs.ts",
+        "exports": [
+            "POTION_HERBS",
+            "potionHerbByName"
+        ],
+        "implementation": "scripts/bots/potion_maker.py",
+        "anchor": "def herb_by_name(",
+        "reason": "PotionMaker owns unfinished-potion IDs; cleaned/grimy gathering HERBS is a different projection."
+    },
+    {
+        "module": "data/itemIndex.ts",
+        "exports": [
+            "ITEMS_BY_ID",
+            "ITEMS_BY_OBJ",
+            "ITEMS_BY_NAME"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/catalogs/tables.py",
+        "anchor": "def item_db(",
+        "reason": "Local consumers build ID/obj/name projections over the lazy canonical item database; live cache availability stays native."
+    },
+    {
+        "module": "data/miningRocks.ts",
+        "exports": [
+            "CLAY_ROCK_IDS",
+            "IRON_ROCK_IDS",
+            "COAL_ROCK_IDS"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/catalogs/mining.py",
+        "anchor": "ROCK_TYPES =",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "data/pickaxes.ts",
+        "exports": [
+            "createPickaxes"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/catalogs/tools.py",
+        "anchor": "PICKAXES = [",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "data/potionIngredientByName.ts",
+        "exports": [
+            "potionIngredientByName"
+        ],
+        "implementation": "scripts/bots/potion_maker.py",
+        "anchor": "def herb_by_name(",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "data/potionSecondaries.ts",
+        "exports": [
+            "POTION_SECONDARIES",
+            "potionSecondaryByName"
+        ],
+        "implementation": "scripts/bots/potion_maker.py",
+        "anchor": "def secondary_by_name(",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "data/restockQuantity.ts",
+        "exports": [
+            "restockQuantity"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/catalogs/tools.py",
+        "anchor": "def tool_restock_plan(",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "data/runeLegs.ts",
+        "exports": [
+            "selectRuneLegs"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/quests/_rune_legs.py",
+        "anchor": "def quest_rune_legs(",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "data/smelting.ts",
+        "exports": [
+            "oresPerBar",
+            "oreQuantities",
+            "primaryOre",
+            "barsSmeltable"
+        ],
+        "implementation": "scripts/bots/superheater.py",
+        "anchor": "def withdraw_set(",
+        "reason": "Furnace and spell adapters share generated SMELTING_RECIPES; existing functions retain their calling conventions."
+    },
+    {
+        "module": "data/tannedLeather.ts",
+        "exports": [
+            "TANNED_LEATHER_IDS"
+        ],
+        "implementation": "scripts/bots/leather_crafter.py",
+        "anchor": "LEATHERS = {",
+        "reason": "Existing local consumer implements this operation; wrapper extraction is not required."
+    },
+    {
+        "module": "api/bank/BankTeleport.ts",
+        "exports": [
+            "BankTeleport"
+        ],
+        "implementation": "src/Script/Stdlib/rs2004/bank_teleport.py",
+        "anchor": "def depart(",
+        "reason": "Shared departure/stock/cast functions replace the browser BankTeleport object."
     }
 ]

@@ -2,6 +2,7 @@
 thirdparty/rs2b0t)."""
 
 from rs2004.catalogs import ToolTier, best_from_tiers
+from rs2004.catalogs._production import BOW_TIERS
 
 RANGED_REQUIRED = 40
 ENTRY_FEE = 200
@@ -36,15 +37,7 @@ MERCHANT_STAND = Tile(2659, 3430, 0)
 SEERS_BANK = Tile(2725, 3491, 0)
 TARGETS = [Tile(2679, 3426, 0), Tile(2679, 3428, 0), Tile(2681, 3425, 0), Tile(2681, 3427, 0), Tile(2682, 3425, 0)]
 
-BOWS = [
-    ToolTier('Magic shortbow', 50), ToolTier('Magic longbow', 50),
-    ToolTier('Yew shortbow', 40), ToolTier('Yew longbow', 40),
-    ToolTier('Maple shortbow', 30), ToolTier('Maple longbow', 30),
-    ToolTier('Willow shortbow', 20), ToolTier('Willow longbow', 20),
-    ToolTier('Oak shortbow', 5), ToolTier('Oak longbow', 5),
-    ToolTier('Shortbow', 1), ToolTier('Longbow', 1),
-]
-
+BOWS = [ToolTier(row['name'], row['level']) for row in BOW_TIERS]
 _BOW_NAMES = set([b.name.lower() for b in BOWS])
 
 

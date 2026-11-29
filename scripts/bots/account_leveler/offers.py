@@ -69,19 +69,13 @@ def supply_offer(name):
 
 def primary_offer(name):
     if name in ['Staff of air', 'Staff of fire']:
+        shop = SHOP_DB['staffshop']
+        item = [row for row in shop.items if row.name == name][0]
         return Record({
             'keeper': 'Zaff',
             'tile': Record({'x': 3203, 'z': 3433, 'level': 0}),
-            'shop': Record({'sell': 1000, 'delta': 20}),
-            'item': Record({
-            'obj': 'staff_of_fire' if name == 'Staff of fire' else 'staff_of_air',
-            'name': name,
-            'baseline': 2,
-            'restock_ticks': 1000,
-            'cost': 1500,
-            'stackable': False,
-            'members': False,
-        }),
+            'shop': shop,
+            'item': item,
         })
     _v3 = (shop_offers(name) or [None])[0]
     return (_v3 if _v3 is not None else None)

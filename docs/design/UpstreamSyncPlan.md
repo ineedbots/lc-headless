@@ -26,7 +26,12 @@ Review their constituent behavior and tests rather than treating each as one por
 The inventory covers commit subjects and changed paths; the work packages below
 identify the behavioral comparisons and acceptance still needed.
 
-This is an implementation proposal. It does not advance the implemented API or
+P1–P9 selected source work is implemented; the append-only phase checkpoints
+below retain their original status at the time of each delivery. The final
+[catalog audit](UpstreamSyncCatalogAudit.md) records all original findings and
+commit dispositions. Aggregate coverage acceptance remains pending #85, which
+the user explicitly excluded from this final phase. This does not advance the
+implemented API or
 the [navigation data baseline](../../data/nav/README.md), and it does not claim
 behavioral parity with the new endpoint. Later upstream commits belong to a new
 review range. GitHub Issues remain the execution backlog: search existing open
@@ -120,7 +125,8 @@ quest work and P4/P5 implementations are recorded below. P3-P5's
 selected behavior scopes are implemented and validated, including cross-platform,
 real-cache, script coverage and prepared-account live checks. P6 implementation
 is complete, with platform and paired live checks passed; full script coverage
-acceptance remains pending the aggregate timeout tracked in #85. P7 and P8 implementation and documented automated/prepared live checks are complete. P9 remains pending, and the implemented/data baseline stays at the previous endpoint.
+acceptance remains pending the aggregate timeout tracked in #85. P7 and P8 implementation and documented automated/prepared live checks are complete. P9 catalog/audit implementation is complete, with its validation closeout below;
+#85 remains pending and the implemented/data baseline stays at the previous endpoint.
 This is selective acceptance, not full upstream parity.
 
 | Package | Deliverable | Dependencies | Suggested PR split |
@@ -1388,3 +1394,37 @@ hashes, fixture correction and recovery failures are retained in
 
 P8's selected implementation and validation gates are complete. P9, #85 and #167
 remain pending; #166 stays open. No overall API/navigation baseline advances.
+
+
+## P9 catalog and audit closeout (2026-11-29)
+
+P8 was committed as `11533df`. P9 finishes the selected pinned-range source
+review: every original 205 audit finding has a recorded disposition, all 213
+commit SHAs are verified, and all 75 upstream bot folders map to 78 local
+entrypoints with checked BOT registrations/re-exports. Exact anchored native/
+Python replacements and narrow browser exclusions leave `coverage.py --all`
+and `--bots` reporting nothing missing. See the
+[final catalog audit](UpstreamSyncCatalogAudit.md).
+
+Generated bow/dragonhide/smelting rows now have shared local consumers. Zaff's
+two missing exported shops match the local engine and supply AccountLeveler's
+existing staff offers without duplicated stock/price rows. All seven retained
+catalog/market outputs match the reviewed candidate semantically; all five
+navigation exports remain byte-identical. The selective exporter records its
+source SHA and refuses modified source tables.
+
+Windows Release passes 1,051/1,051 (107.02 s, four workers); Linux Release passes
+1,060/1,060 (621.60 s, serial), with all three revision caches supplied. Focused
+Debug/Release, full dialect lint, Windows port-tool tests and Linux audit-tool
+tests pass. Focused tracing covers the new production data 66/66 and changed
+shops 2,242/2,242, both 100%. No C++ source changed. Exact source provenance and
+rejected setup runs remain in
+[the validation record](../../e2e/VALIDATION.md#upstream-p9-catalog-and-audit-validation-2026-11-29).
+
+P1–P9 selected source work and P9's validation gates are complete. Per the user's
+explicit boundary, work to complete #85 was not undertaken: aggregate coverage
+acceptance remains pending, #167 is separate, and #166 stays open. The reviewed
+endpoint is `2fb49e8a`; implemented API and navigation regeneration baselines remain at
+`27e57fa3` with the documented selective overlays. No full upstream parity,
+new live acceptance, push, PR or merge is claimed. The owned validation container
+is stopped and all owned test/client processes ended.

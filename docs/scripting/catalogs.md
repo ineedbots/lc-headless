@@ -14,6 +14,13 @@ Each part is also a module of its own, such as `rs2004.catalogs.tools`; `rs2004.
 
 Item, NPC and scenery names in the tables are the 289 cache's, and a test checks every one against it. Something added after revision 225 or 274 doesn't exist on those servers.
 
+Bow/dragonhide tiers and furnace/Superheat ingredient ratios share generated
+production rows; bot settings and public adapter functions retain their existing
+forms. The shop catalog includes both Zaff inventories, with Battlestaff only
+in the members inventory. AccountLeveler uses those shared stock/price rows for
+its existing staff offers. See the [catalog audit](../design/UpstreamSyncCatalogAudit.md#catalog-owners-and-provenance)
+for source ownership, pinned provenance and regeneration.
+
 - [Records](#records)
 - [Tools](#tools)
 - [Getting tools](#getting-tools)
