@@ -249,4 +249,3 @@ validation limits are recorded in the phase audits and
 | [f82ba8ef](https://github.com/rs2b2t/rs2b0t/commit/f82ba8ef87e5f76c62073e543617a1a51e1997a1) | Share the chest fixture across the three Bank.openNearestAccess scenarios (#1424) | Exclude | Upstream-only fixture/test organization; use relevant behavioral cases with the planned packages. |
 | [58528bf2](https://github.com/rs2b2t/rs2b0t/commit/58528bf2f97edeeca2abd7d5a92b58a3e8c95513) | Use the same PriceBook and PriceRow types for storage and orderbook transfers (#1427) | Exclude | Shared JavaScript/TypeScript PriceBook declarations; no new runtime behavior for native storage. |
 | [2fb49e8a](https://github.com/rs2b2t/rs2b0t/commit/2fb49e8a2a6f40878d7d68e4567eab09fe24a640) | Share canvas setup across the three isolated client rendering fixtures (#1428) | Exclude | Upstream-only fixture/test organization; use relevant behavioral cases with the planned packages. |
-
