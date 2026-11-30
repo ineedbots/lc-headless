@@ -1,3 +1,4 @@
+from rs2004.execution import event_signal
 # Picks flax at the Seers' field and/or spins it at the wheel upstairs into bow strings, banking between:
 # rs2b0t's FlaxAIO (MIT, see thirdparty/rs2b0t). With both on it picks a full pack, spins it, and banks the strings.
 
@@ -391,7 +392,7 @@ class SpinTask(Task):
         idle = 0
         bot.log(f"riding the wheel with {last} '{FLAX_NAME}'")
         while fibre_count() > 0:
-            if chat_dialog.can_continue() or not on_level(1):
+            if chat_dialog.can_continue() or event_signal.pending() or not on_level(1):
                 return
             yield from execution.delay_ticks(1)
             now = fibre_count()

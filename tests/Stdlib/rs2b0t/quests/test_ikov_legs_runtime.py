@@ -29,6 +29,17 @@ def land(scene, at):
 
 def world():
     scene = Scene(IKOV_TILE.SOUTH_GATE_NORTH)
+    def equip_id(id):
+        if any([item.id == id for item in scene.worn]):
+            return True
+        rows = [item for item in scene.pack if item.id == id]
+        if not rows:
+            return False
+        scene.pack.remove(rows[0])
+        scene.worn.append(rows[0])
+        return True
+        yield
+    spy_on(equipment, 'equip_by_id', impl=equip_id)
     spy_on(game, 'weight', returns=-2)
     spy_on(game, 'set_combat_mode', returns=None)
     spy_on(game, 'set_auto_retaliate', returns=None)
@@ -447,7 +458,7 @@ def arming_and_sweeping():
     scene = world()
     expect(run_wait(fight.nock_arrows())).to_be(False)
     expect(run_wait(fight.arm_for_the_warrior(scene.log))).to_be(False)
-    scene.item(1, IKOV_NAME.YEW_SHORTBOW)
+    scene.item(IKOV_OBJ.YEW_SHORTBOW, IKOV_NAME.YEW_SHORTBOW)
     expect(run_wait(fight.arm_for_the_warrior(scene.log))).to_be(False)
     scene.item(2, IKOV_NAME.ICE_ARROWS, count=5)
     expect(run_wait(fight.arm_for_the_warrior(scene.log))).to_be(True)

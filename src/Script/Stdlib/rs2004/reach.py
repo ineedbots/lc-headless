@@ -19,7 +19,7 @@ from rs2004.entities import local_tile, locs, npcs
 from rs2004.geometry import Tile
 from rs2004.messages import CANT_REACH, game_messages
 
-__all__ = ['reach', 'is_openable_barrier', 'is_open_barrier_leaf', 'open_op', 'close_op', 'talk_op', 'toward_dest']
+__all__ = ['reach', 'find_scene_target', 'is_openable_barrier', 'is_open_barrier_leaf', 'open_op', 'close_op', 'talk_op', 'toward_dest']
 
 # Holy Grail's Fisher King sits behind one such door.
 SHAPE_WALL_DIAGONAL = 9
@@ -33,6 +33,17 @@ LOC_SCENE_MS = 3000
 DOOR_OPEN_MS = 5000
 STAND_TIMEOUT_MS = 90000
 DOOR_WALK_TIMEOUT_MS = 30000
+
+
+def find_scene_target(read, max_ticks=2):
+    """Finds a scene target now, retrying once per tick up to max_ticks. Use with yield from."""
+    target = read()
+    for tick in range(max_ticks):
+        if target is not None:
+            break
+        yield from execution.delay_ticks(1)
+        target = read()
+    return target
 
 
 def _first_starting(actions, prefix):

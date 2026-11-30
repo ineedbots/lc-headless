@@ -73,6 +73,9 @@ class _ModuleBot(LoopingBot):
     def recovery_anchor(self):
         return self._module_or('recovery_anchor', None)
 
+    def stall_details(self):
+        return self._module_or('stall_details', '')
+
 
 def make_settings(text):
     import json
@@ -328,10 +331,13 @@ def upkeep():
 
 
 def _recover():
-    outcome = yield from _upkeep.recover(bot, _stall_minutes, lambda message: log(message))
+    elapsed = (_core.step_time() - _upkeep.stall_guard.last_progress) // _upkeep.MINUTE_MS
+    minutes = max(_stall_minutes, elapsed)
+    reason = _upkeep.stall_reason(bot, minutes)
+    outcome = yield from _upkeep.recover(bot, minutes, lambda message: log(message), reason)
     if outcome == 'restart':
         _upkeep.recovery_hints.pending_recovery = True
-        restart('the stall guard restarted the bot')
+        restart(reason)
     else:
         _upkeep.stall_guard.reset(_core.step_time())
 

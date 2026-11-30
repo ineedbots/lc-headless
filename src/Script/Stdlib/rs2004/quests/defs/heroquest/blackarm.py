@@ -3,6 +3,7 @@
 import _core
 from rs2004 import execution
 from rs2004.catalogs.record import Record
+from rs2004.catalogs.tasks import sustain
 from rs2004.dialogue import chat_dialog, modals
 from rs2004.entities import ground_items, locs, npcs
 from rs2004.execution import event_signal
@@ -91,6 +92,46 @@ def take_keyring(log):
     return took
 
 
+def blocking_guard():
+    grip = npcs.query().where(lambda n: n.id == HERO_NPC.GRIP).nearest()
+    if grip is None:
+        return None
+    at = grip.tile()
+    if at.x != HERO_TILE.GRIP_LURE.x or at.z >= HERO_TILE.GRIP_LURE.z:
+        return None
+
+    def blocks(npc):
+        tile = npc.tile()
+        return (npc.id == HERO_NPC.PIRATE_GUARD and tile.level == at.level
+                and tile.x == at.x and at.z < tile.z <= HERO_TILE.GRIP_LURE.z)
+
+    return npcs.query().action('Attack').where(blocks).within(8).nearest()
+
+
+def clear_lure_guard(guard, log):
+    index = guard.index
+    # The cabinet still needs a different guard within four tiles after combat.
+    witnesses = npcs.query().where(lambda n: n.id == HERO_NPC.PIRATE_GUARD and n.index != index).within(4).results()
+    if not witnesses:
+        log('lure: cannot clear the only nearby cabinet guard')
+        return False
+    yield from modals.close_if_open()
+    log(f'lure: clearing pirate guard blocking Grip at {guard.tile()}')
+    deadline = _core.step_time() + 40000
+    while _core.step_time() < deadline:
+        if event_signal.pending():
+            return False
+        yield from sustain.run()
+        target = npcs.query().where(lambda n: n.id == HERO_NPC.PIRATE_GUARD and n.index == index).within(12).nearest()
+        if target is None:
+            return True
+        if game.facing() != ('npc', index) and not target.interact('Attack'):
+            return False
+        yield from execution.delay_ticks(1)
+    log('lure: blocking pirate guard survived the recovery window')
+    return False
+
+
 # Why: `snipable_wall` (blockrange=no) seals the side room, so the rival shoots Grip through the arrow slit and reaches him only while the drinks cabinet has walked him onto that row.
 # Why: `summon_grip` walks him 6 tiles and `npc_setmode(null)` turns him round 6 ticks later, so the loop re-runs the cabinet's Search every pass.
 def lure_grip_and_take_keyring(log):
@@ -116,6 +157,15 @@ def lure_grip_and_take_keyring(log):
         # Why: a Grip already on the row needs no second summon, and re-clicking spends every tick on a dialogue the rival's shot needs.
         if grip_on_the_row():
             yield from execution.delay_until(lambda: keyring_on_floor() is not None or not grip_on_the_row(), LURE_HOLD_MS)
+            continue
+        blocker = blocking_guard()
+        if blocker is not None:
+            cleared = yield from clear_lure_guard(blocker, log)
+            if not cleared:
+                return False
+            approached = yield from traversal.walk_resilient(HERO_TILE.CABINET_STAND, radius=0, attempts=2, timeout_ms=30000, log=log)
+            if not approached:
+                return False
             continue
         # Why: the cabinet is 2 locs, `gripcbshut` becomes `gripcbopen` for 500 ticks, and both run `summon_grip`, one under Open and one under Search.
         cupboard = locs.query().where(lambda l: l.id == HERO_LOC.CABINET_OPEN or l.id == HERO_LOC.CABINET_SHUT).within(8).nearest()

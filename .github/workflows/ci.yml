@@ -51,7 +51,7 @@ jobs:
         run: python -I tools/quality/format.py
 
       - name: Check pocketpy source and runtime specs
-        run: python -I tools/port/lint.py src/Script/Stdlib scripts tests/Stdlib e2e/scripts e2e/phase16/scripts e2e/phase17a/scripts e2e/phase17b/scripts e2e/phase17g/scripts
+        run: python -I tools/port/lint.py src/Script/Stdlib scripts tests/Stdlib e2e/scripts e2e/navigation/scripts e2e/phase16/scripts e2e/phase17a/scripts e2e/phase17b/scripts e2e/phase17g/scripts
 
   coverage:
     name: Native and stdlib coverage (Linux x64)

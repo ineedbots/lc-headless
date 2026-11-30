@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/murder/poison.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.dialogue import chat_dialog
@@ -30,8 +31,11 @@ def investigate(loc, log):
     _w2 = yield from traversal.walk_resilient(loc.near, radius=1, attempts=3, timeout_ms=90000, log=log)
     if not (_w2):
         return False
-    yield from settle_scene()
-    target = locs.query().where(lambda l: l.id == loc.id).action('Investigate').within(6).nearest()
+    def find_target():
+        scene_value = loc
+        return locs.query().where(lambda l: l.id == scene_value.id).action('Investigate').within(6).nearest()
+
+    target = yield from find_scene_target(find_target)
     if not target:
         log(f'murder: no {loc.name} at ({loc.near.x},{loc.near.z})')
         return False

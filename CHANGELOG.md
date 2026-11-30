@@ -2,10 +2,56 @@
 
 ## 1.0.0
 
+- Share market quote/appraisal eligibility and complete-set limits, support rune
+  plateskirt sets, retain MarketMaker's float during batch deposits, and verify
+  MarketDumper's batched goods, confirmation and exact payment receipt.
+
 This is the first 1.0 release for the project. Publish after the release commit
 is promoted to `master` and its CI checks pass.
 
 ### Highlights
+
+- Fix LLVM native coverage mappings for credential and proxy serializers while
+  preserving configuration defaults and JSON conversion behavior.
+
+- Schedule embedded Python specs by file and make account policy deadline tests
+  deterministic with per-account monotonic time; retain real networking timers.
+
+- Finish the pinned upstream export/bot audit, consolidate bow and smelting
+  tables across their consumers, and share exported Zaff stock with AccountLeveler.
+
+- Add the self-supplied Shades of Mort'ton minigame bot: serum and temple work,
+  sacred oil and magic pyres, tiered shade/key progression, silver chests,
+  protected loot processing and bank restocking, with headless progress reports.
+
+- Extend AccountLeveler targets through 70, select banked utility magic and bones,
+  stock melee potions by doses, prepare hard-clue requirements, avoid persistent
+  crowds, and add opt-in exact Seers supply purchases and surplus production/sales.
+
+- Complete selected upstream production/travel fixes: exact smithing tools and
+  chainbody costs, final carried bow strings, bounded potion batches, optional
+  fire-rune magic, full-pack gathering recovery, intact Brimhaven plank rows,
+  shared lap bookkeeping and Solo/Law runecrafting.
+
+- Add minimum melee training, target-aware dragon style, shared autocast/eating
+  actions, optional AutoFighter boost potions and verified bank-spell travel.
+- Improve fighter target recovery and FireGiant attacker selection; add optional
+  clue prerequisite handoff, final retry and safe discard cooldown.
+
+- Recover resumed quest supplies, use eligible Ikov bows and owned rune-leg
+  alternatives, and confirm Death Plateau drinks, dice outcomes, mechanisms and
+  hut entry. Keep bounded Chronozon and paired Hero's Quest recovery.
+
+- Add batched local reachability checks and enforce explicit walked-step limits.
+- Hand off world routes on the first acknowledged arrival tick near destinations
+  and transport approaches.
+
+- Add exact-ID bank deposits and equipping, optional bounded deposit batches,
+  and correct route selection when a cheaper shortcut competes with a teleport.
+- Resume acknowledged dialogue, shop and handoff actions sooner, wait for delayed
+  scene targets and staff tabs, and include bot context in stall restart reasons.
+- Enforce Champions' Guild quest-point gates and exact door landings, and recover
+  from failed Brimhaven Dungeon agility crossings with bounded retries.
 
 - Subscribe to live account progress reports over the optional HTTP listener's
   WebSocket endpoint, with snapshots, filters and bounded delivery.

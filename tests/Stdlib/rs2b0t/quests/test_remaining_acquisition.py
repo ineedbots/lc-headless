@@ -197,7 +197,7 @@ def bridge_equipment():
     state.inv_ids = {ikov.IKOV_OBJ.YEW_SHORTBOW: 1, 379: 8}
     state.inv = {'lobster': 8}
     state.worn = set()
-    expect(ikov.war_kit_step(state)).to_be(None)
+    expect(ikov.war_kit_step(state).name).to_be('shoot the Fire Warrior of Lesarkus')
     state.bank = {'ice arrows': 100}
     expect(ikov.war_kit_step(state).items[0]['qty']).to_be(min(100, ikov.ARROWS_WANTED))
 

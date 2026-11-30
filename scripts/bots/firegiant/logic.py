@@ -154,3 +154,7 @@ BARREL_EXIT = 'Barrel (free)'
 EXIT_OPTIONS = [BARREL_EXIT] + list(ESCAPE_TELES.keys())
 # Ardougne West, 118 tiles from the wash-up.
 BARREL_BANK = Tile(2616, 3332, 0)
+
+
+def must_resupply(has_food, bank_known_empty, need_supplies, supply_known_empty):
+    return (not has_food and not bank_known_empty) or (need_supplies and not supply_known_empty)

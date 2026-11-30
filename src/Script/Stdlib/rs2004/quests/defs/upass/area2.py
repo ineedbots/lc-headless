@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/upass/area2.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004.catalogs.record import Record
 from rs2004.entities import npcs
 from rs2004.game import game
@@ -44,8 +45,7 @@ def drop_boulder(log):
     _w6 = yield from walk_to(UP_TILE.BOULDER, 2, log)
     if not (_w6):
         return False
-    yield from settle_scene()
-    boulder = npcs.query().where(lambda npc: npc.id == UP_NPC.BOULDER).within(10).nearest()
+    boulder = yield from find_scene_target(lambda: npcs.query().where(lambda npc: npc.id == UP_NPC.BOULDER).within(10).nearest())
     railing = ([item for item in inventory.items() if item.id == UP_ITEM.RAILING.id] or [None])[0]
     # Why: no boulder and a smashed cage means the job is done; the stage moved and the journal didn't.
     if not boulder and loc_by_id(UP_LOC.UNICORN_CAGE, None, 16) is not None:

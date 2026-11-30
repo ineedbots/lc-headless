@@ -1,5 +1,6 @@
 #include "pch.hpp"
 #include "Game/Nav/Type/NavRequires_s.hpp"
+#include "Game/Nav/Type/NavState_s.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -16,6 +17,10 @@ TEST_CASE("Every navigation restriction marks an edge as gated", "[NavRequiremen
     SECTION("free slots, even zero")
     {
         requirement.freeSlots = 0;
+    }
+    SECTION("quest points, even zero")
+    {
+        requirement.minQuestPoints = 0;
     }
     SECTION("skills")
     {
@@ -67,6 +72,19 @@ TEST_CASE("Navigation checks membership and free slot thresholds", "[NavRequirem
     CHECK(requirement.Check(state) == "need 2 free inventory slots (have 1)");
     state.freeSlots = 2;
     CHECK_FALSE(requirement.Check(state).has_value());
+}
+
+TEST_CASE("Navigation quest point gates reject unknown and insufficient state", "[NavRequirements]")
+{
+    const auto requirement = NavRequires_s{.minQuestPoints = 32};
+    auto state = NavState_s{};
+    CHECK(requirement.Check(state) == "need 32 quest points (have 0)");
+    state.questPoints = 31;
+    CHECK(requirement.Check(state) == "need 32 quest points (have 31)");
+    state.questPoints = 32;
+    CHECK_FALSE(requirement.Check(state));
+    state.questPoints = 33;
+    CHECK_FALSE(requirement.Check(state));
 }
 
 TEST_CASE("Navigation skills and supplies use case insensitive names and exact thresholds", "[NavRequirements]")

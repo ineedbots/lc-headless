@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/fightarena/legs.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs._items import ITEM_DB
 from rs2004.catalogs.tasks import sustain
@@ -69,8 +70,7 @@ def search_chest(log):
     if not (_w3):
         log("could not stand north of the guards' chest")
         return False
-    yield from settle_scene()
-    shut = locs.query().name(FA_LOC.CHEST).action('Open').within(4).nearest()
+    shut = yield from find_scene_target(lambda: locs.query().name(FA_LOC.CHEST).action('Open').within(4).nearest())
     if shut:
         shut.interact('Open')
         yield from execution.delay_ticks(2)
@@ -140,8 +140,11 @@ def open_loc_by_id(loc_id, near, log):
     _w9 = yield from walk_exactly(near, log)
     if not (_w9):
         return False
-    yield from settle_scene()
-    door = locs.query().where(lambda l: l.id == loc_id).action('Open').within(6).nearest()
+    def find_target():
+        scene_value = loc_id
+        return locs.query().where(lambda l: l.id == scene_value).action('Open').within(6).nearest()
+
+    door = yield from find_scene_target(find_target)
     if not door:
         log(f'no loc {loc_id} offering Open at ({near.x},{near.z})')
         return False
@@ -196,8 +199,7 @@ def unlock_jeremy(log):
     _w18 = yield from walk_exactly(FA_TILE.JEREMY_DOOR_STAND, log)
     if not (_w18):
         return False
-    yield from settle_scene()
-    door = locs.query().where(lambda l: l.id == FA_LOC.JEREMY_DOOR).within(6).nearest()
+    door = yield from find_scene_target(lambda: locs.query().where(lambda l: l.id == FA_LOC.JEREMY_DOOR).within(6).nearest())
     keys = ([item for item in inventory.items() if item.id == FA_OBJ.KEYS] or [None])[0]
     if not door or not keys:
         log('no Jeremy gate in reach, or no cell keys held')

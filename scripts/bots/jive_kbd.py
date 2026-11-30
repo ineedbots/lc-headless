@@ -8,6 +8,8 @@ import time
 from bots.jivekbd.entry import enter_kbd_lair, leave_kbd_lair
 from bots.jivekbd.logic import ANTIPOISON_DOSES, POISONED, antipoison_plan, dose_to_drink
 from bots.jivekbd.sites import KBD_LAIR, KBD_ROUTE, SITE_OPTIONS, site_for
+from rs2004.bank import configured_loot_names
+from rs2004.combat_tasks import ArmAutocast as SharedArmAutocast, eat_selected_food
 from rs2004.catalogs import LOADOUT_SETTING, SPELL_DB, STAFFS, ContinueDialog, DeathRecovery, Record, casts_available, drop_db, food_count
 from rs2004.catalogs import food_forms, food_heal_amount, is_food_item, script_food, should_eat_to_use_food, sustain
 from rs2004.hunting import LOOT_GUARD, SHIELD, BankOpts, Fight, HoldSafespot, Retreat, WalkToSpot, bank_routine, escape_runes_for, guarded
@@ -170,32 +172,9 @@ class GearEquip(Task):
             bot.log(f'could not equip {item}. Retrying in {ASSERT_RETRY_MS // 1000}s.')
 
 
-class ArmAutocast(Task):
+class ArmAutocast(SharedArmAutocast):
     def __init__(self, bot):
-        Task.__init__(self, label='arm autocast')
-        self.bot = bot
-        self.fails = 0
-        self.retry_at = 0
-
-    def validate(self):
-        bot = self.bot
-        if autocast.armed() or now_ms() < self.retry_at or bot.casts_left() < 1:
-            return False
-        return autocast.staff_tab_attached() or (bot.weapon != '' and equipment.contains(bot.weapon))
-
-    def execute(self):
-        bot = self.bot
-        bot.set_status(f'arming autocast: {bot.spell}')
-        yield from execution.delay_ticks(3)
-        armed = yield from autocast.arm(bot.spell, lambda m: bot.log(m))
-        if armed:
-            self.fails = 0
-            return
-        self.fails += 1
-        if self.fails >= ASSERT_BATCH:
-            self.fails = 0
-            self.retry_at = now_ms() + ASSERT_RETRY_MS
-            bot.log(f"WARNING: could not arm autocast for '{bot.spell}'. Retrying in {ASSERT_RETRY_MS // 1000}s.")
+        SharedArmAutocast.__init__(self, bot, enabled=lambda: True)
 
 
 class PanicBank(Task):
@@ -319,7 +298,7 @@ class JiveKBD(TaskBot):
         self.doses = s.num('doses_withdraw', 1)
         self.escape_stock = s.num('tele_stock', 2)
         self.heal_to = s.num('heal_to', 90) / 100
-        self.loot_set = set([n.lower() for n in s.list('loot', DROPS)])
+        self.loot_set = set(configured_loot_names([n.lower() for n in s.list('loot', DROPS)]))
         self.bank_common = s.bool('bank_common_junk', True)
         self.verbose = s.str('log_detail', 'Normal') == 'Verbose'
         self.started_at = time.time()
@@ -447,15 +426,7 @@ class JiveKBD(TaskBot):
             if (item.name or '').lower() in forms:
                 food = item
                 break
-        if food is None:
-            return False
-        self.set_status(f'eating {food.name} ({round(skills.hp_fraction() * 100)}% hp)')
-        before = skills.effective('hitpoints')
-        id = food.id
-        count = inventory.count_by_id(id)
-        if not food.interact('Eat'):
-            return False
-        ate = yield from execution.delay_until_ticks(lambda: inventory.count_by_id(id) < count or skills.effective('hitpoints') > before, 2)
+        ate = yield from eat_selected_food(self, food)
         return ate
 
     def bury_bones(self):
@@ -535,7 +506,7 @@ class JiveKBD(TaskBot):
         bodies = [Record({'tile': n.tile(), 'size': n.size}) for n in npcs.query().name(self.site.target).within(LOOT_RADIUS + LOOT_GUARD).results()]
         f = self.loot_filter()
         return ground_items.query().where(lambda g: self.site.in_area(g.tile()) and self.loot_skip.get(loot_key(g), 0) < now
-                                          and not guarded(g.tile(), bodies) and wants_drop(g, f)).within(LOOT_RADIUS).nearest()
+                                          and self.solve_clue.can_loot(g.id, g.tile()) and not guarded(g.tile(), bodies) and wants_drop(g, f)).within(LOOT_RADIUS).nearest()
 
     def slot_action(self, drop):
         """Trades a food slot for a loot slot: 'eat', 'drop' or 'none'."""

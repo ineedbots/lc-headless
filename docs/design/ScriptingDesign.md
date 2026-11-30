@@ -429,6 +429,15 @@ clears all policy deadlines. Assertions require the relog delay only in
 30-second account logout deadline stay in `GameClient`. The idle summary interval
 is output scheduling, independent of lifecycle deadlines.
 
+`AccountOptions_s::now` supplies per-account monotonic policy time, defaulting to
+`steady_clock::now`. Account uses it for lifecycle deadlines, idle summaries,
+script steps, reporting and next-loop wait calculations. Tests can advance a
+captured time point without waiting through production policy intervals.
+`AccountLifecycle` and reporting components retain explicit-now APIs. The
+callback does not replace `GameClient`'s transport/retry/logout clock or VM
+watchdogs; those real I/O/deadline tests remain in place.
+
+
 `AccountReporting` owns progress, experience, bank, inventory and equipment
 writers and their schedules. It is destroyed before the client whose shared cache
 backs the bank/item references. Account calls it at three deliberately distinct

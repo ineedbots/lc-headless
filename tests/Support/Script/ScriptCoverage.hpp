@@ -30,7 +30,7 @@ private:
     std::map<std::string, std::vector<u64>, std::less<>> m_hits;
     ScriptCoverage* m_previous = nullptr;
     void (*m_previousCtor)(int) = nullptr;
-    std::string_view m_lastPath;
+    std::string m_lastSourcePath;
     std::vector<u64>* m_lastLines = nullptr;
     bool m_enabled = true;
     bool m_attached = false;

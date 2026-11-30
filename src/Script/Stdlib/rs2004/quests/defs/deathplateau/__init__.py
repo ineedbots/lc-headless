@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/deathplateau/index.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.quests.exec.primitives import after_dialogue_action
 import _core
 from rs2004 import execution
 from rs2004.catalogs.record import Record
@@ -8,15 +9,17 @@ from rs2004.entities import ground_items, locs, npcs
 from rs2004.game import game, reader
 from rs2004.geometry import Tile
 from rs2004.items import inventory
+from rs2004.messages import game_messages
 from rs2004.quests.data import quest_record
 from rs2004.quests.engine.types import QuestModule
-from rs2004.quests.defs.deathplateau.areas import ALE_PRICE, ALL_BALL_IDS, BALL_PICKUP, BLURBERRY_SHOP, COIN_FLOAT, DEATH_ITEM, DENULTH_FINISH, DENULTH_START, DUNSTAN_SPIKES, EOHRIC_GUARD, EOHRIC_HAROLD_REFUSED, FALADOR_WEST_BANK, GAMBLE_STAKE_FLOAT, HAROLD_DUTY, PEDESTALS, SABA_PATH, TENZING_HELP, TENZING_SUPPLIES, TILE, TOSTIG_SHOP
+from rs2004.quests.defs.deathplateau.areas import ALE_PRICE, ALL_BALL_IDS, BALL_PICKUP, COIN_FLOAT, DEATH_ITEM, DENULTH_FINISH, DENULTH_START, DUNSTAN_SPIKES, EOHRIC_GUARD, EOHRIC_HAROLD_REFUSED, FALADOR_WEST_BANK, GAMBLE_STAKE_FLOAT, HAROLD_DUTY, PEDESTALS, SABA_PATH, TENZING_HELP, TENZING_SUPPLIES, TILE, TOSTIG_SHOP
 from rs2004.quests.defs.deathplateau.harold import close_dice_if_open, gamble_with_harold, give_ale_to_harold, inside_harold_room, reclaim_iou_from_harold, talk_in_harold_room
 from rs2004.quests.defs.deathplateau.journal import DEATH_PLATEAU_QUEST, DP_FLAG, DP_STAGE, normalize_journal, parse_death_plateau_journal, read_death_plateau_progress
 from rs2004.quests.defs.deathplateau.nav import on_secret_path, talk_at, walk_secret_path, walk_to
 from rs2004.quests.engine.types import has_flag
 from rs2004.quests.exec.primitives import drive_dialog, open_dialogue
-from rs2004.quests.exec.prompts import settle_scene
+from rs2004.quests.exec.prompts import LocPrompt, prompt_loc, settle_scene
+from rs2004.reach import find_scene_target
 
 __all__ = ['DEATH_PLATEAU_QUEST', 'DP_FLAG', 'DP_STAGE', 'parse_death_plateau_journal', 'read_death_plateau_progress', 'normalize_journal', 'ALL_BALL_IDS', 'DEATH_ITEM', 'FALADOR_WEST_BANK', 'PEDESTALS', 'TILE', 'close_dice_if_open', 'inside_harold_room', 'equip_floor', 'effective_map', 'decide', 'deathplateau']
 
@@ -46,10 +49,6 @@ def live_id(id):
     return sum([i.count for i in [i for i in inventory.items() if i.id == id]])
 
 
-def any_ball_held(snap):
-    return sum([held_id(snap, id) for id in ALL_BALL_IDS])
-
-
 def in_saba_cave(tile):
     return tile is not None and tile is not None and tile.x >= 2255 and tile.x <= 2285 and tile.z >= 4740 and tile.z <= 4775
 
@@ -62,8 +61,6 @@ def equip_floor(snap, progress):
         stage = DP_STAGE.FOUND_COMBO
     if held_id(snap, DEATH_ITEM.IOU.id) > 0 and stage < DP_STAGE.GIVEN_IOU:
         stage = DP_STAGE.GIVEN_IOU
-    if any_ball_held(snap) > 0 and stage < DP_STAGE.FOUND_COMBO:
-        stage = DP_STAGE.FOUND_COMBO
     return stage
 
 
@@ -77,17 +74,15 @@ def effective_map(snap, progress):
     def f(name):
         return map_flag(progress, name)
 
-    climbing = held_id(snap, DEATH_ITEM.CLIMBING_BOOTS.id) > 0
-    spiked = held_id(snap, DEATH_ITEM.SPIKED_BOOTS.id) > 0
     cert = held_id(snap, DEATH_ITEM.ENTRANCE_CERT.id) > 0
     secret_map = held_id(snap, DEATH_ITEM.SECRET_MAP.id) > 0
     scouted = f(DP_FLAG.SCOUTED)
     got_map = scouted or f(DP_FLAG.GOT_MAP) or secret_map
     supplies = got_map or f(DP_FLAG.SUPPLIES)
-    given_cert = supplies or f(DP_FLAG.GIVEN_CERT) or spiked
+    given_cert = supplies or f(DP_FLAG.GIVEN_CERT)
     entrancecert = given_cert or f(DP_FLAG.ENTRANCE_CERT) or cert
     smithy = entrancecert or f(DP_FLAG.SMITHY)
-    tenzing = smithy or f(DP_FLAG.TENZING) or climbing or spiked
+    tenzing = smithy or f(DP_FLAG.TENZING)
     saba = tenzing or f(DP_FLAG.SABA)
     return Record({
         'saba': saba,
@@ -127,10 +122,10 @@ def withdraw(items):
     return Record({'kind': 'withdraw', 'items': items, 'bank': FALADOR_WEST_BANK})
 
 
-def deposit_keep(keep=None):
+def deposit_keep(keep=None, keep_ids=None):
     if keep is None:
         keep = KEEP
-    return Record({'kind': 'deposit', 'keep': keep, 'bank': FALADOR_WEST_BANK, 'exact_keep': True})
+    return Record({'kind': 'deposit', 'keep': keep, 'keep_ids': keep_ids, 'bank': FALADOR_WEST_BANK, 'exact_keep': True})
 
 
 def make_space(snap, slots):
@@ -155,13 +150,15 @@ def source_coins(snap, need):
 
 
 def source_named(snap, name, id, qty):
-    have = max(held_name(snap, name), held_id(snap, id))
+    have = held_id(snap, id) if snap.inv_ids is not None else held_name(snap, name)
     if have >= qty:
         return None
     if not snap.bank_known:
         return scan_bank()
     short = qty - have
     in_bank = max(banked_name(snap, name), banked_id(snap, id))
+    if in_bank < short and held_name(snap, name) > have:
+        return deposit_keep([item for item in KEEP if item != name.lower()], [id])
     if in_bank <= 0:
         if id == DEATH_ITEM.IRON_BAR.id:
             space = make_space(snap, short)
@@ -174,19 +171,10 @@ def source_named(snap, name, id, qty):
     return (_v3 if _v3 is not None else withdraw([{'name': name, 'qty': min(short, in_bank), 'id': id}]))
 
 
-def source_cocktail(snap):
-    drinks = [DEATH_ITEM.BLURBERRY_SPECIAL, DEATH_ITEM.PREMADE_BLURBERRY_SPECIAL]
-    if any([held_id(snap, drink.id) > 0 for drink in drinks]):
+def source_gambling_coins(snap, ale_cost=0):
+    if held_name(snap, 'Coins') > ale_cost and snap.bank_known and banked_name(snap, 'Coins') == 0:
         return None
-    if not snap.bank_known:
-        return scan_bank()
-    banked = ([drink for drink in drinks if banked_id(snap, drink.id) > 0] or [None])[0]
-    _v5 = make_space(snap, 1)
-    if _v5 is not None:
-        return _v5
-    if banked:
-        return withdraw([{'id': banked.id, 'name': banked.name, 'qty': 1}])
-    return Record({'kind': 'buy', 'item': DEATH_ITEM.BLURBERRY_SPECIAL.name, 'qty': 1, 'shop': BLURBERRY_SHOP, 'est_gp': 30})
+    return source_coins(snap, GAMBLE_STAKE_FLOAT + ale_cost)
 
 
 def normalize_pack(snap):
@@ -219,8 +207,7 @@ def enter_saba_cave(log):
     _w10 = yield from walk_to(TILE.SABA_ENTRANCE, 2, log)
     if not (_w10):
         return False
-    yield from settle_scene()
-    entrance = locs.query().name('Cave Entrance').within(8).nearest()
+    entrance = yield from find_scene_target(lambda: locs.query().name('Cave Entrance').within(8).nearest())
     if not entrance:
         log('no Cave Entrance near Saba')
         return False
@@ -233,22 +220,19 @@ def enter_saba_cave(log):
 
 
 def open_tenzing_door(log):
-    if npcs.query().name('Tenzing').within(6).nearest():
+    def inside():
+        tile = game.tile()
+        return tile is not None and tile.level == 0 and 2818 <= tile.x <= 2822 and 3553 <= tile.z <= 3557
+
+    if inside():
         return True
-    _w13 = yield from walk_to(TILE.TENZING_DOOR, 2, log)
-    if not (_w13):
+    walked = yield from walk_to(TILE.TENZING_DOOR, 0, log)
+    if not walked:
         return False
-    door = locs.query().name('Door').within(6).nearest()
-    if not door:
-        return True
-    if not (door.interact('Open')):
-        return False
-    # After Saba: knock, "No milk today!", auto "I'm not the milkman", open.
-    _w14 = yield from execution.delay_until(lambda: chat_dialog.is_open() or chat_dialog.can_continue(), 3000)
-    if _w14:
-        yield from drive_dialog(["I'm not the milkman", 'I need your help'], log)
-    yield from execution.delay_ticks(2)
-    return True
+    crossed = yield from prompt_loc(LocPrompt(
+        'Door', 'Open', TILE.TENZING_DOOR, inside,
+        within=4, id=3745, expect_ms=25000), log)
+    return crossed
 
 
 def read_iou(log):
@@ -275,8 +259,8 @@ def read_iou(log):
             yield from modals.close_if_open()
             break
         if chat_dialog.can_continue():
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             continue
         if chat_dialog.is_open():
             yield from drive_dialog([], log)
@@ -314,8 +298,11 @@ def take_ground_ball(ball_id, near, log):
     _w17 = yield from walk_to(near, 2, log)
     if not (_w17):
         return False
-    yield from settle_scene()
-    g = ground_items.query().where(lambda item: item.id == ball_id).within(10).nearest()
+    def find_ball():
+        wanted = ball_id
+        return ground_items.query().where(lambda item: item.id == wanted).within(10).nearest()
+
+    g = yield from find_scene_target(find_ball)
     if not g:
         log(f'stone ball {ball_id} not on the ground near ({near.x},{near.z})')
         return False
@@ -329,21 +316,32 @@ def take_ground_ball(ball_id, near, log):
 # Why: the balls are placed one at a time from the ground or the pack, so all 5 needn't be held at once.
 def solve_stone_mechanism(log):
     """Place the 5 coloured balls on the mechanism."""
-    if all_pedestals_correct():
-        log('all stone balls already correctly placed')
-        return True
+    acknowledged = yield from walk_to(TILE.STONE_STAND, 2, log)
+    if not acknowledged:
+        return False
+    yield from settle_scene()
+    mark = game_messages.mark()
+
+    def unlocked():
+        return game_messages.saw_since(mark, 'the equipment room door has unlocked')
+
+    # Replacing one correct ball retriggers the server check on resumed runs.
+    replace = PEDESTALS[0] if all_pedestals_correct() else None
     # Clear wrong balls off pedestals first.
     for ped in PEDESTALS:
-        if ball_on_tile(ped.at, ped.ball_id) or not ball_on_tile(ped.at):
+        if (ball_on_tile(ped.at, ped.ball_id) and ped != replace) or not ball_on_tile(ped.at):
             continue
         _w19 = yield from walk_to(ped.at, 2, log)
         if not (_w19):
             return False
-        wrong = ground_items.query().where(lambda item: (item.id in ALL_BALL_IDS) and item.tile().x == ped.at.x and item.tile().z == ped.at.z).within(8).nearest()
+        wrong = ground_items.query().where(lambda item: (item.id in ALL_BALL_IDS) and item.tile().x == ped.at.x and item.tile().z == ped.at.z and item.tile().level == ped.at.level).within(8).nearest()
         if wrong:
-            log(f'removing wrong ball from ({ped.at.x},{ped.at.z})')
-            wrong.interact('Take')
-            yield from execution.delay_until(lambda: not ball_on_tile(ped.at) or live_id(wrong.id) > 0, 5000)
+            log(f'removing ball from ({ped.at.x},{ped.at.z})')
+            if not wrong.interact('Take'):
+                return False
+            acknowledged = yield from execution.delay_until(lambda: not ball_on_tile(ped.at), 6000)
+            if not acknowledged:
+                return False
     for ped in PEDESTALS:
         if ball_on_tile(ped.at, ped.ball_id):
             continue
@@ -383,18 +381,20 @@ def solve_stone_mechanism(log):
         log(f'placing {ped.color} ball on mechanism at {mech.tile()}')
         if not (ball.use_on(mech)):
             return False
-        _w26 = yield from execution.delay_until(lambda: ball_on_tile(ped.at, ped.ball_id), 8000)
-        if not (_w26):
-            # Content drops at loc_coord, accept any ball of this id within 1 of ped.
-            ok = ground_items.query().where(lambda item: item.id == ped.ball_id and item.tile().distance_to(ped.at) <= 1).within(8).nearest() is not None
-            if not ok:
-                log(f'{ped.color} ball did not land on pedestal')
-                return False
-    if all_pedestals_correct():
-        log('stone mechanism complete, door should unlock')
-        yield from execution.delay_ticks(2)
-        return True
-    return False
+        acknowledged = yield from execution.delay_until(lambda: live_id(ped.ball_id) == 0, 8000)
+        if not acknowledged:
+            log(f'{ped.color} ball was not consumed')
+            return False
+        acknowledged = yield from execution.delay_until(lambda: unlocked() or ball_on_tile(ped.at, ped.ball_id), 8000)
+        if not acknowledged:
+            log(f'{ped.color} ball did not land on pedestal')
+            return False
+    acknowledged = yield from execution.delay_until(unlocked, 3000)
+    if not acknowledged:
+        log('stone mechanism did not acknowledge the unlocked door')
+        return False
+    log('stone mechanism complete, door unlocked')
+    return True
 
 
 def scout_secret_path(log):
@@ -407,7 +407,6 @@ def scout_secret_path(log):
     _w29 = yield from walk_secret_path(TILE.SCOUT, log)
     if not (_w29):
         return False
-    yield from settle_scene()
     # Zone script fires chat once the tile is entered with got_map.
     _w30 = yield from execution.delay_until(lambda: chat_dialog.is_open() or chat_dialog.can_continue(), 5000)
     if _w30:
@@ -441,8 +440,8 @@ def drain_until(done, log, max_=40):
         if done():
             return True
         if chat_dialog.can_continue():
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             continue
         if chat_dialog.is_open() and len(chat_dialog.options()) > 0:
             yield from drive_dialog([], log)
@@ -567,28 +566,35 @@ def decide(snap):
         if paper:
             _v50 = make_space(snap, 1)
             return (_v50 if _v50 is not None else withdraw([{'id': paper.id, 'name': paper.name, 'qty': 1}]))
-    # finish: both tracks done
+    if map.supplies and held_id(snap, DEATH_ITEM.SECRET_MAP.id) == 0:
+        if map.got_map and not snap.bank_known:
+            return scan_bank()
+        item = DEATH_ITEM.SECRET_MAP
+        space = make_space(snap, 1)
+        if space:
+            return space
+        if banked_id(snap, item.id) > 0:
+            return withdraw([{'id': item.id, 'name': item.name, 'qty': 1}])
+
+        def recover_map(log):
+            opened = yield from open_tenzing_door(log)
+            if not opened:
+                return False
+            result = yield from talk_at(TENZING_SUPPLIES, log)
+            return result
+        return custom('get the secret way map from Tenzing', recover_map)
+
     if stage >= DP_STAGE.UNLOCKED_DOOR and map.scouted:
-        if held_id(snap, DEATH_ITEM.SECRET_MAP.id) == 0 and not map.scouted:
-            pass
-        # Need map + combination in pack for the hand-in bits.
         if held_id(snap, DEATH_ITEM.COMBINATION.id) == 0:
-            # Already unlocked without the paper, Denulth still asks for it; reclaim from Harold.
             return custom('reclaim combination from Harold', reclaim_iou_from_harold)
-        if held_id(snap, DEATH_ITEM.SECRET_MAP.id) == 0:
-            def _fn51(log):
-                _w52 = yield from open_tenzing_door(log)
-                if not (_w52):
-                    return False
-                _result53 = yield from talk_at(TENZING_SUPPLIES, log)
-                return _result53
-            return custom('reclaim secret way map from Tenzing', _fn51)
         return custom('give map and combination to Denulth', hand_in_to_denulth)
     # equip-room track
     if stage < DP_STAGE.UNLOCKED_DOOR:
         if stage == DP_STAGE.NOT_STARTED or snap.journal == 'not_started':
             _v54 = normalize_pack(snap)
-            _v55 = (_v54 if _v54 is not None else source_coins(snap, 200))
+            ale_id = DEATH_ITEM.ASGARNIAN_ALE.id
+            ale_cost = ALE_PRICE if held_id(snap, ale_id) == 0 and banked_id(snap, ale_id) == 0 else 0
+            _v55 = (_v54 if _v54 is not None else source_gambling_coins(snap, ale_cost))
             return (_v55 if _v55 is not None else custom('start Death Plateau with Denulth', lambda log: talk_at(DENULTH_START, log)))
         if stage == DP_STAGE.STARTED:
             return custom('ask Eohric about the night guard', lambda log: talk_at(EOHRIC_GUARD, log))
@@ -598,7 +604,11 @@ def decide(snap):
             return custom('tell Eohric that Harold will not talk', lambda log: talk_at(EOHRIC_HAROLD_REFUSED, log))
         if stage == DP_STAGE.SPOKEN_EOHRIC2:
             if held_id(snap, DEATH_ITEM.ASGARNIAN_ALE.id) == 0:
-                _v56 = source_coins(snap, ALE_PRICE + 50)
+                ale = DEATH_ITEM.ASGARNIAN_ALE
+                if banked_id(snap, ale.id) > 0:
+                    space = make_space(snap, 1)
+                    return space if space else withdraw([{'id': ale.id, 'name': ale.name, 'qty': 1}])
+                _v56 = source_coins(snap, ALE_PRICE)
                 _v57 = (_v56 if _v56 is not None else make_space(snap, 1))
                 return (_v57 if _v57 is not None else Record({
                     'kind': 'buy',
@@ -609,10 +619,19 @@ def decide(snap):
                 }))
             return custom('buy Harold an Asgarnian ale', give_ale_to_harold)
         if stage == DP_STAGE.GIVEN_ALE:
-            cocktail = source_cocktail(snap)
-            _v58 = source_coins(snap, GAMBLE_STAKE_FLOAT + (((cocktail.est_gp if cocktail.est_gp is not None else 0) if (cocktail.kind if cocktail is not None else None) == 'buy' else 0)))
-            _v59 = (_v58 if _v58 is not None else cocktail)
-            return (_v59 if _v59 is not None else custom('give Harold a Blurberry special and gamble for the IOU', gamble_with_harold))
+            coins = source_gambling_coins(snap)
+            if coins:
+                return coins
+            drinks = [DEATH_ITEM.BLURBERRY_SPECIAL, DEATH_ITEM.PREMADE_BLURBERRY_SPECIAL]
+            if any([held_id(snap, drink.id) > 0 for drink in drinks]):
+                return custom('give Harold a Blurberry special and gamble for the IOU', gamble_with_harold)
+            space = make_space(snap, 1)
+            if space:
+                return space
+            banked = ([drink for drink in drinks if banked_id(snap, drink.id) > 0] or [None])[0]
+            if banked and not inside_harold_room(snap.tile):
+                return withdraw([{'id': banked.id, 'name': banked.name, 'qty': 1}])
+            return custom('gamble with Harold for the IOU', gamble_with_harold)
         if stage == DP_STAGE.GIVEN_IOU:
             if held_id(snap, DEATH_ITEM.IOU.id) == 0 and held_id(snap, DEATH_ITEM.COMBINATION.id) == 0:
                 return custom('reclaim IOU from Harold', reclaim_iou_from_harold)
@@ -664,64 +683,65 @@ def decide(snap):
                 _result74 = yield from talk_at(DUNSTAN_SPIKES, log)
                 return _result74
             return custom('ask Dunstan to spike the climbing boots', _fn71)
-        if not map.entrancecert or (map.entrancecert and held_id(snap, DEATH_ITEM.ENTRANCE_CERT.id) == 0 and not map.given_cert):
-            # Denulth grants the certificate via inv_add, full pack drops it.
-            _v75 = make_space(snap, 1)
-            return (_v75 if _v75 is not None else custom("get Dunstan's son signed up with Denulth (certificate)", get_entrance_cert_from_denulth))
         if not map.given_cert:
-            return custom('give Dunstan the entrance certificate', give_cert_to_dunstan)
-        # Spiked boots + supplies for Tenzing.
+            item = DEATH_ITEM.ENTRANCE_CERT
+            if held_id(snap, item.id) > 0:
+                return custom('give Dunstan the entrance certificate', give_cert_to_dunstan)
+            if map.entrancecert and not snap.bank_known:
+                return scan_bank()
+            space = make_space(snap, 1)
+            if space:
+                return space
+            if banked_id(snap, item.id) > 0:
+                return withdraw([{'id': item.id, 'name': item.name, 'qty': 1}])
+            return custom("get Dunstan's son signed up with Denulth (certificate)", get_entrance_cert_from_denulth)
         if not map.supplies:
-            if held_id(snap, DEATH_ITEM.SPIKED_BOOTS.id) == 0:
-                need_bar = source_named(snap, DEATH_ITEM.IRON_BAR.name, DEATH_ITEM.IRON_BAR.id, 1)
-                if need_bar:
-                    return need_bar
-                if held_id(snap, DEATH_ITEM.CLIMBING_BOOTS.id) == 0:
-                    def _fn76(log):
-                        _w77 = yield from open_tenzing_door(log)
-                        if not (_w77):
-                            return False
-                        _result78 = yield from talk_at(TENZING_SUPPLIES, log)
-                        return _result78
-                    return custom('reclaim climbing boots from Tenzing', _fn76)
-                return custom('have Dunstan spike the climbing boots', lambda log: talk_at(Record({
-                    'npc': 'Dunstan',
-                    'anchor': TILE.DUNSTAN,
-                    'leash': 8,
-                    'prefer': ['Yes, but I still want them.'],
-                }), log))
+            spiked = held_id(snap, DEATH_ITEM.SPIKED_BOOTS.id) > 0
+            if not spiked:
+                if not snap.bank_known:
+                    return scan_bank()
+                banked_boots = ([item for item in [DEATH_ITEM.SPIKED_BOOTS, DEATH_ITEM.CLIMBING_BOOTS]
+                                 if held_id(snap, item.id) == 0 and max(banked_id(snap, item.id), banked_name(snap, item.name)) > 0] or [None])[0]
+                if banked_boots:
+                    space = make_space(snap, 1)
+                    return space if space else withdraw([{'id': banked_boots.id, 'name': banked_boots.name, 'qty': 1}])
+                if held_id(snap, DEATH_ITEM.CLIMBING_BOOTS.id) > 0:
+                    need_bar = source_named(snap, DEATH_ITEM.IRON_BAR.name, DEATH_ITEM.IRON_BAR.id, 1)
+                    if need_bar:
+                        return need_bar
+                    return custom('have Dunstan spike the climbing boots', lambda log: talk_at(Record({
+                        'npc': 'Dunstan', 'anchor': TILE.DUNSTAN, 'leash': 8,
+                        'prefer': ['Yes, but I still want them.'],
+                    }), log))
             need_bread = source_named(snap, DEATH_ITEM.BREAD.name, DEATH_ITEM.BREAD.id, 10)
             if need_bread:
                 return need_bread
             need_trout = source_named(snap, DEATH_ITEM.TROUT.name, DEATH_ITEM.TROUT.id, 10)
             if need_trout:
                 return need_trout
+            if not spiked:
+                space = make_space(snap, 1)
+                if space:
+                    return space
 
-            def _fn79(log):
-                _w80 = yield from open_tenzing_door(log)
-                if not (_w80):
-                    return False
-                _result81 = yield from talk_at(TENZING_SUPPLIES, log)
-                return _result81
-            return custom('deliver supplies and spiked boots to Tenzing', _fn79)
-        if not map.got_map:
-            # Supplies flag without map, talk again for the map hand-over.
-            if held_id(snap, DEATH_ITEM.SECRET_MAP.id) == 0:
-                def _fn82(log):
-                    _w83 = yield from open_tenzing_door(log)
-                    if not (_w83):
+                def reclaim_boots(log):
+                    opened = yield from open_tenzing_door(log)
+                    if not opened:
                         return False
-                    _result84 = yield from talk_at(TENZING_SUPPLIES, log)
-                    return _result84
-                return custom('get the secret way map from Tenzing', _fn82)
-        if held_id(snap, DEATH_ITEM.SECRET_MAP.id) == 0 and map.got_map:
-            def _fn85(log):
-                _w86 = yield from open_tenzing_door(log)
-                if not (_w86):
+                    talked = yield from talk_at(TENZING_SUPPLIES, log)
+                    if not talked:
+                        return False
+                    arrived = yield from execution.delay_until(lambda: live_id(DEATH_ITEM.CLIMBING_BOOTS.id) > 0, 3000)
+                    return arrived
+                return custom('reclaim climbing boots from Tenzing', reclaim_boots)
+
+            def deliver_supplies(log):
+                opened = yield from open_tenzing_door(log)
+                if not opened:
                     return False
-                _result87 = yield from talk_at(TENZING_SUPPLIES, log)
-                return _result87
-            return custom('reclaim secret way map from Tenzing', _fn85)
+                result = yield from talk_at(TENZING_SUPPLIES, log)
+                return result
+            return custom('deliver supplies and spiked boots to Tenzing', deliver_supplies)
         return custom('scout the secret path north of Tenzing', scout_secret_path)
     return Record({'kind': 'wait', 'reason': f'Death Plateau unhandled state stage={stage}'})
 

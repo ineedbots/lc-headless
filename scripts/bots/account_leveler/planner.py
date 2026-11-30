@@ -28,6 +28,9 @@ def resolve_activity(s, plan, memory, random, chain=None):
         return Record({'kind': 'blocked', 'reason': f"Supply dependency cycle: {' -> '.join(list(chain) + [plan.id])}"})
     if uses_activity_cooldown(plan) and ((memory.cooldowns.get(plan.id) if memory.cooldowns.get(plan.id) is not None else 0)) > s.now:
         return Record({'kind': 'blocked', 'reason': f'{plan.label} is cooling down after a failed attempt'})
+    from bots.account_leveler.crowding import crowd_blocked
+    if crowd_blocked(plan, memory, s.now):
+        return Record({'kind': 'blocked', 'reason': plan.label + ' is crowded'})
     budget = 0
     reserve = max([SHOPPING_RESERVE] + [need.count for need in plan.needs if need.item == 'Coins'])
     for need in plan.needs:
@@ -37,6 +40,11 @@ def resolve_activity(s, plan, memory, random, chain=None):
         alternative = producer(s, plan.objective, need, memory, random) if need.item == 'Chaos rune' else None
         if not alternative and ((need.item.lower() in s.unavailable_items) if s.unavailable_items is not None else None):
             return Record({'kind': 'blocked', 'reason': f'{need.item} is unavailable from its supplier this run'})
+        if not alternative and s.market_item is not None:
+            market_id = s.market_item(need)
+            if market_id is not None:
+                from bots.account_leveler.market_supply import order_quantity
+                return Record({'kind': 'activity', 'plan': Record({'id': 'market:' + str(market_id), 'label': 'Buy ' + need.item, 'objective': plan.objective, 'script': 'SeersMarket', 'settings': {'reserve': max(reserve, stock_of(s, 'Coins') // 10)}, 'needs': [], 'output': {'item': need.item, 'id': market_id, 'count': order_quantity(need.item, missing)}}), 'queue': [plan]})
         offer = supply_offer(need.item)
         if offer and not alternative:
             budget += purchase_budget(offer, missing)
@@ -71,6 +79,12 @@ def plan_next(s, memory, random=None):
         return Record({'kind': 'refresh'})
     if any([not (isinstance(s.levels.get(skill), int) or isinstance(s.levels.get(skill), float)) or s.levels.get(skill) <= 0 for skill in enabled_skills]):
         return Record({'kind': 'blocked', 'reason': 'Skill levels have not loaded'})
+    if s.supplier_only:
+        from bots.account_leveler.economy import sale_plan, supplier_production
+        if not s.seers_world:
+            return Record({'kind': 'blocked', 'reason': 'Seers supply runs require World 1'})
+        plan = sale_plan(s, memory) or supplier_production(s, memory, random)
+        return Record({'kind': 'activity', 'plan': plan, 'queue': [plan]}) if plan else Record({'kind': 'blocked', 'reason': 'Waiting for a self-supplied production lot'})
     from rs2004.quests.data import quest_record
     from bots.account_leveler.dragon_weapons import zanaris_exit_needs
     from bots.account_leveler.methods import quest_plan
@@ -81,8 +95,26 @@ def plan_next(s, memory, random=None):
         decision = resolve_activity(s, quest_plan(s, objective, lost_city.id, lost_city.name, True), memory, random)
         if decision.kind == 'activity':
             return decision
+    from bots.account_leveler.hard_clues import owned_clue_id, hard_clue_plan
+    clue_id = owned_clue_id(s.stock, lambda clue: memory.cooldowns.get('clue:' + str(clue), 0) <= s.now)
+    if s.hard_clues or clue_id is not None:
+        from bots.account_leveler.hard_clues import banked_clue_plan
+        clue = hard_clue_plan(s, memory, random, clue_id) if s.hard_clues else banked_clue_plan(s, memory)
+        if clue is None:
+            clue = Record({'reason': 'No eligible banked clue'})
+        if clue.script:
+            resolved = resolve_activity(s, clue, memory, random)
+            if resolved.kind == 'activity':
+                return resolved
+        if s.hard_clues and all([s.levels.get(skill) >= s.target for skill in enabled_skills]):
+            return Record({'kind': 'blocked', 'reason': clue.reason or 'Hard clue supplies unavailable'})
     unfinished = [skill for skill in enabled_skills if s.levels.get(skill) < s.target]
     if not len(unfinished):
+        if s.supply_seers and s.seers_world:
+            from bots.account_leveler.economy import sale_plan, supplier_production
+            plan = sale_plan(s, memory) or supplier_production(s, memory, random)
+            if plan:
+                return Record({'kind': 'activity', 'plan': plan, 'queue': [plan]})
         return Record({'kind': 'complete'})
     priority = training_priority(s.levels, s.target)
 
@@ -92,7 +124,7 @@ def plan_next(s, memory, random=None):
         'score': (memory.attempted.get(skill) if memory.attempted.get(skill) is not None else 0),
         'tie': random(),
     })) for skill in [skill for skill in unfinished if (skill in priority.skills)]], key=lambda entry: (entry.level, entry.score, entry.tie))]
-    if memory.objective and can_resume_objective(s.levels, s.target, memory.objective):
+    if memory.objective in ordered and can_resume_objective(s.levels, s.target, memory.objective):
         ordered.remove(memory.objective)
         ordered.insert(0, memory.objective)
     reasons = []
@@ -102,6 +134,14 @@ def plan_next(s, memory, random=None):
         if not method:
             reasons.append(f'No eligible method for {objective}')
             continue
+        if objective in ['attack', 'strength', 'defence'] or objective == 'herblore' and method.script == 'PotionMaker':
+            from bots.account_leveler.training_potions import training_potion_plans
+            for potion in training_potion_plans(s, objective):
+                if memory.cooldowns.get(potion.id, 0) > s.now:
+                    continue
+                prepared = resolve_activity(s, potion, memory, random)
+                if prepared.kind == 'activity':
+                    return prepared
         decision = resolve_activity(s, method, memory, random, [])
         if decision.kind == 'activity':
             return decision

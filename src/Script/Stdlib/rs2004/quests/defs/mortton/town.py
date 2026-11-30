@@ -1,5 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/mortton/town.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
+from rs2004.quests.exec.primitives import after_dialogue_action
 import _core
 
 from rs2004 import execution
@@ -45,23 +47,23 @@ def drive_once(script, log):
         if event_signal.pending():
             return False
         if chat_dialog.can_continue():
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             continue
         opts = chat_dialog.options()
         if len(opts) > 0:
             want_index = ([_i for _i, want in enumerate(pending) if any([(want.lower() in o.lower()) for o in opts])] or [-1])[0]
             if want_index >= 0:
                 want = pending.pop(want_index)
-                yield from chat_dialog.choose_option(([o for o in opts if (want.lower() in o.lower())] or [None])[0])
-                yield from execution.delay_ticks(2)
+                advanced = yield from chat_dialog.choose_option(([o for o in opts if (want.lower() in o.lower())] or [None])[0])
+                yield from after_dialogue_action(advanced, 2)
                 continue
             exit = ([o for o in opts if is_ok_option(o)] or [None])[0]
             if not exit:
                 log(f"no scripted or exit option in [{' | '.join(opts)}]")
                 return False
-            yield from chat_dialog.choose_option(exit)
-            yield from execution.delay_ticks(2)
+            advanced = yield from chat_dialog.choose_option(exit)
+            yield from after_dialogue_action(advanced, 2)
             continue
         if not chat_dialog.is_open():
             return True
@@ -295,8 +297,11 @@ def shop_at_razmire(order):
         _w16 = yield from traversal.walk_resilient(SM_TILE.RAZMIRE, radius=2, attempts=3, timeout_ms=180000, log=log)
         if not (_w16):
             return False
-        yield from settle_scene()
-        counter = npcs.query().name(SM_NPC.RAZMIRE).action(order.op).within(12).nearest()
+        scene_value = order
+        def find_target():
+            return npcs.query().name(SM_NPC.RAZMIRE).action(scene_value.op).within(12).nearest()
+
+        counter = yield from find_scene_target(find_target)
         if counter and (counter.interact(order.op)):
             _result17 = yield from fill_order(order, log)
             return _result17

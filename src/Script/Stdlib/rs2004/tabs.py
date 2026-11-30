@@ -15,7 +15,7 @@ __all__ = [
     'Quest', 'CombatStyleResolution', 'quests', 'prayer', 'special', 'autocast', 'parse_combat_style',
     'try_parse_combat_style', 'parse_interface_combat_style', 'resolve_combat_style', 'parse_range_style',
     'COMBAT_STYLE_OPTIONS', 'RANGE_STYLE_OPTIONS', 'PRAYER_NAMES', 'AUTOCAST_SPELLS', 'SA_MAX_ENERGY',
-    'describe_combat_style', 'resolve_split_combat_settings', 'CombatStyleController', 'PROTECT_FROM_MAGIC', 'PROTECT_FROM_MISSILES',
+    'minimum_melee_style', 'dragon_melee_style', 'describe_combat_style', 'resolve_split_combat_settings', 'CombatStyleController', 'PROTECT_FROM_MAGIC', 'PROTECT_FROM_MISSILES',
     'PROTECT_FROM_MELEE',
 ]
 
@@ -299,11 +299,11 @@ class _Special:
 
 # Combat styles
 
-COMBAT_STYLE_OPTIONS = ['attack', 'strength', 'controlled', 'defence']
+COMBAT_STYLE_OPTIONS = ['attack', 'strength', 'controlled', 'defence', 'minimum']
 _COMBAT_STYLES = {
     'attack': 'attack', 'accurate': 'attack', 'strength': 'strength', 'aggressive': 'strength',
     'controlled': 'controlled', 'shared': 'controlled', 'defence': 'defence', 'defense': 'defence',
-    'defensive': 'defence',
+    'defensive': 'defence', 'minimum': 'minimum',
 }
 _INTERFACE_STYLES = {'accurate': 'attack', 'aggressive': 'strength', 'controlled': 'controlled', 'defensive': 'defence'}
 RANGE_STYLE_OPTIONS = ['accurate', 'rapid', 'longrange']
@@ -346,7 +346,17 @@ class CombatStyleResolution:
         return f'CombatStyleResolution({repr(self.requested)}, {repr(self.effective)}, {self.mode})'
 
 
-def resolve_combat_style(style, offered):
+def minimum_melee_style(attack, strength, defence):
+    return min([(attack, 0, 'attack'), (strength, 1, 'strength'), (defence, 2, 'defence')])[2]
+
+
+def dragon_melee_style(requested, weapon, targets, active_target=None):
+    names = [active_target] if active_target else targets
+    dragons = names and all([name.strip().lower().split()[-1:] == ['dragon'] for name in names])
+    return 'controlled' if (weapon or '').strip().lower() == 'dragon longsword' and dragons else requested
+
+
+def resolve_combat_style(style, offered, levels=None):
     """The mode that trains style among the offered (mode, label) pairs: the matching label, else the last
     defensive one. None when neither is offered."""
     modes = []
@@ -357,9 +367,18 @@ def resolve_combat_style(style, offered):
             continue
         seen.append(mode)
         modes.append((mode, effective))
+    wanted = style
+    if style == 'minimum':
+        if levels is None:
+            levels = {'attack': _core.get_max_stat(0), 'strength': _core.get_max_stat(2), 'defence': _core.get_max_stat(1)}
+        wanted = minimum_melee_style(levels['attack'], levels['strength'], levels['defence'])
     for mode, effective in modes:
-        if effective == style:
+        if effective == wanted:
             return CombatStyleResolution(style, effective, mode)
+    if style == 'minimum':
+        for mode, effective in modes:
+            if effective == 'controlled':
+                return CombatStyleResolution(style, effective, mode)
     fallback = None
     for mode, effective in modes:
         if effective == 'defence':
@@ -377,6 +396,8 @@ def describe_combat_style(resolution):
         'defence': 'defence (training Defence)',
     }
     description = descriptions[resolution.effective]
+    if resolution.requested == 'minimum':
+        return f'minimum → {description}'
     if resolution.requested != resolution.effective:
         head = description[:-1]
         return f'{head}; {resolution.requested} unavailable)'
@@ -500,7 +521,8 @@ class _Autocast:
         if wanted not in AUTOCAST_SPELLS:
             say(f'{repr(spell)} is not an autocast spell')
             return False
-        if not self.staff_tab_attached():
+        attached = yield from execution.delay_until_ticks(self.staff_tab_attached, 3)
+        if not attached:
             say('the combat tab is not a staff\'s: is a staff wielded?')
             return False
         staff_tab = _tab(COMBAT_TAB)

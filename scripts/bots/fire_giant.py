@@ -8,7 +8,9 @@ import time
 from bots.firegiant.logic import AMULET, BARREL_BANK, BARREL_EXIT, BARREL_LOC, BARREL_OP, DEFAULT_MELEE_TILE, DEFAULT_SAFESPOT, DEFAULT_SAFESPOT_FALLBACK
 from bots.firegiant.logic import DUNGEON_MIN_Z, ESCAPE_TELES, EXIT_DOOR, EXIT_DOOR_LOC, EXIT_OPTIONS, LEDGE_DOOR, LEDGE_LOC, LEDGE_OP, RAFT_LOC, RAFT_OP
 from bots.firegiant.logic import RAFT_STAND, ROCK_LOC, ROPE, ROPE_THROW_STAND, TREE_LOC, TREE_STAND, attack_range_for, east_first_key, leg_for, loot_wait_ms
-from bots.firegiant.logic import same_room, taken_by_another
+from bots.firegiant.logic import same_room, taken_by_another, must_resupply
+from rs2004.bank import configured_loot_names
+from rs2004.combat_tasks import ArmAutocast as SharedArmAutocast, eat_selected_food
 from rs2004.catalogs import CUSTOM_RANGED_SETTINGS, LOADOUT_SETTING, RANGED_WEAPONS, SPELL_DB, STAFFS, ContinueDialog, bury_one_in_fight
 from rs2004.catalogs import casts_available, combat_keep_names, drop_db, food_count, food_forms, food_heal_amount, range_loadout_of, ranged_item
 from rs2004.catalogs import rune_withdraw_list, script_food, should_eat_to_use_food
@@ -230,34 +232,9 @@ class SetAttackStyle(Task):
             bot.log(f'could not set the {bot.style} attack style (combat tab not ready?) — retrying in {ASSERT_RETRY_MS // 1000}s')
 
 
-class ArmAutocast(Task):
+class ArmAutocast(SharedArmAutocast):
     def __init__(self, bot):
-        Task.__init__(self, label='arm autocast')
-        self.bot = bot
-        self.fails = 0
-        self.retry_at = 0
-
-    def validate(self):
-        bot = self.bot
-        if bot.style != 'mage' or autocast.armed() or now_ms() < self.retry_at:
-            return False
-        if bot.casts_left() < 1:
-            return False
-        return autocast.staff_tab_attached() or (bot.weapon != '' and equipment.contains(bot.weapon))
-
-    def execute(self):
-        bot = self.bot
-        bot.status = f'arming autocast: {bot.spell}'
-        yield from execution.delay_ticks(3)
-        armed = yield from autocast.arm(bot.spell, lambda m: bot.log(m))
-        if armed:
-            self.fails = 0
-            return
-        self.fails += 1
-        if self.fails >= ASSERT_BATCH:
-            self.fails = 0
-            self.retry_at = now_ms() + ASSERT_RETRY_MS
-            bot.log(f"WARNING: could not arm autocast for '{bot.spell}' — retrying in {ASSERT_RETRY_MS // 1000}s (check spell/level/staff).")
+        SharedArmAutocast.__init__(self, bot, enabled=lambda: bot.style == 'mage')
 
 
 class PanicBank(Task):
@@ -498,6 +475,8 @@ class Fight(Task):
         while now_ms() < deadline:
             if event_signal.pending() or bot.died or chat_dialog.can_continue():
                 return
+            if bot.needs_resupply():
+                return
             if bot.need_eat():
                 yield from bot.eat_once()
                 continue
@@ -550,11 +529,11 @@ class Fight(Task):
                     yield from execution.delay_ticks(1)
                     continue
             now = now_ms()
-            candidates = [g for g in giants if not bot.uses_safespot() or self.skip.get(g.index, 0) < now]
+            candidates = [g for g in giants if g.targets_me() or not bot.uses_safespot() or self.skip.get(g.index, 0) < now]
             if bot.uses_safespot():
-                candidates.sort(key=lambda g: east_first_key(g.tile().x, g.distance()))
+                candidates.sort(key=lambda g: (0 if g.targets_me() else 1, east_first_key(g.tile().x, g.distance())))
             else:
-                candidates.sort(key=lambda g: g.distance())
+                candidates.sort(key=lambda g: (0 if g.targets_me() else 1, g.distance()))
             if not candidates:
                 yield from execution.delay_ticks(2)
                 return
@@ -596,6 +575,8 @@ class Fight(Task):
         deadline = now_ms() + LEASH_WAIT_MS
         while now_ms() < deadline:
             if event_signal.pending() or bot.died or chat_dialog.can_continue():
+                return True
+            if bot.needs_resupply():
                 return True
             if bot.need_eat():
                 yield from bot.eat_once()
@@ -658,7 +639,7 @@ class FireGiant(TaskBot):
         self.rune_buffer = s.num('rune_buffer', 500)
         self.ammo_withdraw = s.num('ammo_withdraw', 500)
         self.food_withdraw = s.num('food_withdraw', 20)
-        self.loot_set = set([n.lower() for n in s.list('loot', DEFAULT_LOOT)])
+        self.loot_set = set(configured_loot_names([n.lower() for n in s.list('loot', DEFAULT_LOOT)]))
         self.bank_common = s.bool('bank_common_junk', True)
         self.bury_bones = s.bool('bury_bones', False)
         if self.bury_bones:
@@ -739,6 +720,9 @@ class FireGiant(TaskBot):
 
     # Food
 
+    def needs_resupply(self):
+        return must_resupply(self.has_food(), self.bank_empty, self.need_style_supplies(), self.supply_empty)
+
     def food_count(self):
         return food_count(inventory.items(), self.food_name)
 
@@ -757,15 +741,8 @@ class FireGiant(TaskBot):
             if (item.name or '').lower() in forms:
                 food = item
                 break
-        if food is None:
-            return False
-        self.status = f'eating {food.name} ({round(skills.hp_fraction() * 100)}% hp)'
-        before = skills.effective('hitpoints')
-        food.interact('Eat')
-        ate = yield from execution.delay_until(lambda: skills.effective('hitpoints') > before, 3000)
+        ate = yield from eat_selected_food(self, food)
         return ate
-
-    # Style supplies
 
     def wielded_names(self):
         return [i.name or '' for i in equipment.items()]

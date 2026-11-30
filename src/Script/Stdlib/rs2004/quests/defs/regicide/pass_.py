@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/regicide/pass.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004.catalogs.record import Record
 from rs2004.entities import locs
 from rs2004.game import game, skills
@@ -171,8 +172,7 @@ def climb_unicorn_tunnel(log):
     if not (_w19):
         log(f'could not stand at ({UNICORN_TUNNEL_STAND.x},{UNICORN_TUNNEL_STAND.z}) for the unicorn tunnel')
         return False
-    yield from settle_scene()
-    door = locs.query().where(lambda loc: (loc.id == UP_LOC.UNICORN_DOOR_L or loc.id == UP_LOC.UNICORN_DOOR_R) and any([at.x == loc.tile().x and at.z == loc.tile().z for at in UNICORN_TUNNEL_DOORS])).nearest()
+    door = yield from find_scene_target(lambda: locs.query().where(lambda loc: (loc.id == UP_LOC.UNICORN_DOOR_L or loc.id == UP_LOC.UNICORN_DOOR_R) and any([at.x == loc.tile().x and at.z == loc.tile().z for at in UNICORN_TUNNEL_DOORS])).nearest())
     op = ((door.actions() if door is not None else None) or [None])[0]
     if not door or not op:
         log(f'no unicorn tunnel door at z 9611 from ({(game.tile().x if game.tile() is not None else None)},{(game.tile().z if game.tile() is not None else None)})')

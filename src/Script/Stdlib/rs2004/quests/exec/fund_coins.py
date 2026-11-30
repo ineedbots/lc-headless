@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/exec/fundCoins.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.quests.exec.primitives import after_dialogue_action
 import _core
 from rs2004 import execution
 from rs2004.catalogs.record import Record
@@ -59,8 +60,8 @@ def clear_funding_dialog():
             break
         if event_signal.pending():
             return False
-        yield from chat_dialog.continue_()
-        yield from execution.delay_ticks(1)
+        advanced = yield from chat_dialog.continue_()
+        yield from after_dialogue_action(advanced, 1)
     return not event_signal.pending()
 
 
@@ -117,8 +118,8 @@ def buy_kebab(log):
         if inventory.count(KEBAB) > before:
             return True
         if chat_dialog.can_continue():
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             continue
         options = chat_dialog.options()
         if len(options) > 0:

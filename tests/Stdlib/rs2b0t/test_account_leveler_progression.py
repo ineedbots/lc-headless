@@ -10,7 +10,7 @@ def snapshot():
     return Record({'levels': {_k: _v for _k, _v in [[skill, 60] for skill in enabled_skills]}, 'stock': Record({'coins': 1000000, 'lobster': 100, 'air talisman': 1, 'rune pickaxe': 1}), 'quests': Record({'Druidic Ritual': True, 'Rune Mysteries Quest': True}), 'bank_ready': True, 'target': 60, 'wilderness': True, 'now': 1000})
 
 def _fn1(target, *_args, **_kwargs):
-    expect(SETTINGS.get('target_level')).to_match_object(Record({'default': 60, 'max': 60}))
+    expect(SETTINGS.get('target_level')).to_match_object(Record({'default': 60, 'max': 70}))
     bot = AccountLeveler()
     bot.settings = SettingsBag(({} if target is None else {'target_level': target}))
     bot.bind_log(lambda *_args: None)
@@ -18,14 +18,14 @@ def _fn1(target, *_args, **_kwargs):
     spy_on(game, 'my_name').mock_return_value(None)
     try:
         yield from bot.on_start()
-        expect(bot._target).to_be((40 if target == 40 else 60))
+        expect(bot._target).to_be((70 if target == 99 or target == 70 else (40 if target == 40 else 60)))
     except Exception as e:
         bot.on_stop()
         bot._dispose_subscriptions()
         raise e
     bot.on_stop()
     bot._dispose_subscriptions()
-test_each([None, 40, 60, 99])('target %s defaults to 60, supports 60 and preserves lower choices', _fn1)
+test_each([None, 40, 60, 70, 99])('target %s defaults to 60, supports 70 and preserves lower choices', _fn1)
 
 def _fn2(skill, *_args, **_kwargs):
     s = snapshot()

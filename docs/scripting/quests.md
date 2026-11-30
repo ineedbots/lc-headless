@@ -15,6 +15,7 @@ Each step takes a `log` function for its progress lines, such as a bot's `self.l
 | `talk_through(npc_name, prefer, log, gap_ms=None)` | **Wait.** `open_dialogue`, then `drive_dialog`. `True` once the dialogue closed |
 | `open_dialogue(npc_name, log)` | **Wait.** Talks to the nearest NPC of that name with a Talk option, opening a door it stands behind. `True` once a dialogue is up |
 | `drive_dialog(prefer, log, gap_ms=None)` | **Wait.** Clicks through the open dialogue, choosing the first option holding a `prefer` fragment, and the last option when none does, until the dialogue closes or stays quiet for `gap_ms` (1.5 seconds by default, `DIALOG_GAP_MS`). Stops when a random event is pending |
+| `after_dialogue_action(advanced, fallback_ticks)` | **Wait.** Continues immediately when an acknowledged action already exposed the next continuation or option page; otherwise waits `fallback_ticks`. Shared by the dialogue drivers |
 | `talk_strict(npc_name, prefer, log)` | **Wait.** Like `talk_through`, but stops instead of guessing when no option matches: several ogres offer "I have come to kill you" as the alternative |
 | `talk_choosing_by(npc_name, rules, prefer, log)` | **Wait.** For a dialogue whose right answer depends on what the NPC said: the first `LineRule` whose `when_line` is in the NPC's last line picks the option, else `prefer` does, else it stops |
 | `pick_preferred(options, prefer)` | The first option holding a preferred fragment, trying the fragments in order, by part and without regard to case, or `None` |
@@ -122,6 +123,17 @@ bank excess copies. Cooperative wait/custom steps set `cooperative=True`; a host
 and `partner_progress_key(id)` keep active handoffs out of the ordinary stall counter while retaining a
 ten-minute partnership deadline.
 
+Temple of Ikov accepts strung yew shortbows/longbows (Ranged 40) and magic
+shortbows/longbows (Ranged 50), identified by item ID. It prefers a usable worn
+bow, then a carried one, then bank stock. Preparation requests the selected bow's
+Ranged level, or the skills to make a yew shortbow when none is stocked; those
+bow requirements end after the Fire Warrior dies. Unknown bank or journal stage
+keeps preparation eligible for another check.
+
+The engine records bank counts only after both bank inventories are acknowledged.
+An acknowledged empty bank is known; a readiness timeout or closure keeps the
+previous snapshot, or leaves an unread bank unknown.
+
 Each pass the engine:
 1. reads the quest list and evaluates every quest (`rs2004.quests.eligibility`): `DONE`, `READY`, or `BLOCKED` with its reasons, such as `needs 12 quest points (have 10)`;
 2. takes the first picked quest that's `READY`, in the list's order, which puts prerequisites first;
@@ -215,7 +227,7 @@ The phase-17c modules are registered too:
 
 | Module in `rs2004.quests.defs` | Record id | Behaviour |
 |---|---|---|
-| `deathplateau` | `death` | Asks Eohric and Harold about the night guard, buys Harold the ale and a Blurberry special, bets past his purse at dice until he writes the IOU, reads the combination and places the five stone balls; then Saba, Tenzing, Dunstan's spiked boots and Denulth's certificate, Tenzing's supplies, and the secret path scouted off the thrower trolls' approach |
+| `deathplateau` | `death` | Asks Eohric and Harold about the night guard, buys Harold the ale and offers an available cocktail, bets past his purse at dice until he writes the IOU, reads the combination and places the five stone balls; then Saba, Tenzing, Dunstan's spiked boots and Denulth's certificate, Tenzing's supplies, and the secret path scouted off the thrower trolls' approach |
 | `trollstronghold` | `troll` | Needs Death Plateau complete. Wears the climbing boots and the loadout, fights Dad to his forfeit and a Troll General for the prison key under Protect from Melee, steals the cell keys (Thieving 30) or kills the woken guards, and frees Mad Eadgar before Godric |
 | `eadgar` | `eadgar` | Needs Troll Stronghold and Mad Eadgar freed, and frees him first when the journal says he isn't. Catches the drunk parrot, hides it under the prison rack, gathers the scarecrow (logs, chickens, grain and a robe), brews the troll potion from a banked ranarr weed, fetches the fake man and the storeroom key and takes the goutweed; every Trollheim leg holds Protect from Missiles against the throwers |
 | `plaguecity` | `elena` | Digs into the sewer from Edmond's garden after four pours, pulls the grill with the rope, follows Jethick, the Rehnisons and Milli, gets the clerk's audience with Bravek, makes his hangover cure and frees Elena with the warrant |
@@ -357,15 +369,29 @@ The live run added these departures from rs2b0t:
 
 The walker also has the Champions' Guild's staircase from inside the wall now.
 
-A bank is the step's `bank`, or the nearest the walker can reach. `rs2004.quests.exec.legs` has the longer legs quests share: `open_container`, `climb`, `walk_and_talk`, `talk_and_close`, `talk_until` and `combine_by_id`; `rs2004.quests.exec.wool` gathers balls of wool. `rs2004.quests.exec.garlic.take_garlic(log)` climbs to Morgan's cupboard, opens it and searches for a clove; each climb or Open costs a pass, and it returns `True` once Garlic is held. Use it with `yield from`. `rs2004.quests.exec.fund_coins.fund_quest_coins(target, log, label=None)` earns pack coins up to `target` by pickpocketing Men: Varrock's only while the 10-coin Al Kharid toll is still owed, then Al Kharid's, buying and eating a Kebab from the seller beside him when Hitpoints fall below 3. It stops on a pending random event, or after two minutes without a coin, Thieving experience or a change in Hitpoints. `earn_quest_coins_step(target, label)` is a custom step that runs it.
+A bank is the step's `bank`, or the nearest the walker can reach. `rs2004.quests.exec.legs` has the longer legs quests share: `open_container`, `climb`, `walk_and_talk`, `talk_and_close`, `talk_until` and `combine_by_id`; `rs2004.quests.exec.wool` gathers balls of wool. `rs2004.quests.exec.garlic.take_garlic(log)` climbs to Morgan's cupboard, opens it and searches for a clove; a newly opened cupboard is searched within the same leg, and it returns `True` once Garlic is held. Use it with `yield from`. `rs2004.quests.exec.fund_coins.fund_quest_coins(target, log, label=None)` earns pack coins up to `target` by pickpocketing Men: Varrock's only while the 10-coin Al Kharid toll is still owed, then Al Kharid's, buying and eating a Kebab from the seller beside him when Hitpoints fall below 3. It stops on a pending random event, or after two minutes without a coin, Thieving experience or a change in Hitpoints. `earn_quest_coins_step(target, label)` is a custom step that runs it.
 
 Goblin Diplomacy's `tools` is a function returning the current keep list, including the configured food; the engine evaluates it before banking.
 
 Before mining blurite, The Knight's Sword acquires a usable pickaxe even if its iron bars came from the bank. It also draws up to five banked Lobsters, Swordfish or Tuna when available; missing food does not block the quest, and it never leaves the cave to top food back up.
 
-Death Plateau uses a held or banked iron bar for Dunstan's boots first. If none is available, it collects the level 18 Wilderness iron bar spawn at (3111, 3657), waiting for a respawn when necessary. AIOQuester prepares the bread and trout but leaves the iron bar to the quest, so missing bars do not block preparation.
+Death Plateau uses a held or banked iron bar for Dunstan's boots first. If none is available, it collects the level 18 Wilderness iron bar spawn at (3111, 3657), waiting for a respawn when necessary. AIOQuester prepares the bread and trout on both fresh and resumed runs until the journal or secret map proves delivery,
+but leaves the iron bar to the quest, so missing bars do not block preparation.
+Banked certificates, secret maps and boots are recovered before requesting replacements;
+food delivery counts use unnoted item IDs. Boots and coloured balls alone do not prove
+that their associated quest conversations or combination-reading step are complete.
 
-If Harold's gamble dialogue stalls, Death Plateau closes it and retries the conversation up to twice before failing the step. These retries keep Harold's confirmed drink state and do not require another cocktail. A missed bet prompt logs the visible dialogue for diagnosis.
+If Harold's gamble dialogue stalls, Death Plateau closes it and retries the conversation up to twice before failing the step. These retries keep Harold's confirmed drink state and do not require another cocktail. A missed bet prompt logs the visible dialogue for diagnosis. A carried cocktail is offered, and a banked one
+can be withdrawn before entering Harold's room; an absent cocktail does not trigger
+a shopping trip. With a known empty coin bank, gambling uses the available stake
+rather than waiting for the preferred float. A served ale must reduce its carried
+count and expose the gamble menu. Round verdicts come from settled coins or an IOU
+after the queued dialogue, rather than the dice panel's text.
+The stone mechanism requires consumed balls at the exact pedestal coordinates and
+a fresh equipment-room unlock message. An already-correct arrangement is retriggered
+by taking and replacing one ball; visible balls alone do not prove the door unlocked.
+Tenzing's door uses its exact object ID and succeeds only after arrival inside the
+ground-floor hut. A nearby Tenzing or an absent door does not prove entry.
 
 `rs2004.karamja_recovery.missing_boat_fare(from_, dest, coins, missing)` recognises a stranded traveller whose only missing route item is the 30-coin fare. `recover_boat_fare(dest, missing, log)` collects Luthas's payment, filling the plantation crate first when needed. `traversal.walk_to` calls it after an unfunded route fails, then retries the destination; available routes and teleports are tried first.
 
@@ -414,10 +440,10 @@ The live runs added these departures from rs2b0t:
 | Module | Has |
 |---|---|
 | `rs2004.quests.weapons` | `MELEE_WEAPONS` and `PICKAXES` by tier, the dragon weapons' quest gates, and `best_held`, `best_banked`, `wielded_weapon`, `pack_weapon`, `live_best_weapon` |
-| `rs2004.quests.armour` | `QUEST_ARMOUR` and `armour_choice(snap, slot)`: what's worn, else the best wearable in the pack, else in the bank |
+| `rs2004.quests.armour` | `QUEST_ARMOUR` and `armour_choice(snap, slot)`: what's worn, else the best wearable in the pack, else in the bank; `quest_rune_legs(snap, preferred)` selects an owned rune platelegs/plateskirt form before its preference |
 | `rs2004.quests.strike` | `strike_spell(magic, count)` and `prepare_strikes(snap)`, the runes for 150 casts |
 | `rs2004.quests.strike_combat` | Casting Strikes from cover: `ready_strikes`, `take_strike_cover`, `cast_strike`, `cast_from_cover` |
-| `rs2004.quests.food`, `gear` | `quest_food.name`, `FOOD_FLOAT`, and `quest_loadout.current`, which AIOQuester sets |
+| `rs2004.quests.food`, `gear` | `quest_food.name`, `FOOD_FLOAT`, and `quest_loadout.current`, which AIOQuester sets; `quest_worn_gear(snap)` copies the declared worn kit and substitutes an owned rune-leg form |
 | `rs2004.quests.journal_text` | `normalize_journal(lines)`, a journal as one line to search |
 
 
@@ -477,3 +503,24 @@ The [stdlib runtime-spec guide](../Building.md#writing-stdlib-runtime-specs) exp
 and pocketpy constraints. Real-speed acceptance gaps and recurrence-based observations are maintained
 in [GitHub issues](https://github.com/ineedbots/lc-headless/issues), including
 [#34](https://github.com/ineedbots/lc-headless/issues/34) for phases 17h/17i.
+
+
+Quest `buy` steps may specify `alternative`, a display name to buy when the
+primary item has no positive shop stock. Success requires an inventory increase
+in either name. Hero's Quest uses this for Scavvo's rune platelegs/plateskirt.
+Quest gear selection prefers a worn leg form, then a carried form, then a known
+banked form, and finally the configured preference; it does not mutate the
+selected loadout.
+
+Chronozon retains the local single-way attacker recovery, and also prefers
+south-side stands with clearance from live poison spiders and a clear firing
+ray. Its existing bounded open-fight fallback remains available. Its native walks avoid spider spawns and current positions. Antipoison
+immunity pacing begins only after a dose change; a fresh poison message allows
+another cure. Retaliation must confirm disabled before combat and is restored to
+its original enabled state only after leaving the lair.
+
+
+Hero's Quest detects pirate guards occupying Grip's remaining approach column.
+It clears those blockers with bounded combat and upkeep before retrying the
+cabinet, preserving another nearby guard for its required dialogue. It stops if
+an attack is refused, interrupted or cannot finish within the recovery window.

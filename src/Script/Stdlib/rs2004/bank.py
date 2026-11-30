@@ -303,28 +303,63 @@ class _Bank:
         """Deposits everything. Use with yield from."""
         yield from self.deposit_all_matching(lambda name, id: True)
 
-    def deposit_all_matching(self, matches):
+    def deposit_x_by_id(self, id, count):
+        """Deposits exactly count of id and waits for acknowledgement. Use with yield from."""
+        if count <= 0:
+            return True
+        ready = yield from self.backpack_ready()
+        held = inventory.count_by_id(id)
+        if not ready or held < count:
+            return False
+        item = _with_id(self.side_items(), id)
+        amount = 'All' if count == held else (str(count) if count in FIXED_AMOUNTS else 'X')
+        if not _use(item, 'Deposit ' + amount):
+            return False
+        if amount == 'X':
+            yield from execution.delay_until(lambda: not self.is_open() or _core.is_count_dialog_open(), COUNT_DIALOG_TIMEOUT_MS)
+            if not self.is_open() or not _core.is_count_dialog_open() or not _core.answer_count(count):
+                return False
+
+        def landed():
+            return self.is_open() and _core.has_inventory(BANK_INVENTORY) and inventory.count_by_id(id) == held - count
+
+        yield from execution.delay_until(lambda: not self.is_open() or landed(), LOAD_TIMEOUT_MS)
+        return landed()
+
+    def deposit_all_matching(self, matches, batch_size=1):
         """Deposits every backpack item for which matches(name, id) holds, a stack at a time with Deposit All,
-        waiting for each to go. A nameless item is passed as ''."""
+        waiting for each batch to change. batch_size is 1 or 5. A nameless item is passed as ''."""
+        if batch_size not in (1, 5):
+            raise ValueError('deposit batch_size must be 1 or 5')
         for _ in range(DEPOSIT_ROUNDS):
             if self.is_open() and not _core.has_inventory(BANK_INVENTORY):
                 yield from execution.delay_until(lambda: _core.has_inventory(BANK_INVENTORY) or not self.is_open(), 1200)
-            items = self.side_items()
-            item = None
-            for candidate in items:
-                if matches(candidate.name or '', candidate.id):
-                    item = candidate
+            if not self.is_open() or not _core.has_inventory(BANK_INVENTORY):
+                return
+            batch = []
+            ids = []
+            for item in self.side_items():
+                if item.id in ids or not matches(item.name or '', item.id):
+                    continue
+                ops = [op for op in item._ops if op is not None]
+                all_ops = [op for op in ops if 'all' in op.lower()]
+                label = all_ops[0] if all_ops else (ops[-1] if ops else None)
+                if label is None or not _use(item, label):
+                    continue
+                ids.append(item.id)
+                batch.append((item.slot, item.id, item.count))
+                if len(batch) == batch_size:
                     break
-            if item is None:
+            if not batch:
                 return
-            ops = [op for op in item._ops if op is not None]
-            all_ops = [op for op in ops if 'all' in op.lower()]
-            label = all_ops[0] if all_ops else (ops[-1] if ops else None)
-            if label is None or not _use(item, label):
+
+            def settled():
+                current = self.side_items()
+                return all([not any([row.slot == slot and row.id == id and row.count == count for row in current]) for slot, id, count in batch])
+
+            changed = yield from execution.delay_until(lambda: not self.is_open() or settled(), DEPOSIT_TIMEOUT_MS)
+            if not self.is_open() or (not changed and batch_size > 1):
                 return
-            slot = item.slot
-            id = item.id
-            yield from execution.delay_until(lambda: _with_slot(self.side_items(), slot, id) is None, DEPOSIT_TIMEOUT_MS)
 
     def _opened(self):
         if not self.is_open():
@@ -647,17 +682,9 @@ def bank_pace(log=None):
 
 
 def wait_bank_ready(log=None):
-    """Waits for the open bank's items, up to 7 ticks, pacing around it as rs2b0t does. False once it's
-    closed. Use with yield from."""
-    if not bank.is_open():
-        return False
-    yield from bank_pace(log)
-    yield from execution.delay_until_ticks(lambda: bank.ready() or not bank.is_open(), 7)
-    if not bank.is_open():
-        return False
-    yield from execution.delay_ticks(1)
-    yield from bank_pace()
-    return bank.is_open()
+    """Waits up to 4.2 seconds for an acknowledged bank, including an empty one."""
+    ready = yield from bank.wait_ready(4200)
+    return ready
 
 
 def withdraw_coins(need, inv_coins, bank_coins, coin_name='Coins', log=None):
@@ -674,14 +701,11 @@ def withdraw_coins(need, inv_coins, bank_coins, coin_name='Coins', log=None):
         return False
     amount = min(take, bank_coins)
     say(f'acquire: withdraw {amount}gp')
-    yield from bank_pace()
     withdrew = yield from bank.withdraw_x(coin_name, amount)
     if not withdrew:
         return False
     target = min(need, inv_coins + amount)
     ok = yield from execution.delay_until_ticks(lambda: inventory.count(coin_name) >= target, 7)
-    if ok:
-        yield from bank_pace()
     return ok
 
 
@@ -697,6 +721,13 @@ PERIODIC_BANK_SETTINGS = {
     'bank_every_minutes': SettingDef('number', 10, 'Bank every N minutes', 1, 120),
     'bank_common_junk': SettingDef('boolean', True, 'Also bank gems/fruit/beer/kebabs/caskets'),
 }
+
+
+def configured_loot_names(names):
+    selected = set([name.strip().lower() for name in names if name.strip()])
+    if 'rune platelegs' in selected:
+        selected.add('rune plateskirt')
+    return sorted(selected)
 
 
 def matches_common_bank_loot(name, id=-1):

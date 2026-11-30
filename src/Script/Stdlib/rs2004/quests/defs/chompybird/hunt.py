@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/chompybird/hunt.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 import _core
 from rs2004 import execution
 from rs2004.catalogs.record import Record
@@ -84,8 +85,7 @@ def fill_bellows(log):
     _w2 = yield from walk_to(CB_TILE.SWAMP, 2, log)
     if not (_w2):
         return False
-    yield from settle_scene()
-    bubbles = locs.query().name(CB_LOC.BUBBLES).where(lambda l: l.tile().distance_to(CB_TILE.BUBBLE) <= 1).within(6).nearest()
+    bubbles = yield from find_scene_target(lambda: locs.query().name(CB_LOC.BUBBLES).where(lambda l: l.tile().distance_to(CB_TILE.BUBBLE) <= 1).within(6).nearest())
     bellows = ([i for i in inventory.items() if i.id == id] or [None])[0]
     if not bubbles or not bellows:
         log(f'no usable Swamp bubbles beside ({CB_TILE.SWAMP.x},{CB_TILE.SWAMP.z})')

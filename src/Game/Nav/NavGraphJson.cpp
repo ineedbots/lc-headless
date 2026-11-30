@@ -65,6 +65,12 @@ void from_json(const nlohmann::json& value, NavRequires_s& requirement)
 {
     requirement = NavRequires_s{};
     requirement.members = value.value("members", false);
+
+    if (value.contains("minQuestPoints"))
+    {
+        requirement.minQuestPoints = value.at("minQuestPoints").get<s32>();
+    }
+
     if (value.contains("freeSlots"))
     {
         requirement.freeSlots = value.at("freeSlots").get<s32>();

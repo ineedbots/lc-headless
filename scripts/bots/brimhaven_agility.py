@@ -6,6 +6,7 @@
 import math
 import time
 
+from rs2004 import bank_teleport
 from rs2004.catalogs import CAKE_ITEMS, FLEE_TILE, LOADOUT_SETTING, STUN_COMBAT_TICKS, ContinueDialog, carried_cakes, food_count, food_forms
 from rs2004.catalogs import matches_any, script_food, steal_cakes, target_spot
 
@@ -419,6 +420,21 @@ def path_platforms(source, goal, agility):
     return path
 
 
+def training_hop(source, agility):
+    best = None
+    for edge in usable_edges(agility):
+        if edge.kind not in ['spikes', 'pressure']:
+            continue
+        for near, far in [(edge.a, edge.b), (edge.b, edge.a)]:
+            path = path_platforms(source, near, agility)
+            if path is None:
+                continue
+            choice = (len(path), platform_geo_dist(source, near), path[0] if path else far)
+            if best is None or choice[:2] < best[:2]:
+                best = choice
+    return best[2] if best is not None else None
+
+
 def next_hop(source, goal, agility, avoid=-1):
     """The next platform toward goal, or None when stuck or there."""
     path = path_platforms(source, goal, agility)
@@ -650,7 +666,7 @@ class BankTrip(Task):
             return False
         at_brim = bot.at_brimhaven_now()
         # On Brimhaven it doesn't top the food up to a full trip, which alone would ship it back after one lobster.
-        need_food = bot.food_in_pack() <= 0 or (not at_brim and bot.food_in_pack() < bot.food_per_trip)
+        need_food = bot.food_in_pack() <= 0 or (not at_brim and bot.food_in_pack() < min(bot.food_per_trip, 24 if inventory.count('Law rune') >= 2 and inventory.count('Water rune') >= 2 else 27))
         return need_food or needs_coins_restock(bot.coin_count(), bot.paid(), at_brim)
 
     def execute(self):
@@ -661,6 +677,7 @@ class BankTrip(Task):
             yield from leave_arena(bot)
             return
         bot.status = 'banking at Ardougne south'
+        yield from bank_teleport.cast('Ardougne', bot.log)
         arrived = yield from traversal.walk_resilient(ARDY_BANK, radius=3, attempts=3, timeout_ms=180000, log=lambda m: bot.log(f'  {m}'))
         if not arrived:
             bot.log('could not reach Ardougne south bank')
@@ -669,16 +686,20 @@ class BankTrip(Task):
         if not opened:
             bot.log('could not open the bank')
             return
-        keep = ['coins'] + food_forms(food) + ([c.lower() for c in CAKE_ITEMS] if bot.steal_restock else [])
+        keep = ['coins', 'law rune', 'water rune'] + food_forms(food) + ([c.lower() for c in CAKE_ITEMS] if bot.steal_restock else [])
         yield from bank.deposit_all_matching(lambda name, *_args: name.lower() not in keep)
         # A full round trip from the mainland, always.
         coins = coins_to_withdraw(bot.paid(), bot.coin_count())
         if coins > 0:
             yield from bank.withdraw_x('Coins', coins)
+        if bank_teleport.unlocked('Ardougne') and bot.food_in_pack() > 24:
+            yield from bank.deposit_all_matching(lambda name, *_args: name.lower() in food_forms(food))
+        yield from bank_teleport.stock('Ardougne')
         have = bot.food_in_pack()
-        if have < bot.food_per_trip:
-            yield from bank.withdraw_x(food, bot.food_per_trip - have)
-        shortfall = restock_shortfall(food, bot.food_in_pack(), bot.food_per_trip, bot.coin_count(), bot.paid())
+        target = min(bot.food_per_trip, 27 - len([i for i in inventory.items() if (i.name or '').lower() not in food_forms(food)]))
+        if have < target:
+            yield from bank.withdraw_x(food, target - have)
+        shortfall = restock_shortfall(food, bot.food_in_pack(), target, bot.coin_count(), bot.paid())
         yield from bank.close()
         if shortfall is not None:
             if bot.steal_restock:
@@ -909,10 +930,7 @@ class CrossObstacle(Task):
         target = bot.target_pillar()
         if not bot.tagged() and target >= 0:
             return here != target and next_hop(here, target, bot.agility()) is not None
-        # After a tag it goes back to the centre: waiting on a tagged corner turns the next arrow into a 50s miss.
-        if on_ticket_hub(here):
-            return False
-        return next_hop(here, CENTRE_PLATFORM, bot.agility()) is not None
+        return training_hop(here, bot.agility()) is not None
 
     def execute(self):
         bot = self.bot
@@ -921,7 +939,7 @@ class CrossObstacle(Task):
         target = bot.target_pillar()
         chasing = not bot.tagged() and target >= 0
         goal = target if chasing else CENTRE_PLATFORM
-        hop = next_hop(here, goal, bot.agility(), bot.avoid_hop)
+        hop = next_hop(here, goal, bot.agility(), bot.avoid_hop) if chasing else training_hop(here, bot.agility())
         if hop is None:
             bot.log(f'no path from platform {here} to {goal} at agility {bot.agility()}')
             return
@@ -933,9 +951,8 @@ class CrossObstacle(Task):
         if bot.avoid_hop == hop:
             bot.avoid_hop = -1
         bot.hops += 1
-        bot.log(f"crossing {edge.kind} {here}→{hop} (goal {goal}{'' if chasing else ', back to centre'})")
-        bot.status = f'crossing {edge.kind} {here}→{hop}' if chasing else f'back to centre {here}→{hop}'
-        # Runs while chasing a ticket pillar, walks back to the centre to save energy for the next tag.
+        bot.log(f"crossing {edge.kind} {here}→{hop} ({'goal ' + str(goal) if chasing else 'training between pillars'})")
+        bot.status = f'crossing {edge.kind} {here}→{hop}' if chasing else f'training {edge.kind} {here}→{hop}'
         if game.run_enabled() != chasing:
             game.set_run(chasing)
             yield from execution.delay_until(lambda: game.run_enabled() == chasing, 1200)
@@ -1041,6 +1058,27 @@ def wait_obstacle_settled(bot, source, dest, timeout_ms):
     bot.log(f'  settled timeout platform {bot.platform()} (from {source}, want {dest}) anim={game.animating()} pit={bot.in_pit_now()}')
 
 
+def intact_plank_entries(edge, candidates, planks):
+    bridge = None
+    for a, b, rows, outer in [(5, 6, [9556, 9557, 9558], [2765, 2768]), (24, 23, [9589, 9590, 9591], [2798, 2801])]:
+        if min(edge.a, edge.b) == min(a, b) and max(edge.a, edge.b) == max(a, b):
+            bridge = (rows, outer)
+            break
+    if bridge is None:
+        return []
+    rows, outer = bridge
+    intact = []
+    broken = []
+    for loc in planks:
+        tile = loc.tile()
+        if loc.id == 3576:
+            broken.append((tile.x, tile.z))
+        elif loc.id in [3573, 3574, 3575]:
+            intact.append((tile.x, tile.z))
+    safe = [z for z in rows if all([(x, z) in intact and (x, z) not in broken for x in outer])]
+    return [loc for loc in candidates if loc.tile().z in safe and loc.tile().x in [outer[0] - 1, outer[1] + 1]]
+
+
 def find_edge_loc(edge, source, dest):
     if not edge.loc_name:
         return None
@@ -1050,6 +1088,10 @@ def find_edge_loc(edge, source, dest):
     mid_z = (az + bz) / 2
     # The candidate on the source side wins, so a rope swing faces the right way.
     candidates = locs.query().name(edge.loc_name).within(16).where(lambda l: len(l.actions()) > 0).results()
+    if edge.kind == 'plank':
+        candidates = intact_plank_entries(edge, candidates, locs.query().name('Plank').results())
+        if len(candidates) == 0:
+            return None
     if len(candidates) == 0:
         return locs.query().name(edge.loc_name).within(16).nearest()
     best = None
@@ -1116,7 +1158,11 @@ def cross_edge(bot, edge, source, dest):
         p = bot.platform()
         if bot.in_pit_now() or p == dest or (p >= 0 and p != source):
             break
-        live = find_edge_loc(edge, source, dest) or loc
+        live = find_edge_loc(edge, source, dest)
+        if live is None:
+            if edge.kind == 'plank':
+                break
+            live = loc
         if not live.interact(op):
             bot.log(f'  interact failed (attempt {attempt + 1})')
         started = yield from execution.delay_until(lambda: edge_started(bot, source, dest), 700)

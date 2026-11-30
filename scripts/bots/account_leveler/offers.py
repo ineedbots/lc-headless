@@ -24,6 +24,9 @@ vendors = [
     ['helmetshop', 'Peksa', 3076, 3429],
     ['armourshop', 'Horvik', 3229, 3438],
     ['craftingshop2', 'Dommik', 3316, 3192],
+    ['herbloreshop', 'Jatix', 2899, 3427],
+    ['runiteshop', 'Scavvo', 3191, 3352],
+    ['runeplateshop', 'Oziach', 3069, 3517],
 ]
 vial_vendors = [
     ['herbloreshop', 'Jatix', 2899, 3427],
@@ -65,20 +68,14 @@ def supply_offer(name):
 
 
 def primary_offer(name):
-    if name == 'Staff of air':
+    if name in ['Staff of air', 'Staff of fire']:
+        shop = SHOP_DB['staffshop']
+        item = [row for row in shop.items if row.name == name][0]
         return Record({
             'keeper': 'Zaff',
             'tile': Record({'x': 3203, 'z': 3433, 'level': 0}),
-            'shop': Record({'sell': 1000, 'delta': 20}),
-            'item': Record({
-            'obj': 'staff_of_air',
-            'name': name,
-            'baseline': 2,
-            'restock_ticks': 1000,
-            'cost': 1500,
-            'stackable': False,
-            'members': False,
-        }),
+            'shop': shop,
+            'item': item,
         })
     _v3 = (shop_offers(name) or [None])[0]
     return (_v3 if _v3 is not None else None)
@@ -92,7 +89,7 @@ def shop_offers(name, sources=None):
         key, keeper, x, z = _arg9
         shop = SHOP_DB.get(key)
         item = ([i for i in (shop.items if shop is not None else None) if i.name.lower() == name.lower() and i.baseline > 0] or [None])[0]
-        return ([Record({'keeper': keeper, 'tile': Record({'x': x, 'z': z, 'level': 0}), 'item': item, 'shop': shop})] if item else [])
+        return ([Record({'keeper': keeper, 'tile': Record({'x': x, 'z': z, 'level': 1 if keeper == 'Scavvo' else 0}), 'item': item, 'shop': shop})] if item else [])
     _flat10 = []
     for _x in sources:
         _flat10.extend(_fn8(_x))

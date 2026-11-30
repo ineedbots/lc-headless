@@ -12,7 +12,7 @@ from rs2004.catalogs.record import Record
 from rs2004.market._text import format_gp, replace_word, squash_spaces, starts_with_word
 from rs2004.market.catalog import display_name, unnoted_id
 from rs2004.market.chat_protocol import truncate_chat
-from rs2004.market.price_book import resolve_prices, row_of, row_valid
+from rs2004.market.price_book import resolve_prices, trade_row
 
 # Sets (sets.ts)
 
@@ -55,6 +55,18 @@ def resolve_set(query):
 # Sale intents (saleIntent.ts)
 
 
+def set_variants(set_):
+    """Rune sets may use platelegs or a plateskirt; prefer legs on equal availability."""
+    if set_ is SETS['rune']:
+        return [set_, Record({'name': 'Rune set (plateskirt)', 'item_ids': [1163, 1127, 1093]})]
+    return [set_]
+
+
+def sale_quantity(requested, stock, price, max_trade_value):
+    """Complete units bounded by the request, stock and per-trade value ceiling."""
+    return min(requested, stock, max_trade_value // price)
+
+
 def sale_items(intent):
     return intent.set.item_ids if intent.set is not None else [intent.item_id]
 
@@ -72,8 +84,8 @@ def sale_price(book, intent):
     """What one of the sale costs, summed over a set's items; None when the book won't sell any of them."""
     total = 0
     for id in sale_items(intent):
-        row = row_of(book, id)
-        if row is None or not row.selling or not row_valid(book, row):
+        row = trade_row(book, id, 'selling')
+        if row is None:
             return None
         total += resolve_prices(book, row).sell
     return total if total > 0 else None
@@ -191,8 +203,8 @@ def _fold(cat, items, coin_id):
 
 def _price_of(book, id, side):
     """The unit price, or None when the book won't trade that item that way ('buying' or 'selling')."""
-    row = row_of(book, id)
-    if row is None or not row_valid(book, row) or not getattr(row, side):
+    row = trade_row(book, id, side)
+    if row is None:
         return None
     prices = resolve_prices(book, row)
     return prices.buy if side == 'buying' else prices.sell
@@ -237,7 +249,7 @@ def _sale(book, cat, desk, coin_id, intent, coins, ignored):
     each = sale_price(book, intent)
     if each is None:
         return _nothing(ignored, f"I don't sell {name} any more")
-    qty = min(intent.max_qty, sale_stock(intent, desk.available), book.max_trade_value // each)
+    qty = sale_quantity(intent.max_qty, sale_stock(intent, desk.available), each, book.max_trade_value)
     if qty <= 0:
         return _nothing(ignored, f"I'm out of {name}")
     total = qty * each
@@ -260,8 +272,8 @@ def _purchase(book, desk, coin_id, goods, ignored):
     for id in goods:
         name = goods[id]['name']
         count = goods[id]['count']
-        each = _price_of(book, id, 'buying')
-        row = row_of(book, id)
+        row = trade_row(book, id, 'buying')
+        each = resolve_prices(book, row).buy if row is not None else None
         take = 0 if each is None or row is None else min(count, max(0, row.cap - desk.held(id)))
         if take < count:
             ignored.append(_ignored(name, count - take))

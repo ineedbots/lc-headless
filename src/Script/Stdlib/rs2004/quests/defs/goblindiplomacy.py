@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/goblindiplomacy.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.quests.exec.primitives import after_dialogue_action
 import _core
 from rs2004 import execution
 from rs2004.catalogs.record import Record
@@ -167,8 +168,8 @@ def reach_funding_man(anchor, log):
 def clear_funding_dialog():
     pages = 0
     while pages < 12 and chat_dialog.can_continue():
-        yield from chat_dialog.continue_()
-        yield from execution.delay_ticks(1)
+        advanced = yield from chat_dialog.continue_()
+        yield from after_dialogue_action(advanced, 1)
         pages += 1
 
 
@@ -213,8 +214,8 @@ def buy_one_kebab(log):
         if inventory.count(FALLBACK_FOOD) > before:
             return True
         if chat_dialog.can_continue():
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             continue
         options = chat_dialog.options()
         if len(options) > 0:

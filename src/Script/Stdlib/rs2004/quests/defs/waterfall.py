@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/waterfall.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.quests.exec.primitives import after_dialogue_action
 import _core
 import math
 from rs2004 import execution
@@ -300,8 +301,8 @@ def clear_funding_continues():
     for pages in range(12):
         if not (chat_dialog.can_continue()):
             break
-        yield from chat_dialog.continue_()
-        yield from execution.delay_ticks(1)
+        advanced = yield from chat_dialog.continue_()
+        yield from after_dialogue_action(advanced, 1)
 
 
 def pickpocket_funding_man(anchor, log):
@@ -346,8 +347,8 @@ def buy_funding_kebab(log):
         if live_count(ITEM.KEBAB) > kebabs_before:
             return True
         if chat_dialog.can_continue():
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             continue
         options = chat_dialog.options()
         if len(options) > 0:
@@ -682,8 +683,8 @@ def board_raft(log, drive_hudon=False):
         for page in range(14):
             if not (chat_dialog.can_continue()):
                 break
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
     _result32 = yield from execution.delay_until(lambda: waterfall_area(game.tile()) == 'hudonMound', 12000)
     return _result32
 

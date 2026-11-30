@@ -9,6 +9,7 @@
 #include "Game/Nav/WorldPathFinder.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 namespace
 {
@@ -71,6 +72,22 @@ namespace
     }
 }
 
+TEST_CASE("WorldPathFinder routes between free towns across supported cache revisions", "[RealCache]")
+{
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto& cache = RealCache::Require(revision);
+    const auto navigation = Navigation{cache, std::filesystem::path{RS2004_SOURCE_DIR} / "data" / "nav"};
+    auto options = NavFindOptions_s{.state = NavState_s{}};
+    options.policy.useTeleports = false;
+
+    const auto target = NavPoint_s{.x = 3253, .z = 3420, .level = 0};
+    const auto path = WorldPathFinder::FindPath(navigation, {.x = 3222, .z = 3218, .level = 0}, target, options);
+    CAPTURE(static_cast<s32>(revision));
+    REQUIRE(path.ok);
+    CHECK(path.cost > 200);
+    CHECK(path.waypoints.back().point == target);
+}
+
 TEST_CASE("WorldPathFinder plans routes across the real map", "[RealCache]")
 {
     constexpr auto LUMBRIDGE = NavPoint_s{.x = 3222, .z = 3218, .level = 0};
@@ -127,6 +144,44 @@ TEST_CASE("WorldPathFinder plans routes across the real map", "[RealCache]")
 
         const auto end = path.waypoints.back().point;
         CHECK(std::max(std::abs(end.x - 3252), std::abs(end.z - 3419)) <= 1);
+    }
+}
+
+TEST_CASE("WorldPathFinder enforces the real Champions' Guild quest point boundary", "[RealCache]")
+{
+    for (const auto entering : {true, false})
+    {
+        const auto from = NavPoint_s{.x = 3191, .z = entering ? 3363 : 3362};
+        const auto to = NavPoint_s{.x = 3191, .z = entering ? 3362 : 3363};
+        auto state = MakeState(0);
+        state.questPoints = 31;
+
+        const auto refused = Find(from, to, state);
+        CHECK_FALSE(refused.ok);
+
+        state.questPoints = 32;
+
+        const auto path = Find(from, to, state);
+        REQUIRE(path.ok);
+        CHECK(path.waypoints.back().point == to);
+        CHECK(Has(GetHops(path), "Open Door"));
+    }
+}
+
+TEST_CASE("WorldPathFinder uses the corrected guild staircase in both directions", "[RealCache]")
+{
+    for (const auto ascending : {true, false})
+    {
+        const auto from = NavPoint_s{.x = 3188, .z = ascending ? 3358 : 3354, .level = ascending ? 0 : 1};
+        const auto to = NavPoint_s{.x = 3188, .z = ascending ? 3354 : 3358, .level = ascending ? 1 : 0};
+        auto state = MakeState(0);
+        state.questPoints = 32;
+
+        const auto path = Find(from, to, state);
+        REQUIRE(path.ok);
+        CHECK(path.cost == 6);
+        CHECK(path.waypoints.back().point == to);
+        CHECK(Has(GetHops(path), ascending ? "Climb-up Staircase" : "Climb-down Staircase"));
     }
 }
 

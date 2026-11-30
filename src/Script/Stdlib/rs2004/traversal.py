@@ -265,6 +265,7 @@ def world_state():
     worn = _counts(equipment.items())
     state = {
         'members': _core.is_members(),
+        'quest_points': quests.points(),
         'skills': levels,
         'items': items,
         'worn': worn,
@@ -307,6 +308,26 @@ def _arrived(dest, radius):
 
 def _clickable(tile):
     return tile.level == _core.get_level() and _core.in_scene(tile.x, tile.z) and _core.is_reachable(tile.x, tile.z)
+
+
+def _clickable_answers(candidates, level):
+    targets = [tile for tile in candidates if tile.level == level and _core.in_scene(tile.x, tile.z)]
+    answers = {}
+    if targets:
+        found = json.loads(_core.local_reach(json.dumps({'targets': [[t.x, t.z, t.level] for t in targets],
+                                                       'adjacent': False, 'max_steps': 104 * 104})))
+        for i in range(len(targets)):
+            tile = targets[i]
+            answers[(tile.x, tile.z, tile.level)] = found[i]
+    return answers
+
+
+def _forward_recovery_index(tiles, me, path_idx, limit_idx):
+    window = PROGRESS_WINDOW + 20
+    candidates = tiles[path_idx + 1:min(path_idx + window, limit_idx) + 1]
+    answers = _clickable_answers([tile for tile in candidates if not _same(tile, me)], me.level)
+    return walkgeom.find_forward_recovery_index(tiles, me, path_idx,
+        lambda tile: answers.get((tile.x, tile.z, tile.level), False), CORRIDOR, window, limit_idx)
 
 
 def _approachable(tile):
@@ -845,7 +866,7 @@ class _Traversal:
 
             if idle >= self._follow.stall_ticks:
                 recover_limit = crossing - 1 if crossing != -1 else len(tiles) - 1
-                recover = walkgeom.find_forward_recovery_index(tiles, me, path_idx, _clickable, CORRIDOR, PROGRESS_WINDOW + 20, recover_limit) if stall_retries == 0 else -1
+                recover = _forward_recovery_index(tiles, me, path_idx, recover_limit) if stall_retries == 0 else -1
                 phase = walkgeom.stall_phase(stall_retries, recover, game.in_combat())
                 if phase == 'recover':
                     target = tiles[recover]
@@ -897,11 +918,8 @@ class _Traversal:
             if need_click:
                 limit_idx = crossing - 1 if crossing != -1 else len(tiles) - 1
                 steps = TARGET_STEPS + random.randint(-TARGET_JITTER, TARGET_JITTER)
-                chosen = walkgeom.select_client_walk_target(tiles, path_idx, steps, limit_idx, me.level, _clickable, lambda i: self._try_walk(tiles, i, me, click))
-                if chosen == -1:
-                    starve = walkgeom.starved_terminal_index(tiles, me, _clickable)
-                    if starve != -1 and (crossing == -1 or path_idx == len(tiles) - 1) and self._try_walk(tiles, starve, me, click):
-                        chosen = starve
+                chosen = self._select_walk_target(tiles, path_idx, steps, limit_idx, me, click,
+                                                  crossing == -1 or path_idx == len(tiles) - 1)
                 if chosen != -1:
                     click_idx = chosen
                     clicks += 1
@@ -928,8 +946,47 @@ class _Traversal:
                     say(f'no tile ahead of route tile {path_idx} can be walked to; repathing')
                     return 'repath'
 
-            yield from execution.delay_ticks(2)
+            boundary = tiles[crossing - 1] if crossing > 0 else tiles[-1]
+            near_dest = me.level == dest.level and walkgeom.chebyshev(me, dest) <= radius + 2
+            near_boundary = me.level == boundary.level and walkgeom.chebyshev(me, boundary) <= 2
+            if near_dest or near_boundary:
+                yield from execution.delay_ticks(1)
+                now = local_tile()
+                if not _same(now, me) and (_arrived(dest, radius) or _same(now, boundary)):
+                    continue
+                yield from execution.delay_ticks(1)
+            else:
+                yield from execution.delay_ticks(2)
         return 'failed'
+
+    def _select_walk_target(self, tiles, path_idx, steps, limit_idx, me, click, allow_terminal):
+        top = min(path_idx + steps, limit_idx, len(tiles) - 1)
+        candidates = tiles[path_idx + 1:top + 1]
+        if allow_terminal:
+            candidates = candidates + [tiles[-1]]
+        answers = {}
+        batched = [False]
+
+        def clickable(tile):
+            key = (tile.x, tile.z, tile.level)
+            if key in answers:
+                return answers[key]
+            if not answers:
+                answers[key] = _clickable(tile)
+                return answers[key]
+            if not batched[0]:
+                remaining = [target for target in candidates if (target.x, target.z, target.level) not in answers]
+                answers.update(_clickable_answers(remaining, me.level))
+                batched[0] = True
+            return answers.get(key, False)
+
+        chosen = walkgeom.select_client_walk_target(tiles, path_idx, steps, limit_idx, me.level,
+                                                    clickable, lambda i: self._try_walk(tiles, i, me, click))
+        if chosen == -1 and allow_terminal:
+            starve = walkgeom.starved_terminal_index(tiles, me, clickable)
+            if starve != -1 and self._try_walk(tiles, starve, me, click):
+                chosen = starve
+        return chosen
 
     def _try_walk(self, tiles, i, me, click):
         tile = tiles[i]
@@ -1238,7 +1295,13 @@ class _Traversal:
 
     def _special_crossing(self, approach, step, crossing, say):
         """Tolls, ships and the other crossings that pay, talk or use an item."""
+        from rs2004.catalogs.tasks import sustain
+
         label = crossing.get('label', crossing['locName'])
+        minimum = crossing.get('minQuestPoints')
+        if minimum is not None and quests.points() < minimum:
+            say(f'{label}: need {minimum} quest points')
+            return False
         needs = crossing.get('requires')
         waiver = crossing.get('questWaivesItems')
         waived = waiver is not None and quests.status(waiver) == 'complete'
@@ -1258,16 +1321,32 @@ class _Traversal:
         transport = step.transport
         if crossing['action'].lower() == 'open' and crossing.get('useItem') is None and find_transport_loc(transport) is None:
             if self._crossed(crossing, radius, approach, step):
+                if crossing.get('settleDialogueAfterArrival'):
+                    done = yield from self._settle_crossing_dialogue(choose)
+                    return done
                 return True
             if _can_step(approach, step):
                 if _same(local_tile(), approach):
                     _core.walk_to(step.x, step.z, False)
                     yield from execution.delay_until(lambda: self._crossed(crossing, radius, approach, step), 2500)
+                if crossing.get('toTile') is not None:
+                    if not self._crossed(crossing, radius, approach, step):
+                        return False
+                    if crossing.get('settleDialogueAfterArrival'):
+                        done = yield from self._settle_crossing_dialogue(choose)
+                        return done
                 return True
-        tries = 2 if crossing.get('reopenAfterDialogue') else 1
+        retry = crossing.get('retryOnGameMessage')
+        tries = retry.get('attempts', 1) if retry else (2 if crossing.get('reopenAfterDialogue') else 1)
         for attempt in range(tries):
+            if event_signal.pending():
+                return False
             if self._crossed(crossing, radius, approach, step):
                 break
+            if crossing.get('exactApproach') and not _same(local_tile(), approach):
+                reached = yield from direct_navigator.walk_to(approach, 0, 30000)
+                if not reached or not _same(local_tile(), approach):
+                    return False
             loc = find_transport_loc(transport)
             if crossing.get('useItem') is not None:
                 x = crossing['x']
@@ -1275,9 +1354,15 @@ class _Traversal:
                 loc = locs.query().name(crossing['locName']).where(lambda l: _near(l.tile(), x, z, 3)).nearest()
             if loc is None:
                 if crossing['action'].lower() == 'open' and (self._crossed(crossing, radius, approach, step) or _can_step(approach, step)):
+                    if crossing.get('toTile') is not None and not self._crossed(crossing, radius, approach, step):
+                        return False
+                    if crossing.get('settleDialogueAfterArrival'):
+                        done = yield from self._settle_crossing_dialogue(choose)
+                        return done
                     return True
                 say(f'{label}: {crossing["locName"]} not found')
                 return False
+            mark = game_messages.mark()
             if crossing.get('useItem') is not None:
                 item = inventory.first(crossing['useItem']['name'])
                 if item is None or not item.use_on(loc):
@@ -1287,10 +1372,39 @@ class _Traversal:
                 say(f'{label}: {crossing["locName"]} has no {crossing["action"]} (it has {loc.actions()})')
                 return False
             for i in range(DIALOGUE_STEPS):
+                if event_signal.pending():
+                    return False
+                if retry and self._crossing_retry_message(mark, retry) is not None:
+                    break
                 if self._crossed(crossing, radius, approach, step):
                     break
                 yield from self._dialogue_step(choose)
+            if retry and self._crossing_retry_message(mark, retry) is not None:
+                say(f'{label}: {retry.get("reason", "crossing failed")}; attempt {attempt + 1}/{tries}')
+                for i in range(12):
+                    if not chat_dialog.is_open():
+                        break
+                    if event_signal.pending():
+                        return False
+                    yield from self._dialogue_step([])
+                if chat_dialog.is_open():
+                    return False
+                yield from sustain.run()
+                if attempt + 1 >= tries:
+                    return False
+                landing = retry.get('landingTile')
+                if landing is not None:
+                    target = Tile(landing['x'], landing['z'], landing.get('level', approach.level))
+                    landed = yield from execution.delay_until_ticks(lambda: _same(local_tile(), target) or event_signal.pending(), 3)
+                    if not landed or event_signal.pending() or not _same(local_tile(), target):
+                        say(f'{label}: failure landing did not settle')
+                        return False
+                continue
+            if retry:
+                break
         crossed = self._crossed(crossing, radius, approach, step)
+        if crossed and crossing.get('settleDialogueAfterArrival'):
+            crossed = yield from self._settle_crossing_dialogue(choose)
         if crossed:
             say(f'{label}: crossed')
             self._note_essence_entry(crossing, label, say)
@@ -1298,6 +1412,28 @@ class _Traversal:
             say(f'{label}: did not cross')
             yield from self._quest_lock(transport, say)
         return crossed
+
+    def _crossing_retry_message(self, mark, retry):
+        # Reviewed crossing patterns are literal phrases, matched case-insensitively.
+        pattern = retry['message']
+        if isinstance(pattern, dict):
+            pattern = pattern['pattern']
+        return game_messages.first_since(mark, pattern)
+
+    def _settle_crossing_dialogue(self, choose):
+        quiet = False
+        for i in range(DIALOGUE_STEPS):
+            if event_signal.pending():
+                return False
+            if not chat_dialog.is_open():
+                if quiet:
+                    return True
+                quiet = True
+                yield from execution.delay_ticks(1)
+            else:
+                quiet = False
+                yield from self._dialogue_step(choose)
+        return False
 
     def _note_essence_entry(self, crossing, label, say):
         # The server never sends the mine's way back, so it's remembered from the wizard.

@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/dragonslayer/index.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.quests.exec.primitives import after_dialogue_action
 import math
 from rs2004.quests.journal_text import normalize_journal
 from rs2004 import execution
@@ -31,7 +32,7 @@ __all__ = ['OZIACH_GOALS', 'decide', 'dragonslayer']
 
 GUILDMASTER = Record({
     'npc': 'Guild master',
-    'anchor': DS_NPC.GUILDMASTER,
+    'anchor': DS_NPC.GUILDMASTER.translate(0, -1),
     'leash': 8,
     'prefer': ['Do you know where I could get a Rune Plate mail body?'],
 })
@@ -113,8 +114,8 @@ def talk_oziach(log):
                     answered.add(goal.ask)
                     log(f'Oziach answered: {goal.ask}')
         if chat_dialog.can_continue():
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             continue
         if len(options) > 0:
             outstanding = [g for g in OZIACH_GOALS if not (g.ask in answered)]
@@ -125,8 +126,8 @@ def talk_oziach(log):
             if not pick:
                 log(f"nothing useful in [{' | '.join(options)}]")
                 return False
-            yield from chat_dialog.choose_option(pick)
-            yield from execution.delay_ticks(2)
+            advanced = yield from chat_dialog.choose_option(pick)
+            yield from after_dialogue_action(advanced, 2)
             continue
         if not chat_dialog.is_open():
             break

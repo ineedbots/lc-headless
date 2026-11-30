@@ -78,6 +78,30 @@ TEST_CASE("Script coverage survives exceptions, VM switching and slot reuse", "[
     CHECK_FALSE(coverage.Failed());
 }
 
+TEST_CASE("Script coverage caches source names without attributing ignored files to the previous module", "[ScriptCoverage]")
+{
+    constexpr auto FIRST = "rs2004/__coverage_first__.py"sv;
+    constexpr auto SECOND = "rs2004/__coverage_second__.py"sv;
+    constexpr auto FIRST_SOURCE = "first = 1\nfirst = 2\n"sv;
+    constexpr auto SECOND_SOURCE = "second = 3\n"sv;
+    const auto files = std::array{StdlibFile_s{FIRST, FIRST_SOURCE}, StdlibFile_s{SECOND, SECOND_SOURCE}};
+    auto coverage = ScriptCoverage{files};
+    auto capture = LogCapture{};
+    auto vm = ScriptVm{ScriptTestRuntime::Get(), {}, capture.GetLogger()};
+    coverage.AttachToCurrentVm();
+    vm.RunSource(FIRST_SOURCE, "rs2004\\__coverage_first__.py");
+
+    const auto firstHits = coverage.GetHits().at(std::string{FIRST});
+    vm.RunSource("ignored = 1\nignored = 2\nignored = 3\nignored = 4\n", "test_only.py");
+    vm.RunSource("ignored = 5\n", "test_only.py");
+    CHECK(coverage.GetHits().at(std::string{FIRST}) == firstHits);
+    vm.RunSource(SECOND_SOURCE, "rs2004\\__coverage_second__.py");
+    CHECK(coverage.GetHits().at(std::string{SECOND})[1] > 0);
+    vm.RunSource(FIRST_SOURCE, FIRST);
+    CHECK(coverage.GetHits().at(std::string{FIRST})[1] > firstHits[1]);
+    CHECK_FALSE(coverage.Failed());
+}
+
 // Compiles every embedded source without importing it. The runner invokes this hidden case once
 // before CTest, so modules that no test imports still contribute executable lines to the denominator.
 TEST_CASE("Write the stdlib coverage manifest", "[.][ScriptCoverageManifest]")

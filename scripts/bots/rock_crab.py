@@ -4,6 +4,8 @@
 
 import time
 
+from rs2004.bank import configured_loot_names
+from rs2004.combat_tasks import ArmAutocast as SharedArmAutocast
 from rs2004.catalogs import CUSTOM_RANGED_SETTINGS, LOADOUT_SETTING, ROCK_CRAB_RANGED_WEAPONS, SPELL_DB, STAFFS, DeathRecovery
 from rs2004.catalogs import casts_available, food_forms, food_heal_amount, range_supply_empty, ranged_item, rock_crab_range_loadout
 from rs2004.catalogs import rune_withdraw_list, script_food, should_eat_to_use_food, spell_button_com, sustain
@@ -223,34 +225,9 @@ class SetAttackStyle(Task):
             bot.log(f'could not set the {bot.style} attack style (combat tab not ready?) — retrying in {ASSERT_RETRY_MS // 1000}s')
 
 
-class ArmAutocast(Task):
+class ArmAutocast(SharedArmAutocast):
     def __init__(self, bot):
-        Task.__init__(self, label='arm autocast')
-        self.bot = bot
-        self.fails = 0
-        self.retry_at = 0
-
-    def validate(self):
-        bot = self.bot
-        if bot.style != 'mage' or autocast.armed() or now_ms() < self.retry_at:
-            return False
-        if bot.casts_left() < 1:
-            return False
-        return autocast.staff_tab_attached() or (bot.weapon != '' and equipment.contains(bot.weapon))
-
-    def execute(self):
-        bot = self.bot
-        bot.status = f'arming autocast: {bot.spell}'
-        yield from execution.delay_ticks(3)
-        armed = yield from autocast.arm(bot.spell, lambda m: bot.log(m))
-        if armed:
-            self.fails = 0
-            return
-        self.fails += 1
-        if self.fails >= ASSERT_BATCH:
-            self.fails = 0
-            self.retry_at = now_ms() + ASSERT_RETRY_MS
-            bot.log(f"WARNING: could not arm autocast for '{bot.spell}' — retrying in {ASSERT_RETRY_MS // 1000}s. Check the spell name, magic level and staff.")
+        SharedArmAutocast.__init__(self, bot, enabled=lambda: bot.style == 'mage')
 
 
 class CollectProjectiles(Task):
@@ -594,7 +571,7 @@ class RockCrab(TaskBot):
         self.rest_hp = s.num('rest_until_hp', 75) / 100
         self.food_name = script_food(s, 'Lobster')
         self.food_withdraw = s.num('food_withdraw', 20)
-        self.loot_names = [n.lower() for n in s.list('loot', DEFAULT_LOOT)]
+        self.loot_names = configured_loot_names([n.lower() for n in s.list('loot', DEFAULT_LOOT)])
         self.bank_common = s.bool('bank_common_junk', True)
         self.style = s.str('combat_style', 'melee').lower()
         self.melee_style = parse_combat_style(s.str('melee_style', 'strength'))

@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/regicide/finish.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.dialogue import chat_dialog
@@ -52,8 +53,7 @@ def fire_catapult(log):
     _w3 = yield from walk_to(RG_TILE.CATAPULT, 3, RG_STAGE.SPOKEN_IORWERTH2, log)
     if not (_w3):
         return False
-    yield from settle_scene()
-    catapult = locs.query().where(lambda loc: loc.id == RG_LOC.CATAPULT).within(10).nearest()
+    catapult = yield from find_scene_target(lambda: locs.query().where(lambda loc: loc.id == RG_LOC.CATAPULT).within(10).nearest())
     bomb = ([item for item in inventory.items() if item.id == RG_ITEM.BARREL_FUSED.id] or [None])[0]
     if not catapult or not bomb:
         log(f"missing {('the fused barrel bomb' if catapult else 'the catapult')}")

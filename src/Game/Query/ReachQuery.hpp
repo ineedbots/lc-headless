@@ -15,6 +15,7 @@ public:
     [[nodiscard]] bool CanReachLoc(const Tile_s& tile, u16 loc) const;
     // Whether a walk can end on the tile.
     [[nodiscard]] bool IsReachable(const Tile_s& tile) const;
+    [[nodiscard]] std::vector<bool> CanReachMany(std::span<const Tile_s> targets, bool adjacent, s32 maxSteps) const;
     // Whether one step between neighbouring tiles is open.
     [[nodiscard]] bool CanStep(const Tile_s& from, const Tile_s& to) const;
     // The waypoints a walk to the tile would send, or nullopt without a route.

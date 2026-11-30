@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/druidspirit/grotto.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.dialogue import chat_dialog
@@ -34,8 +35,7 @@ def enter_grotto(log):
     _w1 = yield from traversal.walk_resilient(NS_TILE.GROTTO_DOOR, radius=2, attempts=4, timeout_ms=300000, log=log)
     if not (_w1):
         return False
-    yield from settle_scene()
-    door = locs.query().name(NS_LOC.GROTTO_DOOR).action('Enter').within(8).nearest()
+    door = yield from find_scene_target(lambda: locs.query().name(NS_LOC.GROTTO_DOOR).action('Enter').within(8).nearest())
     if not door:
         log('no grotto door in the scene')
         return False
@@ -74,8 +74,7 @@ def replace_pouch(log):
 def leave_grotto(log):
     if not inside():
         return True
-    yield from settle_scene()
-    door = locs.query().name(NS_LOC.GROTTO_DOOR).action('Exit').within(16).nearest()
+    door = yield from find_scene_target(lambda: locs.query().name(NS_LOC.GROTTO_DOOR).action('Exit').within(16).nearest())
     if not door:
         log('no grotto exit in the scene')
         return False
@@ -115,8 +114,7 @@ def bless_sickle(log):
     _w10 = yield from enter_grotto(log)
     if not (_w10):
         return False
-    yield from settle_scene()
-    _v11 = locs.query().name(NS_LOC.ALTAR).within(16).nearest()
+    _v11 = yield from find_scene_target(lambda: locs.query().name(NS_LOC.ALTAR).within(16).nearest())
     pool = (_v11 if _v11 is not None else locs.query().name(NS_LOC.GROTTO_POOL).action('Search').within(16).nearest())
     sickle = ([i for i in inventory.items() if i.id == NS_ID.SICKLE] or [None])[0]
     if not pool or not sickle:
@@ -144,8 +142,7 @@ def recharge_prayer(log):
     _w15 = yield from traversal.walk_resilient(NS_TILE.TEMPLE_ALTAR, radius=2, attempts=4, timeout_ms=300000, log=log)
     if not (_w15):
         return False
-    yield from settle_scene()
-    altar = locs.query().name(NS_LOC.TEMPLE_ALTAR).action('Pray-at').within(8).nearest()
+    altar = yield from find_scene_target(lambda: locs.query().name(NS_LOC.TEMPLE_ALTAR).action('Pray-at').within(8).nearest())
     if not altar:
         log(f'no altar within 8 tiles of ({NS_TILE.TEMPLE_ALTAR.x},{NS_TILE.TEMPLE_ALTAR.z}) to pray at')
         return False

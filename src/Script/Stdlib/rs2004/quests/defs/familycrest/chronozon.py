@@ -2,6 +2,9 @@
 
 import _core
 from rs2004 import execution
+from rs2004.execution import event_signal
+from rs2004.hunting.logic import body_origin, gap_to, engage_range_for
+from rs2004.navigation import reachability
 from rs2004.catalogs.record import Record
 from rs2004.catalogs.tasks import sustain
 from rs2004.entities import ground_items, npcs
@@ -24,6 +27,55 @@ POISONED = 'you have been poisoned'
 # Why: derived by `tools/nav/chronozon-safespot.ts`; the west passage is a sealed island and the corridor north of the gates is behind a gate that blocks the cast (3 live casts never landed).
 SAFESPOT = Tile(3089, 9932, 0)
 SAFESPOT_PROBE_CASTS = 3
+STANDS = [SAFESPOT, Tile(3085, 9930, 0), Tile(3085, 9931, 0), Tile(3086, 9931, 0), Tile(3090, 9932, 0)]
+GATE_APPROACH = Tile(3099, 9958, 0)
+SPIDER_SPAWNS = [Tile(3088, 9945, 0), Tile(3089, 9943, 0), Tile(3090, 9944, 0)]
+
+
+def spiders():
+    return [npc.tile() for npc in npcs.query().where(lambda n: n.id == 134).results() if npc.tile().level == 0]
+
+
+def clearance(tile, threats):
+    return min([tile.distance_to(threat) for threat in threats]) if threats else 1000
+
+
+def can_cast_from(stand, demon):
+    tile = demon.tile()
+    size = demon.size if demon.size is not None else 3
+    gap = gap_to(stand, tile, size)
+    origin = body_origin(tile, size)
+    return 1 < gap <= engage_range_for('mage') and reachability.line_of_sight(stand, Tile(origin.x, origin.z, tile.level), size)
+
+
+def stand_for(demon, threats):
+    clear = [stand for stand in STANDS if clearance(stand, threats) > 2]
+    firing = [stand for stand in clear if demon is None or can_cast_from(stand, demon)]
+    choices = firing or clear or STANDS
+    here = game.tile()
+    if here in choices:
+        return here
+    return sorted(choices, key=lambda stand: -clearance(stand, threats))[0]
+
+
+def walk_clear(tile, log):
+    margin = 1
+    for attempt in range(3):
+        if event_signal.pending():
+            return False
+        zones = [{'min_x': t.x, 'max_x': t.x, 'min_z': t.z, 'max_z': t.z, 'level': 0}
+                 for t in SPIDER_SPAWNS if t != tile]
+        zones.extend([{'min_x': t.x - margin, 'max_x': t.x + margin,
+                       'min_z': t.z - margin, 'max_z': t.z + margin, 'level': 0} for t in spiders()])
+        walked = yield from traversal.walk_to(tile, radius=0, timeout_ms=30000, avoid_zones=zones, log=log)
+        if walked and game.tile() == tile:
+            return True
+        if not walked and traversal.last_outcome != 'unreachable':
+            return False
+        margin = 0
+        yield from sustain.run()
+        yield from execution.delay_ticks(1)
+    return False
 # Why: `~chronozon_spell` runs inside `pvm_spell_success`, so a splash sets nothing; "Chronozon weakens..." is emitted when the bit is set, so each spell is retried until that line appears.
 # The 4 spells that unlock the kill, in casting order.
 BLASTS = ['Wind blast', 'Water blast', 'Earth blast', 'Fire blast']
@@ -33,18 +85,26 @@ IMMUNITY_MS = 80000
 last_drink = -IMMUNITY_MS
 
 
-def drink_antipoison(log):
+def antipoison_doses():
+    return sum([(4 - ANTIPOISON_IDS.index(item.id)) * item.count
+                for item in inventory.items() if item.id in ANTIPOISON_IDS])
+
+
+def drink_antipoison(log, poisoned=False):
     global last_drink
-    if _core.step_time() - last_drink < IMMUNITY_MS:
+    if not poisoned and _core.step_time() - last_drink < IMMUNITY_MS:
         return True
-    dose = ([i for i in inventory.items() if (i.id in (ANTIPOISON_IDS))] or [None])[0]
+    dose = ([i for i in inventory.items() if i.id in ANTIPOISON_IDS] or [None])[0]
     if not dose:
         return False
-    if not (dose.interact('Drink')):
+    before = antipoison_doses()
+    if not dose.interact('Drink'):
+        return False
+    consumed = yield from execution.delay_until_ticks(lambda: antipoison_doses() < before, 4)
+    if not consumed:
         return False
     last_drink = _core.step_time()
-    yield from execution.delay_ticks(2)
-    log('drank antipoison — the spiders on the gate tiles poison on contact')
+    log('drank antipoison for the spider passage')
     return True
 
 
@@ -61,17 +121,23 @@ def demon_in_reach():
 
 def on_safespot():
     here = game.tile()
-    return here is not None and here.level == 0 and here.x == SAFESPOT.x and here.z == SAFESPOT.z
+    return here in STANDS and clearance(here, spiders()) > 2
 
 
 # Why: a false here means the fight happens in the open, which is the proven path.
 def take_safespot(log):
     """Try to stand on the safespot; returns whether we are on it."""
-    if on_safespot():
+    if not in_chronozon_lair(game.tile()):
+        approached = yield from traversal.walk_resilient(GATE_APPROACH, radius=0, attempts=3, timeout_ms=300000, log=log)
+        if not approached:
+            return False
+    threats = spiders()
+    stand = stand_for(chronozon(), threats)
+    if game.tile() == stand and clearance(stand, threats) > 2:
         return True
-    ok = yield from traversal.walk_resilient(SAFESPOT, radius=0, attempts=3, timeout_ms=90000, log=log)
+    ok = yield from walk_clear(stand, log)
     if ok and on_safespot():
-        log(f'on the safespot at ({SAFESPOT.x},{SAFESPOT.z}) — no 3x3 placement reaches here, and the spiders do not roam this far south')
+        log(f'on the safespot at ({stand.x},{stand.z})')
         return True
     log('could not take the safespot — fighting in the open')
     return False
@@ -101,14 +167,26 @@ def walk_to_chronozon(log):
 
 
 # Why: killing it before all 4 blasts land is harmless, `ai_queue3` heals it to full and sets it back on you, so the loop never guards its damage output.
+def restore_retaliate(restore):
+    if restore and not in_chronozon_lair(game.tile()):
+        game.set_auto_retaliate(True)
+
+
 def fight_chronozon(log):
     """Land one of each elemental blast, then finish the demon."""
+    restore = game.auto_retaliate_on()
+    if restore:
+        if not game.set_auto_retaliate(False):
+            return False
+        disabled = yield from execution.delay_until_ticks(lambda: not game.auto_retaliate_on(), 5)
+        if not disabled:
+            return False
     try:
         result = yield from run_fight(log)
     except Exception as e:
-        game.set_auto_retaliate(True)
+        restore_retaliate(restore)
         raise e
-    game.set_auto_retaliate(True)
+    restore_retaliate(restore)
     return result
 
 
@@ -127,6 +205,8 @@ def clear_attacker(log):
     log(f'killing the {pest.name} that is blocking the casts')
     deadline = _core.step_time() + CLEAR_ATTACKER_MS
     while _core.step_time() < deadline:
+        if event_signal.pending():
+            return False
         yield from sustain.run()
         pest = attacker()
         if not pest:
@@ -144,6 +224,10 @@ def _cast_blast(spell, state, log):
         return 'blocked'
     if state.safespot and not on_safespot():
         state.safespot = yield from take_safespot(log)
+    if spiders() and not on_safespot():
+        state.safespot = yield from take_safespot(log)
+        if not state.safespot:
+            return 'blocked'
     target = chronozon()
     if not target:
         return 'gone'
@@ -158,8 +242,10 @@ def _cast_blast(spell, state, log):
 
 def run_fight(log):
     # Why: auto-retaliate breaks the safespot, swinging back at a gate spider walks the bot into the demon's reach.
-    game.set_auto_retaliate(False)
     # Why: `walkToChronozon` closes to within 4 tiles, inside its reach, so the walk targets the safespot; the walker handles the trapdoor and gates.
+    poison_mark = game_messages.mark()
+    if not in_chronozon_lair(game.tile()):
+        yield from drink_antipoison(log)
     state = Record({'safespot': False})
     state.safespot = yield from take_safespot(log)
     _c5 = not state.safespot
@@ -169,12 +255,17 @@ def run_fight(log):
     if _c5:
         log('could not reach Chronozon')
         return False
-    poison_mark = game_messages.mark()
     for spell in BLASTS:
         landed = False
         for attempt in range(12):
+            if event_signal.pending():
+                return False
             if not (not landed):
                 break
+            if game_messages.saw_since(poison_mark, POISONED):
+                cured = yield from drink_antipoison(log, poisoned=True)
+                if cured:
+                    poison_mark = game_messages.mark()
             result = yield from _cast_blast(spell, state, log)
             if result == 'nospell':
                 log(f'could not select {spell} — magic level or runes short')
@@ -203,14 +294,20 @@ def run_fight(log):
         log(f'{spell} landed')
     log('all four blasts landed — killing Chronozon')
     for attempt in range(60):
+        if event_signal.pending():
+            return False
         yield from sustain.run()
         yield from clear_attacker(log)
         if held_id(FC_ID.CREST_FROM_CHRONOZON) > 0:
             # Cure on the way out: the walk home is the part poison decides.
             if game_messages.saw_since(poison_mark, POISONED):
-                yield from drink_antipoison(log)
+                yield from drink_antipoison(log, poisoned=True)
             return True
-        drop = ground_items.query().name(FC_ITEM.CREST_PART).within(16).nearest()
+        drop = ground_items.query().where(lambda item: item.id == FC_ID.CREST_FROM_CHRONOZON).within(16).nearest()
+        if drop and clearance(drop.tile(), spiders()) <= 2:
+            yield from take_safespot(log)
+            yield from execution.delay_ticks(1)
+            continue
         if drop:
             # Taking it means leaving the safespot; the demon is dead by now.
             state.safespot = False
@@ -220,22 +317,25 @@ def run_fight(log):
                 if _w9:
                     log("took Johnathon's crest part")
                     if game_messages.saw_since(poison_mark, POISONED):
-                        yield from drink_antipoison(log)
+                        yield from drink_antipoison(log, poisoned=True)
                     return True
             continue
         target = chronozon()
         if not target:
             # Dead, or wandered: give the drop a tick to land before re-walking.
             yield from execution.delay_ticks(2)
-            if ground_items.query().name(FC_ITEM.CREST_PART).within(12).nearest():
+            if ground_items.query().where(lambda item: item.id == FC_ID.CREST_FROM_CHRONOZON).within(12).nearest():
                 continue
             _w10 = yield from walk_to_chronozon(log)
             if not (_w10):
                 return False
             continue
         # Why: a rune scimitar against defence 173 outlasts the loop, and from the safespot casting is the only option that keeps the distance.
-        if state.safespot and not on_safespot():
+        if (state.safespot or spiders()) and not on_safespot():
             state.safespot = yield from take_safespot(log)
+            if not state.safespot and spiders():
+                yield from execution.delay_ticks(1)
+                continue
         if not (game.cast_on_npc('Fire blast', target)) and not state.safespot:
             if not target.targets_me() and not game.in_combat():
                 target.interact('Attack')

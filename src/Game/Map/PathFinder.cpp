@@ -116,6 +116,11 @@ namespace
             }
         }
 
+        [[nodiscard]] s32 Distance(LocalTile_s tile) const
+        {
+            return m_distances[GetIndex(tile.x, tile.z)];
+        }
+
         // tryMove's fallback: the reachable tile in the 3x3 around the target with the fewest steps,
         // below 100, scanning x then z.
         [[nodiscard]] std::optional<LocalTile_s> FindNearest(LocalTile_s target) const
@@ -329,4 +334,65 @@ std::optional<std::vector<Tile_s>> PathFinder::FindPath(const WorldMap& map, con
     }
 
     return waypoints;
+}
+
+std::vector<bool> PathFinder::CanReachMany(const WorldMap& map, const Tile_s& start, std::span<const Tile_s> targets, bool adjacent, s32 maxSteps)
+{
+    auto results = std::vector<bool>(targets.size(), false);
+    if (maxSteps < 0 || !map.Contains(start) || targets.empty())
+    {
+        return results;
+    }
+
+    const auto& area = map.GetBuildArea();
+    const auto& collision = map.GetCollision(start.level);
+    auto routes = std::vector<std::pair<std::size_t, RouteTarget_s>>{};
+    for (auto i = std::size_t{0}; i < targets.size(); ++i)
+    {
+        const auto& target = targets[i];
+        if (target.x < 0 || target.x > Tile_s::MAX_COORD || target.z < 0 || target.z > Tile_s::MAX_COORD || target.level != start.level || !map.Contains(target))
+        {
+            continue;
+        }
+
+        routes.emplace_back(i, RouteTarget_s{.kind = adjacent ? RouteKind_e::Area : RouteKind_e::Tile, .tile = {.x = target.x - area.baseX, .z = target.z - area.baseZ}});
+    }
+
+    if (routes.empty())
+    {
+        return results;
+    }
+
+    auto search = Search{collision};
+    search.Start({.x = start.x - area.baseX, .z = start.z - area.baseZ});
+
+    while (const auto tile = search.Next())
+    {
+        for (auto it = routes.begin(); it != routes.end();)
+        {
+            const auto& [index, route] = *it;
+            const auto local = LocalTile_s{.x = route.tile.x, .z = route.tile.z};
+            if (HasArrived(collision, *tile, local, route))
+            {
+                results[index] = true;
+                it = routes.erase(it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+
+        if (routes.empty())
+        {
+            break;
+        }
+
+        if (search.Distance(*tile) < maxSteps)
+        {
+            search.Expand(*tile);
+        }
+    }
+
+    return results;
 }

@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/chompybird/arrows.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.entities import ground_items, locs, npcs
@@ -46,8 +47,7 @@ def chop_achey(log):
     _w3 = yield from walk_to(CB_TILE.ACHEY, 6, log)
     if not (_w3):
         return False
-    yield from settle_scene()
-    tree = locs.query().name(CB_LOC.ACHEY).action('Chop').within(12).nearest()
+    tree = yield from find_scene_target(lambda: locs.query().name(CB_LOC.ACHEY).action('Chop').within(12).nearest())
     if not tree:
         log('no Achey Tree offering Chop near the grove')
         return False
@@ -68,8 +68,7 @@ def kill_wolf_for_bones(log):
     _w6 = yield from walk_to(CB_TILE.WOLVES, 6, log)
     if not (_w6):
         return False
-    yield from settle_scene()
-    wolf = npcs.query().name(CB_NPC.WOLF).action('Attack').within(14).nearest()
+    wolf = yield from find_scene_target(lambda: npcs.query().name(CB_NPC.WOLF).action('Attack').within(14).nearest())
     if not wolf:
         log('no Wolf in reach of the Feldip pack')
         return False

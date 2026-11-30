@@ -99,13 +99,15 @@ def prepare(args, suite):
                             'accountDataLogEnabled': True, 'experienceLogEnabled': True, 'bankLogEnabled': True,
                             'inventoryLogEnabled': True, 'equipmentLogEnabled': True},
               'http': {'host': '127.0.0.1', 'port': args.operator_port}}
+    if 'world' in suite:
+        config['server']['world'] = suite['world']
     write_json(run_dir / 'client.json', config)
     for case, name in manifest['accounts'].items():
         settings = suite['settings'](case, prefix)
         settings.update({'e2e_case': case, 'e2e_infinite_run': not args.natural_run})
         account = {'username': name, 'password': secrets.token_hex(8), 'randomEvents': True, 'stallMinutes': 25,
-                   'runAuto': True, 'script': {'file': 'live_quester.py', 'progressReportMinutes': 1,
-                   'settings': {'AIOQuester': settings}}}
+                   'runAuto': True, 'script': {'file': suite.get('entry', 'live_quester.py'), 'progressReportMinutes': 1,
+                   'settings': {suite.get('bot_name', 'AIOQuester'): settings}}}
         write_json(run_dir / 'accounts' / f'{name}.jsonc', account)
         account['randomEvents'] = False
         account['script'] = {'file': 'seed.py', 'settings': suite.get('seed_settings', lambda key: {'kind': key})(case)}

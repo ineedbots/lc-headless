@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/fishingcontest/contest.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.entities import locs, npcs
@@ -131,8 +132,7 @@ def fish_at_pipes(log):
     _w12 = yield from traversal.walk_resilient(FC_TILE.PIPES_SPOT, radius=2, attempts=3, timeout_ms=60000, log=log)
     if not (_w12):
         return False
-    yield from settle_scene()
-    spot = npcs.query().where(lambda n: n.id == FC_NPC.PIPES_SPOT).action('Fish').within(8).nearest()
+    spot = yield from find_scene_target(lambda: npcs.query().where(lambda n: n.id == FC_NPC.PIPES_SPOT).action('Fish').within(8).nearest())
     if not spot:
         log(f'no contest Fishing spot at ({FC_TILE.PIPES_SPOT.x},{FC_TILE.PIPES_SPOT.z})')
         return False

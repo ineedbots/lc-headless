@@ -30,6 +30,7 @@ PRAYER_POTIONS = [
 ARMOUR = [
     Record({'id': 1113, 'name': 'Rune chainbody'}),
     Record({'id': 1079, 'name': 'Rune platelegs'}),
+    Record({'id': 1093, 'name': 'Rune plateskirt'}),
     Record({'id': 1163, 'name': 'Rune full helm'}),
     Record({'id': 1201, 'name': 'Rune kiteshield'}),
     Record({'id': 1704, 'name': 'Amulet of glory'}),

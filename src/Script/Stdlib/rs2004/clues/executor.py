@@ -654,7 +654,7 @@ class ClueExecutor:
         self.current = None
         return outcome
 
-    def solve_held_clue(self, log, needs_bank=None, ranged=None):
+    def solve_held_clue(self, log, needs_bank=None, ranged=None, before_step=None):
         """Solves the trail the pack holds, to its reward. 'done', 'abandon', 'yield', 'reset-needed',
         'supplies-needed', 'dead' or 'guardian-lost'. A Wait."""
         if self.guardian_halt is not None:
@@ -687,6 +687,12 @@ class ClueExecutor:
                         return 'yield'
                 tlog('trail complete')
                 return self._end('done', log)
+            if step['type'] != 'open-casket' and before_step is not None:
+                action = before_step(step['id'])
+                if action == 'prepare':
+                    return 'requirements-needed'
+                if action == 'abandon':
+                    return self._end('abandon', log, 'clue requirements cannot be completed under the current settings')
             if needs_bank is not None and needs_bank():
                 return 'supplies-needed'
             clue_id = tracked_id(step)

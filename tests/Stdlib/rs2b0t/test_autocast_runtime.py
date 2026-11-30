@@ -50,3 +50,27 @@ def restored_staff_tab():
 
 
 test('autocast waits for the staff tab after the selected-spell varp arrives', restored_staff_tab)
+
+
+def delayed_staff_tab(attaches):
+    world = Scene()
+    attached = [False]
+    clicks = []
+
+    def arrive():
+        attached[0] = attaches
+
+    def choose(text, root):
+        expect(attached[0]).to_be(True)
+        clicks.append(text)
+        return False
+
+    spy_on(autocast, 'staff_tab_attached', impl=lambda: attached[0])
+    spy_on(_core, 'click_text', impl=choose)
+    world.later(arrive)
+    expect(run_wait(autocast.arm('Fire Bolt'))).to_be(False)
+    expect(clicks).to_equal(['Choose'] if attaches else [])
+    expect(world.ticks).to_be(1 if attaches else 3)
+
+
+test_each([True, False])('autocast bounds staff-tab attachment before dispatching, attaches=%s', delayed_staff_tab)

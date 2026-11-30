@@ -34,6 +34,22 @@ yield from direct_navigator.walk_to(Tile(3222, 3218), radius=1)
 
 ## `traversal`
 
+Near a destination or transport approach, the follower checks movement after one
+server tick. It can hand off at that tick when movement confirms arrival or the
+exact approach tile; otherwise it retains its two-tick follow cadence. A sent
+walk click alone does not confirm arrival.
+
+On the first stall-recovery attempt, forward route candidates share one exact
+reachability search. The scan stops at the next transport approach and covers
+at most 46 route tiles. It retains the furthest reachable choice and the nearby
+corridor fallback. Each later recovery decision reads the current scene again.
+
+Normal walk-target selection keeps its first candidate probe. If that probe or
+its walk dispatch fails, remaining candidates share one exact native batch,
+preserving far-to-near dispatch order and terminal fallback. A successful first
+candidate needs no batch. The selection and its reachability answers complete
+before yielding, so the next decision checks current collision again.
+
 Walks anywhere on the map. The route comes from a search over the whole world, built from the cache at startup together with rs2b0t's walker data (`client.navDirectory`): doors, gates, stairs, ladders, the Al Kharid toll, ships, and other crossings. The walker then follows it as rs2b0t's does: it clicks the furthest tile ahead it can walk to, takes each crossing when it reaches it, and plans again when the world disagrees, such as a door that won't open, a stall, or a step off the route.
 
 ```python
@@ -105,7 +121,15 @@ yield from traversal.walk_to(dest, 2, **NAV_WITH_TELES)
 
 Each hop of a route is checked against the account: skill levels, quest status from the quest tab, the coins for a toll or fare, items it needs, and members' areas. A hop the account can't make isn't planned, so a walk into Al Kharid without 10 coins goes round rather than through the toll gate. On revision 225 the server doesn't say whether the world is members, so walks are planned as on a free world.
 
-`world_state()` gives what's checked, as a dict: `members`, `skills` (name to base level), `items` and `worn` (name to count), `quests` (name to `'not_started'`, `'started'`, `'complete'` or `'unknown'`), `free_slots`, `can_slash_web` (a knife or a bladed weapon held or worn), and `essence_exit_return` once it's known (see [The essence mine](#the-essence-mine)). Web crossings use a carried knife or blade directly on the web; with only a worn blade, they use the web's Slash action.
+`world_state()` gives what's checked, as a dict: `members`, `quest_points` (the current quest-point count), `skills` (name to base level), `items` and `worn` (name to count), `quests` (name to `'not_started'`, `'started'`, `'complete'` or `'unknown'`), `free_slots`, `can_slash_web` (a knife or a bladed weapon held or worn), and `essence_exit_return` once it's known (see [The essence mine](#the-essence-mine)). Web crossings use a carried knife or blade directly on the web; with only a worn blade, they use the web's Slash action.
+
+Champions' Guild door hops require 32 quest points in both directions. A supplied
+state without `quest_points` is treated as zero. Execution checks the current
+count again, requires the exact landing, and settles the entrance greeting before
+continuing. Brimhaven Dungeon stepping stones and log balance retry only after a
+new failure message, waiting up to three ticks for the exact failure landing.
+Their four-attempt budget includes the first attempt; missing acknowledgements
+or landings return control to route recovery.
 
 When a route can't be planned, the walker plans it again as if the account held every crossing's item, and the log names what would open it, such as `unreachable without 30x Coins`. `last_missing_gate_items` keeps the list.
 
@@ -187,6 +211,7 @@ Probes of the loaded area, on your level, from the collision flags of the scene 
 | Method | Gives |
 |---|---|
 | `reachability.can_reach(dest, adjacent_ok=False, max_steps=None)` | Whether a walk from where you stand ends on `dest`, or with `adjacent_ok`, beside it. `max_steps` caps the search |
+| `reachability.route_probe(destinations, adjacent_ok=False, max_steps=None)` | Returns a list of reachability booleans in destination order using one native search of the loaded scene |
 | `reachability.can_step(a, b)` | Whether one step from `a` to its neighbour `b` is open: no wall between them, and nothing on `b` |
 | `reachability.line_of_sight(a, b, size=1)` | Whether the server's sight ray from `a` reaches a body of `size` tiles whose south-west tile is `b`, as ranged and magic attacks need. Walls and scenery that block range stop it; scenery that only blocks walking doesn't |
 | `reachability.walkable(dest)` | Whether `dest` is loaded and nothing stands on it |
@@ -198,6 +223,17 @@ target = npcs.query().name('Hill Giant').nearest()
 if target is not None and reachability.line_of_sight(game.tile(), target.tile(), target.size):
     game.cast_on_npc('Wind strike', target)
 ```
+
+
+`route_probe` runs synchronously against the current player position and collision
+map. Its returned booleans describe that call; call again after movement, a scene
+update or a yield. No persistent probe is cached. `max_steps` is an inclusive
+walked-step distance (diagonals count as one), from 0 to 10816; `None` allows the
+whole loaded scene. Zero tests the starting tile or its usable adjacent target.
+Targets outside the loaded scene or on another floor return `False`. Invalid
+budgets raise `ValueError`. `can_reach` now honors explicit `max_steps` through
+the same bounded search, while omitted budgets retain its existing behavior.
+
 
 ## `navigator`
 
@@ -220,6 +256,11 @@ The route from `start` to `dest`, as a `Route`. `policy`, `use_teleport_catalog`
 ## Walking through doors: `walk_opening`
 
 ### `walk_opening(dest, radius, obstacles, log=None, door_step_ticks=None)`
+
+Each blocked-door decision reads the candidates once and checks their adjacent
+reachability in one native batch. It prefers a reachable door toward the
+destination, then falls back to the nearest reachable candidate, preserving
+scene order for ties. A later decision reads the scene and collision again.
 
 **Wait.** Walks to within `radius` of `dest`, and each time a walk stops short, opens the nearest shut obstacle within 14 tiles that `obstacles` names, such as `['door', 'gate']`, matched by part of the name: one toward `dest` when there is one. With `door_step_ticks`, it waits that many ticks after a door swings and steps through it. `True` on arrival. [`banking.open`](bank.md#banking)'s `obstacles` walks this way.
 

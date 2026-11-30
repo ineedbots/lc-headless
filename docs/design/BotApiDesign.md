@@ -608,6 +608,12 @@ through `8b7db422`, including quest recovery, Cosmic/JiveRC, multilocs, three-ti
 MuleCrafter meeting/banking modes, MuleDepot and WildyAgility retry timing. This is a pinned scope,
 not a claim about upstream's current tip. The [review in PR #68](https://github.com/ineedbots/lc-headless/pull/68) extends the
 pinned endpoint to `27e57fa3` and also inventories the local fork through `af3235b4`.
+The [upstream implementation record](https://github.com/ineedbots/lc-headless/issues/166#issuecomment-7265776765) inventories all 213 commits after
+`27e57fa3` through `2fb49e8a`. P1–P9 selected source work is implemented; the
+[final audit](https://github.com/ineedbots/lc-headless/issues/166#issuecomment-7265786907) records 205 original findings, all 213
+commit dispositions and 75 upstream bot folders. The reviewed endpoint is
+`2fb49e8a`; completed coverage acceptance is recorded in [PR #169](https://github.com/ineedbots/lc-headless/pull/169).
+The implemented baseline stays at `27e57fa3` with selective overlays; full upstream parity is not claimed.
 Upstream code/data are MIT licensed; retain provenance and
 the notice in `thirdparty/rs2b0t/LICENSE` when porting. Later upstream review is [#29](https://github.com/ineedbots/lc-headless/issues/29).
 
@@ -625,8 +631,8 @@ python -B -m unittest discover -s tools/port
 Finish drafts by hand, follow the [Python dialect](../scripting/python-dialect.md), and port outcome-based
 tests alongside each change. The translator converts names and waits; it does not replace review or
 behavioral validation, and must not overwrite finished hand ports. The export audit checks snake_case
-surface presence in the stdlib/stubs against its explicit `NOT_PORTED` allow-list; it cannot establish
-behavioral parity. Catalog and navigation exporters live in `tools/catalogs/` and `tools/nav/`;
+surface presence in the stdlib/stubs, exact anchored replacements and narrow browser exclusions.
+It also checks the explicit runnable-bot inventory and BOT re-exports; it cannot establish behavioral parity. Catalog and navigation exporters live in `tools/catalogs/` and `tools/nav/`;
 preserve local engine adjustments when regenerating data.
 
 The linter rejects silent pocketpy pitfalls, including literal `None` membership in statically known

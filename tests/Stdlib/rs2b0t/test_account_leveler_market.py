@@ -24,7 +24,7 @@ def scenario():
         state.messages += 1
         if state.response:
             _emit_quote(state)
-        return True
+        return None
     spy_on(chat, 'say').mock_implementation(_fn2)
 
     def _fn3(*_args, **_kwargs):
@@ -48,7 +48,7 @@ def scenario():
     spy_on(trade, 'active').mock_implementation(lambda: state.stage != 'none')
     spy_on(trade, 'on_offer_screen').mock_implementation(lambda: state.stage == 'offer')
     spy_on(trade, 'on_confirm_screen').mock_implementation(lambda: state.stage == 'confirm')
-    spy_on(trade, 'partner').mock_implementation(lambda: state.partner)
+    spy_on(trade, 'partner').mock_implementation(lambda: state.confirm_partner if state.stage == 'confirm' else state.partner)
     spy_on(trade, 'my_offer').mock_implementation(lambda: (state.confirm_mine if state.stage == 'confirm' and state.confirm_mine is not None else state.mine))
     spy_on(trade, 'their_offer').mock_implementation(lambda: (state.confirm_theirs if state.stage == 'confirm' and state.confirm_theirs is not None else state.theirs))
     spy_on(trade, 'confirm_ready').mock_return_value(True)
@@ -80,6 +80,8 @@ def scenario():
 
     def _fn9():
         state.stage = 'none'
+        return True
+        yield
     spy_on(trade, 'decline').mock_implementation(_fn9)
     return Record({'state': state, 'buyer': SeersAxeBuyer(), 'buy': Record({'item': 'Rune axe', 'max_price': 20000, 'world': 1})})
 

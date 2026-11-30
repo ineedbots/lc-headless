@@ -10,7 +10,7 @@ from rs2004.execution import event_signal
 from rs2004.game import game, skills
 from rs2004.items import equipment, inventory
 from rs2004.navigation import reachability
-from rs2004.quests.defs.ikov.areas import IKOV_FOODS, IKOV_LOC, IKOV_NAME, IKOV_NPC, IKOV_OBJ, IKOV_TILE, ROOTS_WANTED
+from rs2004.quests.defs.ikov.areas import IKOV_BOWS, IKOV_FOODS, IKOV_LOC, IKOV_NAME, IKOV_NPC, IKOV_OBJ, IKOV_TILE, ROOTS_WANTED
 from rs2004.quests.defs.ikov.gear import melee_weapon_step, ranged_armour_step
 from rs2004.quests.exec.prompts import held_id
 from rs2004.traversal import traversal
@@ -34,7 +34,7 @@ KILL_MS = 60000
 HOB_RADIUS = 20
 FLEE_HP = 0.45
 ROOT_RADIUS = 12
-REACH_STEPS = 20000
+REACH_STEPS = 104 * 104
 # Why: the make menu's caption is 'Yew Short Bow', where the item is 'Yew shortbow', so the item's name finds no product.
 FLETCH_PRODUCT = 'Yew Short Bow'
 
@@ -251,8 +251,13 @@ def stow_empty_bow(log):
 # Why: the crossing kit leaves the bot bare-handed against level-42 hobgoblins, and the axe the yew was cut with is banked and is a weapon.
 def arm_for_the_farm(snap):
     # Why: a spent bow still fills the weapon slot, so it comes off before anything is picked to replace it.
-    if not armed_for_melee() and equipment.contains(IKOV_NAME.YEW_SHORTBOW):
-        return Record({'kind': 'custom', 'name': 'stow the empty bow', 'run': stow_empty_bow})
+    worn_ids = set([item.id for item in equipment.items()])
+    bow = ([bow for bow in IKOV_BOWS if bow.id in worn_ids] or [None])[0]
+    if bow is not None and not armed_for_melee():
+        def stow(log):
+            result = yield from equipment.unequip(bow.name)
+            return result
+        return Record({'kind': 'custom', 'name': 'stow the empty bow', 'run': stow})
     # Why: the best weapon in the bank beats the axe the yew was cut with.
     better = melee_weapon_step(snap)
     if better:
@@ -332,9 +337,9 @@ def root_step(snap):
 
 def supplies_step(snap, candle, bow, roots, fletching_level=None):
     """The next surface acquisition for the wanted parts of the kit, or null when they are all in hand."""
-    need_bow = bow and held_or_banked(snap, IKOV_OBJ.YEW_SHORTBOW) == 0
+    need_bow = bow and not any([held_or_banked(snap, item.id) > 0 for item in IKOV_BOWS])
     if need_bow and fletching_level is not None and fletching_level < 65:
-        return Record({'kind': 'wait', 'reason': 'need Fletching 65 to make a Yew shortbow, or a banked Yew shortbow'})
+        return Record({'kind': 'wait', 'reason': 'need Fletching 65 to make a Yew shortbow, or a strung yew or magic bow'})
     # Why: Aemad's is in East Ardougne and the rest of the kit is a Catherby-Seers loop, so the axe is bought on the way out.
     if need_bow and axe_outstanding(snap):
         return Record({

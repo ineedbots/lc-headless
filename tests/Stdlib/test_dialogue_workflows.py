@@ -111,6 +111,9 @@ class DialogueWorld:
             self.count_open = False
         return self.accept_answer
 
+    def tick(self):
+        return self.now // 500
+
     def advance(self):
         if self.respond and self.pending is not None:
             if self.pending == 'count':

@@ -39,20 +39,8 @@ def alch_value_of(cost, rate=0.6):
     return int(math.floor(cost * rate))
 
 
-# The fire-rune staff preferred when the bank has several.
+from rs2004.bank_magic import FIRE_STAVES, pick_fire_staff, funded_casts
 FIRE_STAFF = 'Staff of fire'
-FIRE_RUNE = 'fire rune'
-
-# Why: Staff of fire stays first, so a bank that still has one withdraws it ahead of a battlestaff.
-FIRE_STAVES = [FIRE_STAFF] + [staff for staff in STAFF_RUNES if staff.lower() != FIRE_STAFF.lower() and len([r for r in STAFF_RUNES[staff] if r.lower() == FIRE_RUNE]) > 0]
-
-
-def pick_fire_staff(has):
-    """The first fire-rune staff has(name) reports as present, or None."""
-    for name in FIRE_STAVES:
-        if has(name):
-            return name
-    return None
 
 
 # Why: dragonhide colours share a display name, so they're picked by id and shown by a label of their own.
@@ -226,6 +214,7 @@ BANK_LEASH = 8
 EQUIP_WORDS = ['wield', 'wear', 'equip']
 
 SETTINGS = {
+    'use_fire_runes': SettingDef('boolean', False, 'Use fire runes instead of a staff'),
     'spell': SettingDef('string', SPELL_HIGH, 'Spell', options=SPELL_OPTIONS, option_labels=SPELL_OPTION_LABELS,
                         help='High needs 55 Magic and pays 60% of shop cost. Low needs 21 Magic and pays 40%. Saved item lists and alchs-per-trip keep working.'),
     'items': SettingDef('string[]', DEFAULT_ALCH_ITEMS, 'Items to alch', options=ALCH_OPTIONS, option_labels=ALCH_OPTION_LABELS,
@@ -262,6 +251,7 @@ class Alcher(TaskBot):
         self.started_at = time.time()
         self.xp_at_start = skills.xp('magic')
         self.spell = resolve_alch_spell(self.settings.str('spell', SPELL_HIGH))
+        self.fires_per_cast = (5 if self.spell.key == SPELL_HIGH else 3) if self.settings.bool('use_fire_runes', False) else 0
         keys = self.settings.list('items', DEFAULT_ALCH_ITEMS)
         custom_text = self.settings.str('custom_item', '')
         if CUSTOM_ALCH_KEY in keys:
@@ -409,9 +399,11 @@ class Alcher(TaskBot):
                 return i
         return None
 
+    fires_per_cast = 0
+
     def can_alch_one(self):
         """The pack funds one cast: a note to alch and a nature rune."""
-        return self.pack_alchable() is not None and inventory.count(NATURE_RUNE) > 0
+        return self.pack_alchable() is not None and funded_casts(inventory.count(NATURE_RUNE), inventory.count('Fire rune'), self.fires_per_cast) > 0
 
     def bank_stock(self, item):
         return self.stock.get(item.key, 0)
@@ -461,7 +453,7 @@ class EnsureGear(Task):
         self.bot = bot
 
     def validate(self):
-        return pick_fire_staff(equipment.contains) is None
+        return self.bot.fires_per_cast == 0 and pick_fire_staff(equipment.contains) is None
 
     def execute(self):
         bot = self.bot
@@ -528,7 +520,7 @@ class Restock(Task):
         if inventory.used() > 0:
             before = inventory.used()
             runes = NATURE_RUNE.lower()
-            yield from bank.deposit_all_matching(lambda name, id: name.lower() != runes and id not in keep)
+            yield from bank.deposit_all_matching(lambda name, id: name.lower() != runes and not (bot.fires_per_cast > 0 and name.lower() == 'fire rune') and id not in keep)
             yield from execution.delay_ticks(1)
             cleared = before - inventory.used()
             if cleared > 0:
@@ -577,6 +569,16 @@ class Restock(Task):
             if not ok or got == 0:
                 bot.log(f'no {NATURE_RUNE}s in the bank — stopping')
                 bot.request_finish(f'no {NATURE_RUNE}s in the bank')
+                return
+
+        if bot.fires_per_cast > 0:
+            yield from bank.set_note_mode(False)
+            need = min(bot.notes_in_pack(), inventory.count(NATURE_RUNE)) * bot.fires_per_cast - inventory.count('Fire rune')
+            if need > 0:
+                yield from bank.withdraw_x('Fire rune', need)
+            if funded_casts(inventory.count(NATURE_RUNE), inventory.count('Fire rune'), bot.fires_per_cast) == 0:
+                if bank.ready() and bank.count('Fire rune') == 0:
+                    bot.request_finish('no Fire runes in the bank')
                 return
 
         closed = yield from bank.close()

@@ -5,6 +5,7 @@ import math
 import random
 import time
 
+from rs2004.bank import configured_loot_names
 from rs2004.catalogs import LOADOUT_SETTING, ContinueDialog, DeathRecovery, drop_db, food_count, food_forms, food_heal_amount, script_food, should_eat_to_use_food
 
 TARGET = 'Giant'
@@ -386,7 +387,7 @@ class HillGiant(TaskBot):
         self.bank_common = s.bool('bank_common_junk', True)
         self.bury_bones = s.bool('bury_bones', False)
         self.loot_slots = s.num('loot_slots', 14)
-        self.loot_set = [n.lower() for n in s.list('loot', DEFAULT_LOOT)]
+        self.loot_set = configured_loot_names([n.lower() for n in s.list('loot', DEFAULT_LOOT)])
         if self.bury_bones and BIG_BONES.lower() not in self.loot_set:
             self.loot_set.append(BIG_BONES.lower())
         self.reroll_spot()

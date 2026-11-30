@@ -7,7 +7,7 @@ from rs2004.geometry import Tile
 from rs2004.items import equipment
 from rs2004.quests.defs.upass.areas import UP_ITEM, UP_TILE, banked, carried, held
 from rs2004.quests.food import FOOD_FLOAT
-from rs2004.quests.gear import quest_loadout
+from rs2004.quests.gear import quest_loadout, quest_worn_gear
 
 __all__ = ['ARROW_TARGET', 'FOOD_TARGET', 'BOW_IDS', 'bow_worn', 'bow_carried', 'scan_bank', 'withdraw', 'from_bank', 'KIT', 'KEEP_IDS', 'source_kit', 'kit_shortfall', 'needs_equip', 'planned_gear', 'wear_gear', 'melee_armed', 'melee_carried', 'draw_gear']
 
@@ -230,7 +230,7 @@ def planned_gear(snap, slots='all'):
     if slots == 'weapon' and melee_armed(snap):
         return []
     weapon = weapon_of(quest_loadout.current)
-    declared = ((([weapon] if weapon else [])) if slots == 'weapon' else gear_of(quest_loadout.current))
+    declared = ((([weapon] if weapon else [])) if slots == 'weapon' else list(quest_worn_gear(snap).values()))
     if len(declared) > 0:
         return [name for name in declared if not (name.lower() in unwearable) and not (name.lower() in snap.worn)]
     out = []

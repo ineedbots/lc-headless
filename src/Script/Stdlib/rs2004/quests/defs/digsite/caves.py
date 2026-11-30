@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/digsite/caves.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.dialogue import chat_dialog, modals
@@ -294,8 +295,7 @@ def tablet_leg():
         _w22 = yield from walk_to(DIG_TILE.TABLET, 1, log)
         if not (_w22):
             return False
-        yield from settle_scene()
-        tablet = ground_items.query().where(lambda g: g.id == DIG_ID.STONE_TABLET).within(8).nearest()
+        tablet = yield from find_scene_target(lambda: ground_items.query().where(lambda g: g.id == DIG_ID.STONE_TABLET).within(8).nearest())
         if not tablet:
             log('no stone tablet within eight tiles of (3374,9747)')
             return False

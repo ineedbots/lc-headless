@@ -130,6 +130,9 @@ class BankTrip(Task):
             bot.log('could not open the bank; retrying')
             return
 
+        ready = yield from bank.wait_ready()
+        if not ready:
+            return
         bot.log('depositing inventory (keeping chisel)')
         yield from bank.deposit_all_matching(lambda name, id: id != CHISEL_ID)
         yield from execution.delay_ticks(1)
@@ -144,33 +147,18 @@ class BankTrip(Task):
 
         withdrew = 0
         deposited = 0
-        started = time.time() * 1000
-        while time.time() * 1000 - started < MAX_BANK_MS:
-            got_any = False
-            for gem in bot.targets():
-                if inventory.is_full():
-                    break
-                want = inventory.free()
-                if want <= 0:
-                    break
-                before = inventory.count_by_id(gem.uncut_id)
-                taken = yield from bank.withdraw_x_by_id(gem.uncut_id, want)
-                if taken:
-                    withdrew += inventory.count_by_id(gem.uncut_id) - before
-                    got_any = True
-                else:
-                    bot.log(f'withdraw {gem.name} failed; marking empty in bank')
-                    bot.mark_empty(gem)
-            if got_any:
+        for gem in bot.targets():
+            if not bank.ready() or inventory.free() <= 0:
                 break
-            if inventory.is_full():
-                before_deposit = inventory.used()
-                yield from bank.deposit_all_matching(lambda name, id: id != CHISEL_ID)
-                deposited = max(deposited, before_deposit - inventory.used())
+            if bank.count_by_id(gem.uncut_id) == 0:
+                bot.mark_empty(gem)
                 continue
-            if len(bot.targets()) == 0:
+            before = inventory.count_by_id(gem.uncut_id)
+            taken = yield from bank.withdraw_x_by_id(gem.uncut_id, inventory.free())
+            if not taken:
+                bot.log(f'withdraw {gem.name} did not complete; retrying next trip')
                 break
-            yield from execution.delay_ticks(1)
+            withdrew += inventory.count_by_id(gem.uncut_id) - before
 
         closed = yield from bank.close()
         if not closed:
@@ -179,7 +167,7 @@ class BankTrip(Task):
         if withdrew > 0 or deposited > 0:
             bot.trips += 1
             bot.log(f"banked @ {known['name']}: gave {deposited} items, took {withdrew} uncut gems")
-        else:
+        elif len(bot.targets()) == 0:
             bot.log('nothing to deposit and the bank has no eligible gems; stopping')
             bot.request_finish('bank has no eligible gems')
 

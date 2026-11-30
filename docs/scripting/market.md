@@ -103,3 +103,21 @@ Sets sell whole: `resolve_set('rune sets')` (also `'addy set'`, `'black dhide se
 ## The tables
 
 `MARKET_PRICES` (a snapshot of what items changed hands for), `ITEM_ALIASES`, `NAME_SYNONYMS`, `NAME_COLLISIONS` and `UNTRADEABLE_IDS` are generated into `rs2004/market/_data.py` by `tools/catalogs/export_rs2b0t.ts`. A real-cache test checks every id they name is an obj with the name they give it.
+
+
+Market quotes and appraisals use `trade_row(book, id, side)` for the first matching
+price row, including its enabled-side and validity checks. A later duplicate does
+not override a disabled or invalid first row. `sale_quantity(requested, stock,
+price, max_trade_value)` limits complete units by stock and the trade ceiling.
+The same spread resolver serves imported books and live prices.
+
+`set_variants(resolve_set('rune set'))` returns the platelegs set followed by the
+plateskirt alternative. MarketMaker chooses the variant that can fill the most
+complete sets within the request, stock and value limits; ties prefer platelegs.
+Names and alias labels share the same exact-match-then-singular fallback.
+
+MarketMaker batches goods deposits and deposits only coins above its configured
+float. JiveMarketDumper batches up to five exact-ID Offer All operations, stops a
+batch that makes no progress, verifies goods and payment on both screens, and
+records a sale only after the confirmed coin amount arrives exactly. It retains
+the policy of accepting the maker's positive bid for the whole offered pile.

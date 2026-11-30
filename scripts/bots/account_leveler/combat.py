@@ -572,7 +572,7 @@ def scimitar_for(attack):
 
 
 def food_for(s):
-    for food in ['Lobster', 'Salmon', 'Trout']:
+    for food in ['Shark', 'Lobster', 'Salmon', 'Trout']:
         _v1 = s.stock.get(food.lower())
         if ((_v1 if _v1 is not None else 0)) >= 24:
             return food
@@ -604,7 +604,7 @@ def can_supply_food(s, food=None):
     return not not fish and s.levels.get('cooking') >= fish.cooking and (stock_of(s, f'Raw {food}') >= 28 or can_catch(s, fish))
 
 
-def combat_plan(s, objective, memory, random, resource=None):
+def combat_plan(s, objective, memory, random, resource=None, preferred_target=None):
     style = ('mage' if objective == 'magic' else ('range' if objective == 'ranged' else 'melee'))
     offence = (s.levels.get('magic') if style == 'mage' else (s.levels.get('ranged') if style == 'range' else min(s.levels.get('attack'), s.levels.get('strength'))))
     level = combat_level(s.levels)
@@ -613,7 +613,16 @@ def combat_plan(s, objective, memory, random, resource=None):
     def tier(camp):
         return ((camp.training_tier if camp.training_tier is not None else TARGET_TIERS.get(camp.target)) if (camp.training_tier if camp.training_tier is not None else TARGET_TIERS.get(camp.target)) is not None else 0)
 
+    from bots.account_leveler.crowding import spot_crowded
     camps = [c for c in COMBAT_CAMPS if s.levels.get('hitpoints') >= c.hp and offence >= c.offence and s.levels.get('defence') >= c.defence and level >= ((c.min_combat if c.min_combat is not None else 0)) and (not c.styles or (style in c.styles)) and (style != 'range' or tier(c) <= 2) and all([s.quests.get(quest) for quest in ((c.quests if c.quests is not None else []))]) and all([((s.levels.get(skill) if s.levels.get(skill) is not None else 1)) >= required for skill, required in list((c.skills if c.skills is not None else Record({})).items())]) and stock_of(s, 'Coins') >= ((c.coins if c.coins is not None else ((200 if c.x < 2840 else 0)))) + supply_cost(s, c) and can_supply_food(s, c.food) and (objective != 'prayer' or c.prayer != False) and (not death_walk or c.offence <= 15 and c.defence <= 15 and c.x >= 2840 and c.z < 3520 and not c.wilderness) and (not c.wilderness or s.wilderness) and ((memory.cooldowns.get(c.id) if memory.cooldowns.get(c.id) is not None else 0)) <= s.now and (resource != '#199' or c.herbs) and (resource != 'Air talisman' or c.talisman) and (resource != 'Cow hide' or c.target == 'Cow')]
+    if resource and resource not in ['Cow hide', 'Air talisman'] and not resource.startswith('#'):
+        from rs2004.catalogs._drops import DROP_DB
+        camps = [camp for camp in camps if resource in DROP_DB.get(camp.target, [])]
+    if resource and resource.startswith('#'):
+        camps = [camp for camp in camps if camp.herbs]
+    if preferred_target is not None:
+        camps = [camp for camp in camps if camp.target == preferred_target]
+    camps = [camp for camp in camps if not spot_crowded(Tile(camp.x, camp.z, camp.level or 0), memory, s.now)]
     if level >= 15 and not resource and len(camps):
         camps = [camp for camp in camps if tier(camp) <= training_tier(s.levels)]
         best = max([tier(_x) for _x in camps] or [-1])
@@ -621,6 +630,7 @@ def combat_plan(s, objective, memory, random, resource=None):
     fresh = [c for c in camps if not (c.id in memory.recent[-3:])]
     if len(fresh):
         camps = fresh
+    camps = [camp for camp in camps if not spot_crowded(Tile(camp.x, camp.z, camp.level or 0), memory, s.now)]
     if not len(camps):
         return None
     regions = list(set([camp.region for camp in camps]))
@@ -684,6 +694,8 @@ def combat_plan(s, objective, memory, random, resource=None):
         for _k, _v in {'stock': Record(_merged15)}.items():
             _merged16[_k] = _v
         needs.append(ranged_bow(Record(_merged14)))
+        from bots.account_leveler.equipment import ranged_armour
+        needs.extend(ranged_armour(gear_snapshot))
         _merged17 = {}
         for _k, _v in (ammo._fields if isinstance(ammo, Record) else ammo).items():
             _merged17[_k] = _v
@@ -697,10 +709,12 @@ def combat_plan(s, objective, memory, random, resource=None):
         needs.append(Record(_merged17))
     else:
         needs.extend(list(magic.needs))
+    from bots.account_leveler.training_potions import melee_boosts
+    boosts = melee_boosts(s, needs) if style == 'melee' else {}
     melee_style = (objective if (objective in ['attack', 'strength', 'defence']) else (sorted(['attack', 'strength', 'defence'], key=lambda a: s.levels.get(a)) or [None])[0])
     _v19 = (magic.spell if magic is not None else None)
     _v20 = (magic.casts if magic is not None else None)
-    return Record({
+    result = Record({
         'id': camp.id,
         'label': f"{camp.target} at {camp.id.replace('-', ' ')}{str((' (death walk)' if death_walk else ''))}",
         'objective': objective,
@@ -732,12 +746,16 @@ def combat_plan(s, objective, memory, random, resource=None):
         'food': (food if food is not None else 'Shrimps'),
         'food_withdraw': (0 if death_walk else 12),
         'panic_hp': (0 if death_walk else 15),
-        'bury_bones': True,
-        'bury_big_bones': True,
-        'bury_baby_dragon_bones': camp.target == 'Baby blue dragon',
-        'loot': ['Bones', 'Air talisman'] + list(SECONDARY_LOOT) + list(((['Cow hide'] if resource == 'Cow hide' else []))),
+        'bury_bones': not resource or not resource.lower().endswith('bones'),
+        'bury_big_bones': not resource or not resource.lower().endswith('bones'),
+        'bury_baby_dragon_bones': camp.target == 'Baby blue dragon' and (not resource or not resource.lower().endswith('bones')),
+        'loot': ['Bones', 'Air talisman'] + ([resource] if resource and not resource.startswith('#') else []) + list(SECONDARY_LOOT) + list(((['Cow hide'] if resource == 'Cow hide' else []))),
         'avoid_herbs': [],
         'loadout': '',
         'bank_every_minutes': 8,
     }),
     })
+
+    for key, value in boosts.items():
+        result.settings[key] = value
+    return result

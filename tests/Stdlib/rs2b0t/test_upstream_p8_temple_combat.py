@@ -1,0 +1,138 @@
+"""P8 interrupted temple work, potion receipts and optional loot spending."""
+
+from rs2004.catalogs.record import Record
+from rs2004.execution import event_signal
+from bots.shades_of_mortton.supply import Supplies
+from bots.shades_of_mortton.combat import CombatSupport
+from bots.shades_of_mortton.loot import LootProcessor
+from bots.shades_of_mortton.temple import Temple
+import bots.shades_of_mortton.temple as temple_module
+
+
+def done(value=True):
+    return value
+    yield
+
+
+def world():
+    s = Scene(Tile(3506, 3315, 0))
+    spy_on(event_signal, 'pending').mock_return_value(False)
+    return s
+
+
+def prayer_dose():
+    s = world()
+    points = [5]
+    def drink(op):
+        s.take(143)
+        s.item(229, 'Vial')
+        points[0] = 30
+        return True
+    s.item(143, 'Prayer potion(1)', effect=drink)
+    spy_on(prayer, 'points').mock_implementation(lambda: points[0])
+    combat = CombatSupport(Supplies(s.log), lambda: True)
+    outcome = yield from combat._restore()
+    assert outcome and s.has(229) and not s.has(143) and combat._dose is None
+    s.item(143, 'Prayer potion(1)')
+    outcome = yield from combat._restore()
+    assert not outcome and combat._dose is None
+
+
+def alchemy():
+    s = world()
+    s.item(1303, 'Rune longsword')
+    s.item(561, 'Nature rune')
+    s.item(554, 'Fire rune', 5)
+    spy_on(game, 'open_side_tab').mock_implementation(lambda tab: done())
+    def cast(spell, item):
+        assert spell == 'High Level Alchemy' and item.id == 1303
+        s.take(1303)
+        s.take(561)
+        s.take(554)
+        s.item(995, 'Coins', 19200)
+        return True
+    spy_on(game, 'cast_on_item').mock_implementation(cast)
+    sales = []
+    spy_on(Supplies, 'sell_loot').mock_implementation(lambda baseline: done(sales.append(baseline) or True))
+    loot = LootProcessor(Supplies(s.log))
+    outcome = yield from loot.process({}, True)
+    assert outcome and not s.has(1303) and inventory.count_by_id(995) == 19200
+    assert len(sales) == 1 and loot._cast is None
+
+
+def protect_owned_loot():
+    s = world()
+    s.item(1303, 'Rune longsword', 1)
+    s.item(561, 'Nature rune', 10)
+    s.item(554, 'Fire rune', 50)
+    casts = spy_on(game, 'cast_on_item').mock_return_value(True)
+    spy_on(Supplies, 'sell_loot').mock_implementation(lambda baseline: done())
+    loot = LootProcessor(Supplies(s.log))
+    outcome = yield from loot.process({1303: 1}, True)
+    assert outcome and not casts.called()
+    outcome = yield from loot.process({}, False)
+    assert outcome and not casts.called()
+
+
+def interrupted_repair():
+    s = world()
+    sanctity = [0]
+    interrupted = [False]
+    spy_on(event_signal, 'pending').mock_implementation(lambda: interrupted[0])
+    spy_on(temple_module, 'temple_resources').mock_return_value(20)
+    spy_on(temple_module, 'temple_sanctity').mock_implementation(lambda: sanctity[0])
+    spy_on(temple_module, 'temple_repaired').mock_return_value(100)
+    def repair(op):
+        assert op == 'Repair'
+        sanctity[0] = 30
+        interrupted[0] = True
+        return True
+    s.loc('Broken Wall', ['Repair'], id=4068, effect=repair)
+    temple = Temple(Supplies(s.log), lambda: done())
+    outcome = yield from temple._build(25)
+    assert not outcome and sanctity[0] == 30
+    interrupted[0] = False
+    outcome = yield from temple._build(25)
+    assert outcome
+    spy_on(temple_module, 'temple_repaired').mock_return_value(0)
+    spy_on(temple_module, 'temple_resources').mock_return_value(0)
+    outcome = yield from temple._build(25)
+    assert not outcome
+
+
+def missing_shop_money():
+    s = world()
+    spy_on(Temple, '_wake').mock_implementation(lambda: done())
+    spy_on(temple_module, 'shop_at_razmire').mock_implementation(lambda order: lambda log: done(False))
+    temple = Temple(Supplies(s.log), lambda: done())
+    order = Record({'items': [Record({'id': 960, 'qty': 2})]})
+    outcome = yield from temple._shop(order)
+    assert not outcome and temple.resupply_reason == 'coins for temple supplies exhausted'
+
+
+def unavailable_ashes():
+    from bots.shades_of_mortton.serum import prepare_serum, local_ashes_available, fires
+    s = world()
+    attacks = []
+    s.npc('Afflicted', ['Attack'], effect=lambda op: attacks.append(op))
+    supply = Supplies(s.log)
+    outcome = yield from prepare_serum(supply, False)
+    assert not outcome and not attacks and s.ticks == 0
+    assert s.logged('returning for supplies')
+    fires.add(supply)
+    assert local_ashes_available(supply)
+    fires.discard(supply)
+    s.on_ground(592, 'Ashes')
+    assert local_ashes_available(supply)
+    s.ground.clear()
+    s.item(590, 'Tinderbox')
+    s.item(1513, 'Magic logs')
+    assert local_ashes_available(supply)
+
+
+test('one-dose prayer potion verifies empty vial and increased prayer', prayer_dose)
+test('opt-in alchemy verifies item, runes and exact coin receipt', alchemy)
+test('baseline loot and disabled alchemy never consume runes', protect_owned_loot)
+test('interrupted wall work resumes from acknowledged sanctity and reports exhausted materials', interrupted_repair)
+test('unaffordable temple orders request bank resupply', missing_shop_money)
+test('missing ashes source requests resupply before starting a tarromin hunt', unavailable_ashes)

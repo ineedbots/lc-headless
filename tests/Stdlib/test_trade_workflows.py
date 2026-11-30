@@ -135,6 +135,9 @@ class TradeWorld:
         elif kind == 'close':
             self.mode = 'closed'
 
+    def tick(self):
+        return self.now // 500
+
     def run(self, task):
         for guard in range(40):
             try:
@@ -302,3 +305,14 @@ def test_trade_status_distinguishes_waiting_from_the_other_players_acceptance():
         world.texts = ['Waiting for other player...']
         assert market.trade.waiting()
         assert not market.trade.their_accepted()
+
+
+def test_trade_pack_reads_the_live_side_and_disappears_at_confirmation():
+    with TradeWorld() as world:
+        assert market.trade.pack()[0].id == 1511
+        world.pack[0].count = 3
+        assert market.trade.pack()[0].count == 3
+        world.mode = 'confirm'
+        assert market.trade.pack() == []
+        world.mode = 'closed'
+        assert market.trade.pack() == []

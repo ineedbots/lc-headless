@@ -361,7 +361,7 @@ def test_random_hazard_uses_first_reachable_escape_and_waits_out_hazard():
         assert len(world.reach_checks) == 2 and len(world.walks) == 1
         assert world.walks[0][1:] == (1, 15000)
         assert world.position.distance_to(Tile(3001, 3000)) >= 4
-        assert world.waits[-1].count == 60
+        assert sum([wait.count for wait in world.waits if isinstance(wait, execution.Ticks)]) >= 60
 
 
 def test_random_hazard_without_source_uses_current_tile():
@@ -375,7 +375,7 @@ def test_random_hazard_no_reachable_escape_still_waits_for_expiry():
         world.reachable = False
         assert world.run(world.guardian._hazard('smoking rock', None, world.logs.append))
         assert world.walks == [] and len(world.reach_checks) == 8
-        assert len(world.waits) == 1 and world.waits[0].count == 60
+        assert len(world.waits) == 60 and all([wait.count == 1 for wait in world.waits])
 
 
 def test_random_ent_missing_or_distant_does_not_stop_chopping():

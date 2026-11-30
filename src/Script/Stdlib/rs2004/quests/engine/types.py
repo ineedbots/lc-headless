@@ -12,7 +12,7 @@ Record made by quest_step(kind, ...), with rs2b0t's kinds in snake case:
     withdraw      items (dicts of name, qty and an optional id), bank, leave_open
     deposit       keep (names), keep_ids, bank, leave_open, exact_keep
     mine_rock     rock, item, qty, anchor
-    buy           item, qty, shop ({'npc': ..., 'anchor': ...}), est_gp, bank
+    buy           item, alternative (optional), qty, shop ({'npc': ..., 'anchor': ...}), est_gp, bank
     custom        name, run(log), a generator that gives True when the step worked
     wait          reason
     done

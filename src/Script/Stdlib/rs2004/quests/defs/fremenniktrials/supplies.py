@@ -10,7 +10,7 @@ from rs2004.quests.defs.fremenniktrials.areas import FT_ID, FT_TILE
 from rs2004.quests.exec.primitives import open_dialogue
 from rs2004.quests.exec.prompts import drive_until
 from rs2004.quests.food import quest_food
-from rs2004.quests.gear import quest_loadout
+from rs2004.quests.gear import quest_loadout, quest_worn_gear
 from rs2004.traversal import traversal
 
 __all__ = ['held_count', 'held', 'worn', 'banked', 'held_id', 'food_names', 'scan_bank', 'from_bank', 'gather_knife', 'gather_axe', 'gather_tinderbox', 'gather_shark', 'gather_coins', 'planned_gear', 'wear_all', 'combat_kit', 'walk_to', 'talk_until', 'combine']
@@ -183,7 +183,7 @@ def best_in_bank(snap, kinds):
 
 def planned_gear(snap):
     """The declared loadout, or the best the bank holds when nothing is declared."""
-    declared = gear_of(quest_loadout.current)
+    declared = list(quest_worn_gear(snap).values())
     names = (declared if len(declared) > 0 else [name for name in [best_in_bank(snap, kinds) for kinds in [kinds for kinds in GEAR_SLOTS if not wearing_slot(snap, kinds)]] if name is not None])
     return [name for name in names if not worn(snap, name)]
 

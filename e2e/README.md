@@ -5,6 +5,12 @@ server. They are separate from the fake-server and stdlib tests run by CTest.
 
 | Scenario | Server | Coverage |
 |---|---|---|
+| [Upstream leveler](upstream_leveler/README.md) | Local revision 289 | Higher recipes, a hard-clue Agility prerequisite, sustained crowd relocation and exact paired supply purchases |
+| [Upstream shades](upstream_shades/README.md) | Local revision 289 | Self-supplied serum/oil, Fiyr combat, magic pyres, earned silver-chest reward and restocking |
+| [Upstream market](upstream_market/README.md) | Local revision 289 | Paired seven-kind dump and partial rune plateskirt set sale, exact receipt and retained float |
+| [Upstream production](upstream_production/README.md) | Local revision 289 | Smithing, final bow strings, intact plank selection, fruit pack pressure and Solo Law crafting |
+| [Upstream combat](upstream_combat/README.md) | Local revision 289 | AutoFighter and FireGiant fights, last food, restock and return |
+| [Navigation](navigation/README.md) | Local revision 289 | Guild quest-point gate, corrected staircase directions and observed agility-failure recovery |
 | [Grand concurrent run](grand/README.md) | Local revision 289 | All 65 individual cases across phase 16 and phases 17a–i, seeded then run concurrently |
 | [Phase 16](phase16/README.md) | Local revision 289 | 19 individual quest accounts, including both Arrav gangs; optional full queues with earned QP gates |
 | [Phase 17a](phase17a/README.md) | Local revision 289 | 12 individual accounts for the introductory members quests |

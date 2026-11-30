@@ -16,3 +16,5 @@ from rs2004.clues.puzzle_box import board_now, solve_held
 from rs2004.clues.bank_access import open_clue_bank, reopen_clue_bank
 from rs2004.clues.executor import *
 from rs2004.clues.solve import *
+
+from rs2004.clues.requirements import clue_requirements, missing_clue_requirements

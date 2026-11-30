@@ -2,5 +2,5 @@
 
 from bots.nature_crafter import NatureCrafter, SETTINGS
 
-BOT = define_bot(name='JiveRC', create=NatureCrafter, category='Runecrafting', tags=['runecrafting', 'trade', 'cosmic'],
-                 settings_schema=SETTINGS, description='Master and runner crafting for Nature, Air and Cosmic runes. Cosmic starts in Zanaris or the Cosmic altar.')
+BOT = define_bot(name='JiveRC', create=NatureCrafter, category='Runecrafting', tags=['runecrafting', 'trade', 'cosmic', 'law', 'solo'],
+                 settings_schema=SETTINGS, description='Solo, master and runner crafting for Nature, Air, Law and Cosmic runes. Cosmic starts in Zanaris or the Cosmic altar.')

@@ -987,3 +987,796 @@ The full local collector passes all 443 file floors: `enclave.py` 189/194
 134,947 assertions passed; 78 cache-dependent cases skipped without cache data.
 Earlier failed circuits and timings above remain preserved; no server files
 were changed.
+
+
+## Upstream sync P3 acceptance
+
+Selective upstream range `27e57fa..2fb49e8a`; client base `9ce12ff` plus the
+source archives recorded in [the upstream implementation record](https://github.com/ineedbots/lc-headless/issues/166#issuecomment-7265776765). Prepared scratch
+accounts use the normal 600 ms revision-289 server, seeded prerequisites and
+ordinary banked supplies, with infinite run. Engine:
+`8b83cbc82145ba27a6beb4f2615b5e6ae1088359`.
+
+| Case | Run directory / session | Result | Time taken | Final QP |
+|---|---|---|---:|---:|
+| Death Plateau | `build/e2e/upstream-p3-death`, `20261127T224623-run-b426` | Uninterrupted PASS, zero deaths, clean logout | 20m 14.297s | 1 |
+| Watch Tower | `build/e2e/upstream-p3-watchtower`, `20261127T224623-run-66a1` | Uninterrupted PASS, zero deaths, clean logout | 1h 35m 17.258s | 8 |
+| Digsite | `build/e2e/upstream-p3-crest-final`, `20261127T225539-run-0e37` | Fresh replacement PASS, zero deaths, clean logout | 35m 38.990s | 6 |
+| Family Crest | Same fresh replacement session | Uninterrupted PASS, zero deaths, clean logout | 45m 42.003s | 1 |
+| Hero Black Arm | `build/e2e/upstream-p3-ikov`, `20261128T022357-run-26fc` | Resumed PASS, zero deaths, clean logout | 33m 23.396s | 57 |
+| Hero Phoenix | Same resumed session | Resumed PASS, zero deaths, clean logout | 40m 55.199s | 57 |
+| Fremennik Trials | Same resumed session | Resumed PASS, zero deaths, clean logout | 46m 49.801s | 3 |
+| Temple of Ikov | Same resumed session | Resumed PASS, zero deaths, clean logout | 48m 58.195s | 1 |
+
+Durations start at each account's queue announcement and include final banking;
+seeding and login staggering are excluded. These are prepared quest runs, not
+natural account progression. The earlier crest/digsite attempt was stopped for
+the Chronozon approach-budget correction and is not accepted as a pass.
+
+Death Plateau confirmed ale consumption, settled gambling losses and the IOU
+without a cocktail purchase, exact coloured-ball placement with the fresh unlock
+message, Tenzing entry, iron-bar acquisition, secret-path scouting and hand-in.
+Family Crest completed with the native spider-aware approach and retained local
+combat recovery; Watch Tower retained its protected dragon and shaman flow.
+
+Ikov, both Hero roles and Fremennik passed in resumed session
+`20261128T022357-run-26fc`; all four accounts logged out cleanly. Their earlier
+attempt is not a pass: Ikov hit the
+legacy 20,000-node reach request and the pair observed a blocked Grip row. The
+resumed pair fired real shots and collected the keyring, but its row was clear;
+this does not prove the new guard-clearing branch ran live. The listed resumed
+durations cover only the new queue segment; they exclude the earlier attempt
+and the multi-hour pause. Each reports one new completed quest, a complete
+journal and no stuck queue entries.
+
+The current-session isolated probe in `build/e2e/upstream-p3-clock-probe`
+measured **20 ticks in 11,993 ms**, then logged out cleanly. Earlier seed probes
+also measured approximately 12 seconds per 20 ticks. No server settings, existing
+saves or NPC state were changed through developer commands; preparation and
+normal quest actions used only generated scratch accounts.
+
+
+## Upstream sync P4 combat acceptance
+
+Pinned selective range `27e57fa..2fb49e8a`; client base `4781f1c` plus archived
+P4 changes, engine `8b83cbc82145ba27a6beb4f2615b5e6ae1088359`. Fresh prepared
+revision-289 scratch accounts use nominal 600 ms ticks, ordinary gear/stock and
+account-only infinite run. The harness is `e2e/upstream_combat`.
+
+| Case | Run directory / session | Result | Time taken |
+|---|---|---|---:|
+| AutoFighter | `build/e2e/upstream-p4-acceptance`, `20261128T072351-run-7e07`, `p4f39045af` | Individual PASS: 9 kills, last food, 1 restock/return, zero deaths, clean logout; mixed group rejected because its FireGiant companion failed | 4m 55.800s |
+| FireGiant | `build/e2e/upstream-p4-fire-restock`, `20261128T073728-run-10cf`, `p4fae0f2dfg` | Fresh PASS: 2 kills, 2 restock/return cycles, last food, zero deaths, safe bank exit and clean logout | Cycle 10m 50.397s; total 11m 5.997s |
+
+AutoFighter used Guards at the known Varrock south camp, minimum melee style,
+one starting/restocked Trout and the optional Varrock bank spell. Its run
+observed a route-selected departure cast and confirmed actual NPC deaths; it
+was not natural account training. The later Off-departure gate is not exercised
+by this enabled setting; its focused runtime regression passes. Shared host
+status fallback is also a later change and does not change this melee
+AutoFighter's eating task.
+
+The first monitor failed before startup. The next probe exposed incomplete
+Waterfall prerequisite preparation and a leash without Guards. Subsequent
+FireGiant probes exposed boolean comparison, status-host and in-fight resupply/
+facing issues. They were stopped and are not passes; some combat logout requests
+were unconfirmed. Logs and character state are preserved. No existing account,
+server tick or NPC state was changed to force a passing outcome.
+
+The final FireGiant-only seed passed with Waterfall started (not completed),
+Glarial's amulet/rope and one Lobster; the bot restocks four. Its clock probe
+measured 20 ticks in 12,003 ms. It must show two kills, last-food consumption,
+restock and return, then leave combat and reach a bank before clean logout.
+The final run passed with 2 kills and 2 restock trips. The cycle completed at
+(2574,9895), then the bot used its normal Camelot escape and reached the Seers
+bank before confirmed logout. `cycle_ms` excludes that final exit; total time
+includes it. The launcher exited 0 and confirmed clean logout. Windows binary:
+`9bd2d686b06f68b7fd2d73c67abf26e5a6442c0d1559e1bfc44e437a840365e6`.
+Full source/test/live-harness archive:
+`b6b7e5a695c210b8882eb12048e886579c15c35af187e71aa6f07220f80569c4`.
+These are prepared behavior checks; no wilderness/PvP, natural progression or
+long-duration endurance claim is made.
+
+
+P4 durations begin at wrapper startup, include the 20-tick clock probe, and
+exclude seeding and login staggering. Final non-live gates pass: Windows ported
+2,990 assertions, standard 1,511; cache 81/81 across all three revisions; Linux
+full 1,058/1,058 and final runtime 2/2; full dialect lint and diff/LF checks.
+The final clean serial collector passes 1,049/1,049 with a non-partial
+80,067/81,814 (97.86%) report and all 448 files >=95%. The prior parallel report
+was partial because of one cache watchdog failure and is rejected; isolated
+and clean serial retries pass without changing the watchdog. Artifact index:
+[the upstream implementation checkpoints](https://github.com/ineedbots/lc-headless/issues/166#issuecomment-7265776765).
+
+### Upstream P5 production and travel (2026-11-28)
+
+Local revision-289 engine `8b83cbc82145ba27a6beb4f2615b5e6ae1088359`,
+normal 600 ms ticks. Client parent commit
+`25d4c783c02652c9ea59d82c260eac0a2a1eb9aa` plus the uncommitted P5 changes;
+Release binary SHA256
+`e10441fd1a7f460be08af05f8a8f36392e900af84ac3afe69c39be437f1d9dd3`.
+Pinned upstream endpoint remains `2fb49e8a2a6f40878d7d68e4567eab09fe24a640`.
+
+The final seven-account run is `build/e2e/upstream-p5-final`, seed session
+`20261128T111114-seed-d488`, run `20261128T111239-run-502e`. Launcher exit 0;
+all seven accounts logged out cleanly. Times include the initial measured
+20-tick probe and final banking, excluding seed/login staggering.
+
+| Scenario | Scratch account | Result | Time taken |
+|---|---|---|---|
+| Steel chainbody | `p5c1010bsc` | Two chainbodies banked; two unusable bars banked; carried warhammer deposited | 39.594 s |
+| Steel warhammer | `p5c1010bsw` | Two new warhammers and the original product banked; actual hammer kept; two bars left | 39.596 s |
+| Final strings, string mode | `p5c1010bfs` | Three bows; no strings remaining; one bank trip | 16.198 s |
+| Final strings, cut+string | `p5c1010bfc` | Same, with no logs or strings banked | 16.808 s |
+| Brimhaven safe row selection | `p5c1010bpl` | Selected row 9558; stayed on plane 3; see stricter landing follow-up below | 16.809 s |
+| Gnome fruit pack pressure | `p5c1010bgf` | Full 28-slot pack with fruit/no logs banks and returns; 27 tool slots remain | 27.606 s |
+| Solo Law cycle | `p5c1010blw` | Worn sword/carried helmet banked; owned talisman withdrawn; ferry/altar/portal/bank return; 27 Law runes banked | 3 min 8.412 s |
+
+A stricter fresh plank/fruit follow-up in `build/e2e/upstream-p5-island`, seed
+`20261128T111554-seed-8f8d`, run `20261128T111702-run-8d5c`, also exited 0 with
+both clean logouts. `p5r779d67pl` landed idle at `(2770,9558,3)`, within two tiles
+of platform 6's centre, in 18.609 s; `p5r779d67gf` repeated the fruit bank/return
+in 27.609 s. The earlier selector-only probe used nearest-platform recognition,
+which can report platform 6 while still on the bridge; its 16.809 s is not a
+settled island-landing time. The stronger harness explicitly waits for landing.
+
+Only fresh characters were seeded. Levels and supplies are explicit in
+[the rerun guide](upstream_production/README.md). No NPC/loc world state was
+changed. The fruit host marks gear prepared so gear acquisition cannot clear
+pack pressure before the normal bank decision. These are prepared transition
+checks, not endurance or natural skill progression. Paired Cosmic/Mule paths
+were retained and regression-tested; no new paired-live acceptance is claimed.
+No older-revision live content acceptance is claimed.
+
+Rejected/superseded probes remain available:
+
+- `build/e2e/upstream-p5-initial`, run `20261128T110409-run-8be6`, launcher exit 1:
+  the plank wrapper attempted unsupported dynamic class creation. Passing
+  individual production/Law markers do not make this a group pass. The initial
+  fruit pack was cleared by gear preparation and is not isolated fruit evidence.
+- `build/e2e/upstream-p5-recovery`, run `20261128T110733-run-4363`, clean launcher
+  pass for corrected fruit handling and plank selection; superseded by the
+  stronger settled-landing run above.
+- `build/upstream-p5-build-course.log` failed to link the live mapped executable.
+  The owned generated executable was renamed inside the verified build folder
+  to `Rs2004Headless-p5-initial.exe`; `upstream-p5-build-course-final.log` and
+  `upstream-p5-build-final.log` are the successful builds. No user process stopped.
+
+The frozen runtime/tests archive `build/upstream-p5-source-tests.tar` contains
+24 files, SHA256 `d403f334d2a518dc2afda98ad21913ba4a30f1d894f6ee366ed9f3c0207d7a75`.
+The complete 25-file archive adds the rerun README and strengthened landing
+probe: `build/upstream-p5-complete-source-tests.tar`, SHA256
+`713f82b5ee5afc9afcf870170074102aeb21008841b0810e3b7eb5c13bd66476`.
+Application sources and runtime specs are byte-identical between them.
+
+Validation: final Windows Release build, 14 P5 outcome specs, full Windows
+Release **1,049/1,049** in **350.58 s** (including standard and aggregate ported
+Python suites), and full Linux Release **1,058/1,058** in **281.80 s** pass with
+all three cache environment variables supplied. Dialect lint and LF/diff checks
+also pass. Clean serial script coverage passed **1,049/1,049** in **1,234.55 s**:
+**80,095/81,842 = 97.865399%**, `partial=false`, collector exit 0, all **450**
+modules at or above 95%. Both new helpers are **14/14 (100%)**. Report:
+`build/windows-script-coverage/script-coverage/summary.json` and `html/index.html`.
+Logs: `build/upstream-p5-linux-full.log`, `upstream-p5-lint-complete.log`,
+`upstream-p5-windows-full.log`, `upstream-p5-coverage-final.log`.
+
+Final review moved SmithingBot's confirmed-bar depletion check ahead of hammer
+acquisition, so a depleted run also finishes when its tool is missing. The final
+25-file source/tests archive is `build/upstream-p5-final-source-tests.tar`, SHA256
+`bf5c6f8af77ca77c01cd47cc1bc5bb69af21d03eb11fec3d8496e46c06fb5563`.
+This supersedes the earlier archives above. The full platform/coverage runs
+precede this final bot-only ordering fix; embedded stdlib source bytes are
+unchanged. All 14 focused cases pass after it in Windows Release, traced Windows
+Debug and Linux Release (`upstream-p5-smith-final.log`,
+`upstream-p5-final-smith-traced-pass.log`, `upstream-p5-linux-final-smith.log`).
+The final full ported suite passes all **2,997 native assertions** in
+`upstream-p5-complete-runtime.log`.
+An initial incremental tracing attempt (`upstream-p5-final-smith-trace.log`)
+failed because its output directory did not exist; it is rejected. The corrected
+traced run used a created directory and exited 0. The complete serial report
+above is unaffected. No coverage floors or watchdogs changed.
+
+All owned live clients ended and the owned Docker container is stopped. P5
+changes remain uncommitted; P6-P9 and the existing #85/#167 work remain pending.
+No overall upstream API/navigation baseline advances.
+
+
+## Upstream P6 market and trade (2026-11-28)
+
+Parent client commit `29ac30b7d387ba9898ab84853c65ab05ab735023` (P5 committed).
+Local engine `8b83cbc82145ba27a6beb4f2615b5e6ae1088359`, revision 289, normal
+600 ms ticks. Client binary SHA256
+`4e7b5553fbaba3861fae92b7b29b627113ac706876625887e54c535f9128ea0e`.
+The final source/test archive is `build/upstream-p6-validated-source-tests.tar`
+(20 files), SHA256
+`5f788cbeae30d544ee2698b7a84653a4d30a580e33dd52aa9a625759da6e09e0`.
+The earlier application/spec freeze is `build/upstream-p6-complete-source-tests.tar`
+(17 files), SHA256
+`a63c61d5600996bf700048060193aa6fd6aac45126b9ea09c5e406983e973e8b`;
+the final archive adds only the test-only coverage tracer correction/regression.
+Validation prose evolves outside that archive; P6 remains uncommitted.
+
+### Paired scratch acceptance
+
+All four accounts passed with clean logout in `build/e2e/upstream-p6-live-pack`:
+seed `20261128T130303-seed-f4de`, run `20261128T130351-run-d620`.
+Launcher exit 0; `build/upstream-p6-live-pack-run.log` and the run's `results.json`
+record the group pass. Each wrapper measured 20 ticks (roughly 12 seconds).
+Time includes that probe and final banking, excluding seeding/login staggering.
+
+| Account | Outcome | Time taken |
+|---|---|---|
+| `p641220dmk` | Bought three each of seven ore kinds, paid exactly 210 gp, actual Settle deposited all 21 units; 790 gp float remained with no bank coins available to top up | 62,446 ms |
+| `p641220ddp` | Actual noted bank withdrawals and two offer batches, confirmation and exact 210 gp receipt; all takings banked, no ore left | 60,565 ms |
+| `p641220dsm` | Request for five rune sets filled with two complete plateskirt sets (no platelegs stocked); received 66 gp, actual Settle retained 200 gp and left 866 gp banked plus one helm and one skirt | 64,822 ms |
+| `p641220dby` | Exact confirmation and receipt of two helm/body/skirt sets for 66 gp; all six pieces banked, 934 gp remained banked | 69,590 ms |
+
+The [rerun guide](upstream_market/README.md) documents prerequisites. Only fresh
+generated characters were seeded. Their tutorial items were stashed and cleared
+with the local `~clearbank` debug procedure, then an acknowledged empty bank was
+asserted before giving the explicit test stock. No NPC/loc manipulation, server
+configuration changes, existing-player trades or existing-save edits were used.
+Low prepared prices and a scripted buyer isolate protocol acceptance; this is not
+market-price, profitability, endurance or revision-225/274 live evidence.
+
+Rejected attempts remain under `build/e2e/upstream-p6-{initial,final,paired,acceptance,confirmed}`.
+They do not count as group passes: the initial harness used an invalid bank option;
+intermediate seed attempts retained tutorial items until the `~clearbank` command
+and empty acknowledgement were corrected; one harness asserted ore receipt on the
+set seller; a later rerun exposed MarketMaker's normal-backpack offer lookup,
+which now uses the live trade-side pack with an empty-normal-pack regression.
+The first tutorial start briefly could not reach the guide; an operator teleport
+was sent only to the first attempt's named scratch dumper (the other account was
+already stopped). No manual tutorial intervention was used for the accepted run.
+
+### Runtime and platform checks
+
+- Windows Release: 1,049/1,049, 417.70 seconds, all three real-cache variables;
+  `build/upstream-p6-windows-full.log`. Release build exit 0 in
+  `build/upstream-p6-build-pack.log`.
+- Linux Release: 1,058/1,058, 657.54 seconds, all three real-cache variables;
+  `build/upstream-p6-linux-full.log`, build exit 0 in
+  `build/upstream-p6-linux-build.log`. Final bot/spec files were copied before
+  the aggregate ported test, and the final focused cases were also rerun.
+- Final 15 P6 outcomes: Windows `build/upstream-p6-focused-final.log` and Linux
+  `build/upstream-p6-linux-focused-complete.log`, exit 0. The full MarketMaker task
+  spec also passes on both platforms (`build/upstream-p6-maker-final.log` and the
+  Linux focused log), including offering every noted set component when the
+  normal inventory snapshot is empty. These final bot/spec changes followed the
+  broad Windows run; embedded stdlib bytes did not change.
+- Full dialect lint and final changed-source lint: exit 0,
+  `build/upstream-p6-lint-complete.log`, `build/upstream-p6-lint-last.log`.
+  LF, frozen archive byte comparison and `git diff --check` pass. The three
+  changed C++ files are test-only tracer support/regressions; changed functions
+  and classes were manually checked against the blank-line clause.
+  Pinned clang-format 19.1.5 checks all 638 C++ files.
+
+The initial broad Python run under concurrent build/load hit the existing #85
+watchdog sensitivity in account-leveler region rotation. It is a rejected run,
+not a P6 pass; no watchdog limits changed. The final Windows full suite passed.
+An initial rebuild could not replace the still-running owned test executable;
+that link attempt was rejected and the build rerun after it exited. An obsolete
+coverage attempt was stopped after the live-pack API changed and replaced by a
+clean rebuilt serial collection. Neither rejected attempt is coverage evidence.
+
+P7-P9, #85 and #167 remain pending. The umbrella #166 stays open and the overall
+API/navigation baseline does not advance. No push, PR or merge was performed.
+
+
+The first complete serial coverage attempt, `build/upstream-p6-coverage-final.log`,
+failed the unchanged real-cache quest lookup watchdog and timed out the aggregate
+ported case at 900.03 seconds (1,047/1,049 passed, 1,963.55 seconds total).
+Its report is explicitly partial, 43,416/81,850 (53.04%); archived as
+`build/upstream-p6-rejected-coverage-summary.json`. This is rejected evidence.
+The quest check failed again with tracing in isolation
+(`build/upstream-p6-cache-watchdog-retry.log`) and passed without tracing
+(`build/upstream-p6-cache-watchdog-untraced.log`). P6 and full MarketMaker focused
+specs passed under tracing (`build/upstream-p6-focused-traced.log`).
+
+The tracer normalized/allocated a Windows filename on every line before consulting
+its cache. Test-only support now owns and caches the raw source name, including
+misses, and resolves the normalized name only when it changes. Regressions check
+mixed separators, ignored files after a covered file, repeated ignored reads,
+exceptions and VM switching/reuse. No watchdog, CTest timeout, coverage denominator
+or 95% floor changed. The original one-second quest check passes with tracing
+using this optimization (`build/upstream-p6-optimized-cache-watchdog.log`).
+A fresh full serial collection uses `build/upstream-p6-coverage-optimized.log`.
+
+
+The tracer regression group passes 22 assertions in three cases on Windows Debug
+(`build/upstream-p6-tracer-tests-final.log`), Windows Release
+(`build/upstream-p6-release-tracer-tests.log`) and Linux Release
+(`build/upstream-p6-linux-tracer-tests.log`). Corresponding builds exited 0.
+`build/upstream-p6-format-final.log` records 638 C++ files checked, zero failures,
+with clang-format 19.1.5; blank-line grouping was separately reviewed. These
+three test-support changes follow the full Release platform runs above; the
+application binary hash and embedded Python source remain unchanged.
+
+
+### Final coverage limitation
+
+The clean optimized collection exited 1: **1,049/1,050 tests passed**, with only
+`rs2b0t's ported Python tests pass` timing out at **900.09 seconds**. Total time
+was **2,253.89 seconds** (`build/upstream-p6-coverage-optimized.log`). The original
+quest watchdog passed in this collection. The resulting report is
+**`partial: true`**, 43,417/81,850 (53.04%); it cannot establish the whole-stdlib
+95% floor. Its HTML/JSON/LCOV are under
+`build/windows-script-coverage/script-coverage/`. No full coverage pass is claimed.
+
+Final P6 and full MarketMaker task specs pass with the optimized tracer in
+`build/upstream-p6-final-focused-trace.log`; profiles are separate under
+`build/upstream-p6-final-focused-profiles`. These focused results do not replace
+full coverage acceptance. The aggregate timeout is recorded against #85, which
+already owns per-file/bounded-group discovery and scalable coverage collection.
+No causal claim of a P6 application regression is made from the timed-out
+aggregate: supported Release platform suites, focused runtime/tracing and paired
+live results above passed. #85 and #167 remain open; P7-P9 and the overall
+API/navigation baseline remain pending/unchanged. P6 implementation is complete,
+but full script coverage acceptance remains outstanding. The owned validation
+container is stopped, all live probes logged out, and no collector remains active.
+
+
+## Upstream P7 AccountLeveler (2026-11-28)
+
+Base client commit `2d8a5bd`, engine
+`8b83cbc82145ba27a6beb4f2615b5e6ae1088359`, revision 289 at normal 600 ms.
+Application binary SHA-256:
+`4e7b5553fbaba3861fae92b7b29b627113ac706876625887e54c535f9128ea0e`.
+The changes are bot scripts/tests and documentation; no application binary,
+embedded stdlib, native binding, generated catalog or server setting changed.
+
+Rerun instructions and preparation limits are in
+[upstream_leveler/README.md](upstream_leveler/README.md). Credentials, copied
+scripts, version manifests and logs remain under ignored `build/e2e/` roots.
+
+### Platform and runtime checks
+
+- Windows Release: **1,050/1,050**, **428.92 s**,
+  `build/upstream-p7-windows-complete.log`.
+- Linux Release: **1,059/1,059**, **572.42 s**,
+  `build/upstream-p7-linux-complete.log`.
+- Both collections configured revision 289/274/225 real caches. An initial
+  collection failed Scavvo's ground-floor/no-QP fixture and unrelated rune
+  stocking preparation. Corrected checks prove the upper-floor shop with 32 QP,
+  and rune stocking is restricted to plans that actually consume runes.
+- Final bot-only integration corrections follow the broad collections above;
+  final exact-source ported checks and source archive are recorded at closeout.
+  Neither broad pass is represented as a fresh full script-coverage collection.
+- Full dialect lint, pinned clang-format 19.1.5 (638 files, zero failures) and
+  11 port-tool unit tests passed. There are no authored C++ changes.
+
+The unchanged full script-coverage acceptance limitation remains #85 (P6's
+aggregate 900-second timeout). No CTest/VM deadline, coverage denominator or 95%
+floor was changed. Bot sources are outside the embedded-stdlib coverage trace.
+
+### Accepted live checkpoints
+
+The fresh mixed run at `build/e2e/upstream-p7-final`, session
+`20261128T183709-run-b15a`, has independently passing training/crowd cases below.
+Its buyer failed before the final market fixes, so the whole mixed launcher is
+**rejected**. The later isolated pair is independently passing with launcher
+exit 0 and both clean logouts.
+
+| Case | Account | Time taken | Observed checkpoint |
+|---|---|---|---|
+| Higher fletching | `p7be112dhi` | 83.395 s | Actual selected BankFletcher banks 28 yew shortbows at 65; planner chooses longbows at the 70 boundary. |
+| Clue skill prerequisite | `p7be112dcl` | 228.558 s | Hard-clue objective queues Agility 15; actual GnomeCourse earns 346 XP in four complete laps from 14 to 15. |
+| Crowd relocation | `p7be112dcr` | 163.782 s | Two sustained neighbors cause `crowd:3285,3366,0` cooldown and actual arrival at `2978,3247,0` (Rimmington). |
+| Crowd neighbors | `p7be112dca`, `p7be112dcb` | 120.023 / 120.598 s | Fresh idle characters provide the real nearby-player observations and cleanly log out. |
+| Supply maker | `p7ma8a361mk` | 66.605 s | Real MarketMaker completes a 1,000-ore sale for 11,000 gp. |
+| Supply buyer | `p7ma8a361by` | 72.626 s | P7 general buyer rounds 27 ore to a whole 1,000-unit lot, follows delayed readiness, verifies confirmation/receipt and banks exactly 1,000 ore plus 9,000 gp. |
+
+The pair is in `build/e2e/upstream-p7-market-final`, session
+`20261128T185321-run-6e4b`; log `build/upstream-p7-market-final-run.log`.
+These are prepared local trades at low prices, not public market/profitability
+or endurance claims. Generated partner names are substituted only in the harness.
+All selected individual checkpoint accounts above observed clean logout.
+The wrappers measure 20 normal server ticks before the work.
+
+### Rejected integration attempts and resulting corrections
+
+- `upstream-p7-initial` / `upstream-p7-second`: wrong bank floor in the first
+  clue fixture; early buyer failures. Successful companion checkpoints do not
+  make either mixed launcher a pass.
+- `upstream-p7-market-third` / `upstream-p7-market-fourth`: the inherited buyer
+  treated `chat.say()`'s `None` as a failed send. Runtime fixtures now use the
+  real void return contract, and both old axe and new supply paths are corrected.
+- `upstream-p7-market-complete`: delayed maker quote/readiness is now handled,
+  but requiring an offer-only partner header on confirmation rejected the trade.
+- `upstream-p7-market-verified`: confirmation readiness still waited for that
+  absent header. Final code retains the verified offer-screen identity, rejects
+  any explicitly changed name or screen regression, verifies both exact offers
+  and actual receipt, and awaits decline cleanup on failure.
+- `upstream-p7-hard-final`: seed result used `ht` instead of the harness's `cl`
+  case key; rejected despite prepared items being present.
+- `upstream-p7-hard-complete`: earned Agility 15, then failed a wrapper bank
+  return; the wrapper now uses the real leveler bank/travel port.
+- `upstream-p7-hard-bank`: earned Agility 15 but could not route into the Troll
+  mountains without worn Climbing boots. The local graph already requires them;
+  P7 now prepares/replaces/equips boots and hands off a newly found Troll clue
+  until they are worn. A resumed wrapper initially omitted held/worn stock;
+  its snapshot now matches the controller's bank+pack+equipment accounting.
+
+Failed and interrupted sessions remain preserved. The resumed hard-trail
+segments and final source/test evidence are recorded in the closeout below.
+
+### Final source checks
+
+The final 38-file bot/harness/test snapshot is
+`build/upstream-p7-closeout-source-tests.tar`, SHA-256
+`877ed41774a99c42dfbcaba49557e9373d4f17c44ead76710af7290fa4803d84`.
+`build/upstream-p7-closeout-files.json` records each file hash. The snapshot
+was copied into the owned Linux validation volume before checking; host files
+were subsequently compared byte for byte against that manifest.
+
+- Final complete ported runtime: **3,025 assertions passed** on each platform,
+  `build/upstream-p7-closeout-windows-ported.log` and
+  `build/upstream-p7-closeout-linux-ported.log`.
+- Final Debug runtime with tracing enabled: the three new specs passed separately,
+  `build/upstream-p7-closeout-debug-leveler.log`,
+  `build/upstream-p7-closeout-debug-controller_runtime.log`, and
+  `build/upstream-p7-closeout-debug-market_runtime.log`. These are focused
+  tracing checks, not the full coverage aggregate or a new coverage percentage.
+- Full dialect lint passed, `build/upstream-p7-closeout-lint.log`; LF/source
+  identity and `git diff --check` passed.
+
+The later hard fixture correction includes both completed Death Plateau and
+`death_map=8`, matching natural completed access. An initial resume put the
+repair setting outside the named bot settings namespace and did not apply it;
+that interrupted session (`20261128T191220-run-59cb`) is rejected. The next
+resume (`20261128T191343-run-628b`) explicitly logs the owned character's
+`death_map` repair and retains earned XP and the prepared five prior trail steps.
+No navigation edge or game-server source was changed for this fixture error.
+
+That segment crossed both Tenzing doors and all three boot-gated rocks, then
+exposed a second fixture error: Troll Stronghold completion is 50, not 11.
+It was interrupted in combat; a second staged shutdown closed its connection
+without confirmed logout. `20261128T192112-run-d0c1` then failed to bind the
+still-occupied operator port; neither attempt is a pass. The harness-only repair
+now sets completed Troll Stronghold 50 and its arena-introduction flag as well.
+These two harness files changed after the 38-file check; application/test source
+bytes remain identical. The fixture delta is separately archived and linted.
+
+Final harness delta archive `build/upstream-p7-final-fixture-delta.tar` has SHA-256
+`a177c568a7d3102fc74e66bb873cf530346098d3f4bb8d4f1d97820b0fe7f0af`;
+its two files pass `build/upstream-p7-hard-fixture-lint.log`. The combined
+38-file final archive is `build/upstream-p7-final-source-tests.tar`, SHA-256
+`a9747e2e0aca3a353913921a8b7da77fc7f904e2aab49d1b94f80028b6b60a41`,
+with `build/upstream-p7-final-files.json`. Only the two disclosed harness files
+differ from the platform-tested snapshot; all application/test bytes match.
+
+The corrected resume `20261128T192147-run-385a` logged in after the previous
+combat connection cleared. It banked/restocked normally, crossed the doors,
+three rock shortcuts, arena and cave, killed the coordinate guardian, completed
+step 3526 and opened casket 3527. The server confirmed Treasure Trail completion
+at `2026-11-29T01:35:18.701Z` (November 28 local). The final bank/logout result
+is recorded below. This character genuinely earned its missing Agility level;
+access quests, gear and five earlier trail steps were explicitly prepared.
+
+The suite manifest requested infinite run, but these P7 wrappers do not consume
+that generic setting. Training, travel, crowd and paired trade results therefore
+used natural run energy. During the completed trail's final reward-bank return,
+an operator command enabled infinite run for this scratch character only at
+`2026-11-29T01:39:15.367Z`; the normal 600ms world tick was unchanged. This
+assistance occurred after the guardian/casket completion and is included in
+its disclosed cleanup conditions. No teleport, XP or reward was granted.
+
+### P7 closeout
+
+**PASS:** `build/e2e/upstream-p7-hard-bank`, corrected resume
+`20261128T192147-run-385a`, launcher log
+`build/upstream-p7-hard-final-access-retry.log`, exit 0. Account `p7ha8302ccl`
+returned to Falador West, ran the normal inventory deposit flow, reported one
+completed trail and Agility 15 / 346 earned prerequisite XP, then logged out
+cleanly at `2026-11-29T01:41:15.142Z`. Final resume work time was **1,114.230 s**
+(18m 34.230s); login retries are outside that script timer. From the initial
+wrapper start (00:49:36.720Z) through final result (01:41:14.550Z), including
+interrupted/offline/fixture-repair intervals, the observation spans **51m 37.830s**.
+The five prior steps and access quests were prepared, and infinite run was
+assisted only during the final cleanup as disclosed above. This is not an
+uninterrupted fresh-account full random trail or whole 60-to-70 endurance run.
+
+P7 implementation and the documented automated/prepared live checks are complete.
+All owned probes are stopped and the owned Docker validation container is stopped;
+the user-run engine is left running. Full embedded-stdlib coverage acceptance
+remains #85, with no new coverage percentage claim. #166 remains open for P8/P9
+and broader acceptance, #167 remains separate, and no overall API/navigation data
+baseline is advanced.
+
+## Upstream P8: Shades of Mort'ton
+
+Source: rs2b0t `877e9f1e` (#935), reviewed at pinned endpoint
+`2fb49e8a2a6f40878d7d68e4567eab09fe24a640`; local base P7 `94dd980`.
+See [the implementation audit](https://github.com/ineedbots/lc-headless/issues/166#issuecomment-7265793920) and
+[rerun guide](upstream_shades/README.md). This is minigame acceptance, separate
+from proving the prerequisite Mort'ton quest.
+
+The normal Release suites ran with revision-289/274/225 caches. The initial
+snapshot passed 1,050 Windows tests in 148.35 s and 1,059 Linux tests in 170.10 s.
+The final Windows snapshot, including the added Mort'ton cache case, passed
+**1,051/1,051 in 194.43 s** (`build/upstream-p8-windows-final-complete.log`).
+The final Linux snapshot passed **1,060/1,060 in 251.98 s**
+(`build/upstream-p8-linux-final-complete.log`).
+Seven focused pocketpy Debug files and the revision-289 cache case passed;
+logs use `build/upstream-p8-final-debug-*.log`. The all-ported Linux checkpoint
+passed 3,053 native assertions before the later recovery/navigation specs and
+native-message/Tile fixes; it is superseded by the final suite for acceptance.
+
+Focused embedded line traces have no failed profiles. Against the compiled
+manifest, `rs2004/mortton/data.py` is **49/49**, `minigame.py` **342/360 (95%)**,
+`route.py` **196/204 (96.08%)**, and `__init__.py` **1/1**. Artifacts are
+`build/upstream-p8-final-profiles/`, `upstream-p8-focused-manifest.json` and
+`upstream-p8-focused-coverage-summary.log`. This is a focused result for the new
+modules, not repository-wide coverage acceptance; aggregate timeout #85 remains
+separate. Bot files remain outside the embedded stdlib denominator.
+
+The application/test archive `build/upstream-p8-initial-tested-source.tar` initially
+contains 27 files, SHA-256
+`568e44985cda7da70cd5125491c62b16c0d71f2a5e9c14766363bf5d0ab8a185`.
+Its per-file hashes, the final live bot copies and the compiled embedded sources
+were compared against the checkout by `build/p8_provenance.py`.
+The initial archive retains CRLF in one Python test; normalization and its
+replacement snapshot are recorded at closeout. No application-source bytes
+depend on that normalization.
+
+The LF-normalized replacement `build/upstream-p8-tested-source.tar` has SHA-256
+`33ccf09243cb09a5a85ffebbde565d0813f5a58aff5c9165447805a31d47055d`, with
+`build/upstream-p8-tested-files.json`. Only that test's line endings differ;
+its focused runtime case passed again on Windows and Linux
+(`build/upstream-p8-lf-runtime-windows.log`, `upstream-p8-lf-runtime-linux.log`).
+At that checkpoint, all application bytes matched the platform suites and live
+snapshot. Subsequent native-shop hardening and the completion snapshot are
+recorded below.
+
+Live engine: `8b83cbc82145ba27a6beb4f2615b5e6ae1088359`.
+Final Release client SHA-256:
+`88b1e38f4f4a0f2b08c5bcb027ff5babca7f5c98aa0628487eb69af165446608`.
+The final fixture requests natural run energy and changes no world speed.
+It seeds one silver-brown access key, ordinary magic logs, food, coins, optional
+prayer potions, tools, worn gear and prerequisite levels/quests. It seeds no
+remains, serum, oil, pyre logs, spare chest keys or rewards. The post-chest
+restocking checkpoint is requested explicitly by the wrapper; full supply
+exhaustion and naturally earned lower-tier access are not claimed.
+
+Rejected/interrupted attempts are retained:
+
+- `build/e2e/upstream-p8-first`, account `p89696c3sh`, seed
+  `20261128T233802-seed-5fa9`, run `20261128T233924-run-55f2`: actual local
+  tarromin, log fire/ashes, vial filling and serum mixing succeeded. Temple
+  shopping then failed on the unsupported upstream `reader.chat` call. The
+  script failed and the account logged out; this is not acceptance. Replaced
+  the call with native `game_messages` and removed the mock of the absent API.
+- `build/e2e/upstream-p8-native-messages`, account `p873a148sh`, seed
+  `20261128T234758-seed-3674`, run `20261128T234921-run-876b`: stopped cleanly
+  during travel after the new
+  navigation spec exposed upstream's `Tile.from_` spelling. The corrected
+  native call is `Tile.from_tile`; this interrupted attempt is not acceptance.
+
+The fresh final account `p85f19afsh`, in
+`build/e2e/upstream-p8-final`, seeded in `20261128T235139-seed-4390`, runs in
+`20261128T235317-run-b9b8`. Its measured 20 ticks took approximately 12 seconds.
+Final live result and cleanup are recorded at closeout below.
+
+### P8 native shop and final fixture follow-up
+
+The bank-start run `20261128T235317-run-b9b8` made its own serum. At 06:01 UTC,
+inventory records 123/126 showed a single food note sold (96 to 95 notes,
+50,000 to 50,060 coins) with no corresponding unnoted food receipt. The
+controller correctly requested bank resupply, deposited/restocked and started
+another journey. It was stopped cleanly at `2026-11-29T06:08:12.865Z` for the
+focused diagnosis; this run is **not** a silver-chest acceptance pass.
+
+Separate native probes passed with clean logout:
+
+- Permanent-access probe: `build/e2e/upstream-p8-unnote`, account `p8ufe63b0un`,
+  run `20261129T000540-run-58cb`. Real noted buyback reached 9 food, 5 magic logs
+  and 5 prayer potions; coins moved from 20,000 to 17,295.
+- Temporary-serum access and single-item follow-up:
+  `build/e2e/upstream-p8-unnote-temporary`, account `p8u605587tu`, run
+  `20261129T000921-run-e5fa`. Seeded serum opened access and real buyback reached
+  9, then 12 food, 5 logs and 5 potions; coins ended at 16,905. These probes
+  isolate trading and do not prove serum production or an expedition.
+
+The receipt evidence motivated a bounded wait for shop stock after the backpack
+sale receipt; packet ordering is the inferred failure mechanism, not a captured
+wire trace. The regression spec delays stock until after note removal and now
+passes. Failed transactions also report sale/purchase quantities. No changes
+were made to server shops, ticks, prices or packet decoding.
+
+The completion source/test/harness archive is
+`build/upstream-p8-completion-source.tar` (34 files), SHA-256
+`237f1f4bffc24ee0e428a6c0e4818268a8dc8a1c400b3f3b5df215e24a1a493b`, with
+`build/upstream-p8-completion-files.json`. Besides the shop fix/regression and
+additional harnesses, the entry's line endings and two package files' trailing
+blank lines were normalized. Rebuilt Release binary SHA-256 is
+`6ffb67f5e2cb4965633fbb116a13b63b919b9fcbe515006fa43beb9369cb8e39`.
+Completion focused Debug specs/cache and the embedded manifest pass, with clean
+profiles under `build/upstream-p8-completion-profiles/`. Focused module coverage
+remains 49/49, 342/360, 196/204 and 1/1; aggregate #85 is unchanged.
+After the shop fix and whitespace normalization, the full ported-script case
+passed again on Windows and Linux, **3,074 native assertions each**
+(`build/upstream-p8-completion-windows-ported.log`,
+`upstream-p8-completion-linux-ported.log`). The final cache case, full dialect
+lint and pinned format check pass. The broad 1,051/1,060 platform suites above
+precede this last bot-only receipt hardening; these final script/cache checks
+validate that delta. No native application behavior changed after those suites.
+
+The final prepared expedition uses `build/e2e/upstream-p8-prepared`, account
+`p8p2788f2pr`, seed `20261129T001004-seed-055e`, run
+`20261129T001204-run-ec27`. It starts with carried raw supplies in Mort'ton as
+described in the rerun guide; the sole access key is withdrawn from the bank,
+so no spare chest key is seeded. The initial seed omitted Crafting although the
+declared completed quest/temple work requires it. Before any expedition action,
+the harness-only `repair_crafting` flag set this scratch character to Crafting
+90. Fresh seeds now include it. This corrects preparation rather than training
+Crafting; no serum, oil, remains, pyre logs or rewards are granted by the repair.
+The corrected wrapper was explicitly copied before starting; the legacy seed
+file in that run directory remains as evidence of the omission. Actual script
+hashes are in the session's `version.json`. The 20-tick clock measured 12,000 ms.
+
+### P8 interruption and resumed recovery checks
+
+The initial prepared segment made serum, repaired the temple from 0%, lit its
+altar, produced sacred oil and collected five Fiyr remains. The external server
+connection closed at `2026-11-29T06:37:08.652Z`; the old client subsequently
+stopped. This segment has no completed pyre/chest result and is not a pass.
+
+The engine was running again at the same SHA on continuation. First resume
+`20261129T100449-run-14f3` confirmed all five remains still carried, but the save
+placed the character in the catacombs. Its fresh preparation phase attempted
+village travel without the custom dungeon exit. It was stopped cleanly at
+`2026-11-29T16:05:47.239Z`. The controller now exits before village shopping;
+the regression spec verifies both ordering and an unsuccessful exit.
+
+The cold-temple segment had also exhausted temporary serum while buying more
+building materials. A local serum attempt then hunted tarromin even though no
+ashes or loose log remained. Local preparation now checks that prerequisite
+before combat and requests bank supplies immediately. A regression spec verifies
+no attack/wait begins, while a pending fire, carried fuel or nearby ashes still
+qualify.
+
+Safe resume `20261129T100605-run-8610` uses the same generated character and
+unchanged client binary. Its wrapper restores only five **observed** prior kills
+and asserts that their five remains are still carried; no game items, XP or
+quest state are granted. `repair_crafting` is disabled on resume. The fresh
+20-tick clock measured 12,006 ms. The custom exit worked live, and the missing
+ashes check immediately requested Canifis bank resupply.
+
+The updated 34-file archive is `build/upstream-p8-resume-source.tar`, SHA-256
+`d5f4926198ec149cfb6b9652583bb26712cf741247ffa407005761d899b40a02`, with
+`build/upstream-p8-resume-files.json`. Both full ported-script suites passed
+again (**3,074 native assertions each**), as did full dialect lint
+(`build/upstream-p8-resume-{windows,linux}-ported.log`,
+`upstream-p8-resume-lint.log`). These last fixes affect bot/harness Python only;
+the embedded sources and focused coverage percentages are unchanged.
+
+The safe resume reached the bank, but three ghast spoilages consumed most of its
+four-lobster travel load. It returned for supplies without enough food to hunt
+serum ingredients and was stopped cleanly at `2026-11-29T16:19:01.657Z`.
+Bank departures now take eight loose lobsters; local shop top-ups remain four.
+A runtime regression exercises the actual bank load, simulated spoilage, combat
+readiness and remaining inventory space.
+
+Travel resume `20261129T101918-run-054a` uses the same character, no grants and
+an explicit bank departure. It verified all five previously collected remains
+in the bank snapshot at `2026-11-29T16:20:43.639Z`. Its 20-tick clock measured
+12,015 ms. Five swamp spoilages left three of the eight travel lobsters, and
+serum ingredient combat began in Mort'ton.
+
+The current 34-file source archive is `build/upstream-p8-travel-source.tar`,
+SHA-256 `5fcb91135a004c220273c74f408666c7a9d7fd6746cc44229396bf67fafe22f7`,
+with `build/upstream-p8-travel-files.json`. Its bytes match the Windows source,
+live bot copies, focused embedded manifest and Linux source/test tree. Both full
+ported-script cases pass again, **3,074 native assertions each**, and full
+Python dialect lint passes (`build/upstream-p8-travel-{windows,linux}-ported.log`,
+`upstream-p8-travel-lint.log`). The owned Linux validation container was stopped
+after this comparison. The application binary and focused embedded coverage
+remain unchanged.
+
+### P8 prepared live acceptance passed
+
+Travel resume `20261129T101918-run-054a` completed with `E2E_RESULT passed=true`
+at `2026-11-29T17:11:37.681Z`: **3 cremations, 3 silver chests, 8 total observed
+Fiyr kills (5 from the earlier segment), 1 cycle and restocked=true**. Runtime
+was 3,138,043 ms. The account logged out cleanly at `17:11:38.265Z`; the harness
+reported PASS. Launcher record:
+`build/upstream-p8-prepared-travel-resume-run.log`.
+
+The normal controller identified tarromin at `16:47:39.433Z`, burned a magic log
+for ashes, made serum 207 at `16:49:53.235Z`, rebuilt the cold temple from 0%,
+then lit its altar at `16:57:59.238Z` and sanctified oil. It collected three new
+Fiyr remains, made three magic pyre logs with four-dose sacred oil, and completed
+the funerals at approximately `17:03:55`–`17:04:21Z`. It spent three earned
+silver keys on chests at approximately `17:05:24`–`17:05:58Z`, retaining one
+silver-brown access key. Inventory records show the new battlestaff (1391) and
+spear (1259) sold at `17:07:13Z` and `17:07:18Z` for 2,800 and 832 coins.
+The controller completed its disposal phase before the harness requested a bank
+checkpoint. It walked out through Mort Myre, opened Canifis bank, deposited and
+loaded the next expedition before declaring success. The five earlier remains
+and 21 previously produced sacred-oil doses were still present in the bank.
+
+This closes P8's prepared live acceptance, including actual serum/temple/oil,
+pyres, earned silver chests, sales and resupply at normal 600-ms ticks. It is
+**segmented**, following the external server interruption and documented recovery
+attempts, with a prepared access key and pre-action Crafting fixture correction.
+No gameplay supplies, XP or quest changes were granted during the resumed run.
+The final bank checkpoint is explicit, rather than natural supply exhaustion.
+This does not establish uninterrupted fresh Loar-to-Fiyr progression, every
+random chest reward, optional alchemy live acceptance, older-revision live
+behavior or process-restart persistence of owned pyre/shop transactions.
+P9 and aggregate coverage #85 remain pending.
+
+
+## Upstream P9 catalog and audit validation (2026-11-29)
+
+P8 is committed as `11533dfcaeb5d8a345c66134c27fa39762fb70d2`. P9 finishes the
+selected catalog/export review against upstream
+`2fb49e8a2a6f40878d7d68e4567eab09fe24a640`; see the
+[complete audit](https://github.com/ineedbots/lc-headless/issues/166#issuecomment-7265786907). It adds no live
+acceptance scenario or gameplay algorithm. Prior P1–P8 live results and their
+prepared-account/recovery limitations remain above; they are not upgraded here.
+Per user scope, work to complete #85 is excluded. #85 and #167 remain open and
+no overall API/navigation baseline advances.
+
+The final source/test/tool snapshot is `build/upstream-p9-source-tests.tar`,
+13 relative-path files, SHA-256
+`fcb491ff77c611b6b92c94e853b5b3970369d0f9af76dc6a4a56c8441962c420`.
+Root and Linux copies were verified byte-for-byte against it; hashes are indexed
+in `build/upstream-p9-source-files.json`, with verification logs
+`build/upstream-p9-provenance.log` and `build/upstream-p9-linux-provenance.log`.
+The earlier `build/upstream-p9-initial-source-tests.tar` is superseded; its only
+later differences are tool/metadata changes, not application or runtime-spec
+bytes. No authored C++ files changed.
+
+Final Windows client SHA-256:
+`61d54221c4f5733293ea4f2cfa1ab76efa44c451624ee35c4be6e4fdf45bf315`.
+Final Linux client SHA-256:
+`bdaca7342a6df2a54ee3d09977da79453073206373b11de86a6520057f8931c5`.
+
+Accepted final checks:
+
+- Windows Release full CTest: **1,051/1,051**, **107.02 s**, four workers, all
+  three cache variables set; `build/upstream-p9-windows-release-final-tests.log`.
+  This includes the full ported/runtime suite and warning-free example/bot load.
+- Linux Release full CTest: **1,060/1,060**, **621.60 s**, serial, all three
+  cache variables set; `build/upstream-p9-linux-release-tests.log`. Includes the
+  full ported/runtime suite (65.21 s) and warning-free example/bot load.
+- Windows Debug and rebuilt Release focused runtime: all four P9 outcome groups
+  pass; `build/upstream-p9-focused-debug.log` and
+  `build/upstream-p9-focused-rebuilt-release.log`. Linux Release focused outcomes
+  pass in `build/upstream-p9-linux-focused.log`.
+- Focused embedded tracing passes in `build/upstream-p9-focused-traced-final.log`:
+  new `_production.py` **66/66 (100%)**, changed `_shops.py` **2,242/2,242 (100%)**.
+  Manifest/source equality is checked. Manifest, raw profiles and summary are
+  `build/upstream-p9-focused-manifest.json`, `build/upstream-p9-focused-profiles/`
+  and `build/upstream-p9-focused-coverage-summary.log`. This is focused evidence,
+  not aggregate coverage acceptance; the aggregate collector was not run.
+- Windows full port-tool unit selection **15/15**; Linux new/existing audit-tool
+  unit selection **8/8**. Logs: `build/upstream-p9-tools-tests.log` and
+  `build/upstream-p9-linux-audit-tests.log`. Full dialect lint passes in
+  `build/upstream-p9-final-lint.log`.
+- `coverage.py --all` and `--bots`: nothing missing. Reproduced all original 205
+  findings and verified all 213 upstream commit SHAs in traversal order. All 105
+  replacement rows have existing pinned upstream names and checked local anchors.
+- Selective production regeneration is byte-identical; the full catalog candidate
+  matches all seven retained outputs semantically after the two Zaff additions.
+  All five navigation candidates are byte-identical. Candidate hashes/comparison:
+  `build/upstream-p9-candidate-comparison.json`; regeneration log:
+  `build/upstream-p9-regeneration.log`.
+
+Rejected setup/intermediate checks are retained. The first Windows focused run
+read stale embedded shops because a copied candidate retained an earlier source
+mtime; its serial full suite was stopped during the ported case and is not
+accepted (`build/upstream-p9-windows-release-tests.log`). Explicitly updating the
+source mtime and rebuilding fixed the snapshot mismatch; the fresh full pass
+above uses current embedded data. The first focused trace lacked its raw output
+directory and is rejected; the clean-directory rerun above passes. An attempted
+Linux full tool selection used the image's older Python without
+`tokenize.FSTRING_START`; it is rejected (`build/upstream-p9-linux-tools-tests.log`).
+The supported full tool run is Windows, and Linux's compatible eight audit tests
+pass separately. The Linux export CLI attempt lacked an upstream checkout and
+is not claimed as a pass; the pinned export audit ran on Windows. None of these
+setup corrections changes watchdogs, thresholds or #85 tracing/aggregation.
+
+All owned test/client processes ended and the owned Docker validation container
+is stopped. Existing user server state was left intact. No push, PR or merge.

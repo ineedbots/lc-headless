@@ -84,6 +84,60 @@ Each build produces `Rs2004Headless` and `Rs2004HeadlessTests` (with `.exe` on W
 
 To run a source-built client, keep the repository root as the working directory and invoke the executable by its output path. See the [running guide](Running.md#first-login).
 
+## Selecting embedded Python specs
+
+See [the isolation design and validation record](design/StdlibSpecIsolation.md)
+for the inventory and timing tradeoffs.
+
+Each ordinary `test_*.py` directly under `tests/Stdlib/`, `tests/Stdlib/rs2b0t/`,
+`rs2b0t/quests/` and `rs2b0t/slow/` has one primary Catch2 case named
+`Python spec: <path relative to tests/Stdlib>`. Each case owns a fresh VM;
+plain `test_*` functions still share their file's fixture, and ordinary ported files
+retain a whole-file `run_specs` watchdog. The two large AccountLeveler integration
+and members-combat files instead have explicit cases per registered scenario,
+including each `test_each` row. Their cases append `: <scenario>` to the filename;
+select all of a file's cases with a trailing `*` in Catch2. These measured
+watchdog failures retain every original scenario and matrix iteration, with
+a fresh fixture and unchanged watchdog per scenario. `[SpecInventory]` compares
+the loaded module's registered names with the explicit scenario table, rejecting
+missing, extra or duplicate entries when those files change. CTest can schedule files independently
+and reports the file in failures and timing output.
+
+```powershell
+ctest --preset windows-debug -R 'Python spec: rs2b0t/test_upstream_p9_catalogs' --output-on-failure
+& build/windows-msvc/Debug/Rs2004HeadlessTests 'Python spec: rs2b0t/test_upstream_p9_catalogs.py'
+```
+
+Use the corresponding Linux preset/binary on Linux. `[PlainSpec]` and
+`[PortedSpec]~[Slow]` select their default Catch2 groups; `[Stdlib]` retains the default stdlib
+selection. Replace the former aggregate case plus `-c test_name.py` with the
+file's named case. Ported cases also retain the filename section for existing
+`-c` filters when selecting a new case.
+
+CMake's `CONFIGURE_DEPENDS` detects added/removed files during a normal build;
+no registration list needs editing. Cache-backed `rs2b0t/nav/test_*.py` files
+are likewise discovered as `Walker data: <filename>` and skip without the 289
+cache. The existing AccountLeveler cache matrix retains its 14 bounded cases,
+which partition that file's selected specs. New matrix scenarios must be added
+to those explicit groups. `[SpecInventory]` compares source files against the
+compiled registrations and checks hidden scopes. The additional market wire
+integration case deliberately reuses its Python fixture to test native encoding.
+
+Full-size `rs2b0t/slow/` files remain hidden and excluded from default CTest and
+coverage collection. Run them explicitly with `Rs2004HeadlessTests '[Slow]'`;
+each has its own file case and retains the one-hour VM limit. Ordinary ported
+files retain 60-second VM limits; plain calls retain one second. CTest limits
+remain 300 seconds normally and 900 seconds with tracing. Splitting cases does
+not increase these limits.
+
+Account policy tests can provide `AccountOptions_s::now`, a per-instance callback
+returning monotonic `steady_clock::time_point` values. It defaults to
+`steady_clock::now`. Account lifecycle, script stepping and reporting use this
+same time domain, including loop-wait calculations. Tests advance time across
+idle, summary, relog and kill-grace boundaries while pumping real loopback I/O;
+`GameClient` retry, keepalive, silence and logout timers keep their real clock.
+Existing reporter/policy explicit-now APIs remain available for unit tests.
+
 ## Test data
 
 The Catch2 suite uses fake game servers on loopback ports and does not require a live server. It also loads the example Python scripts, so changes that break an example are detected.
@@ -174,6 +228,8 @@ in temporary working directories with synthetic caches and a loopback server. Th
 the coverage environment, so startup, shutdown and `main.cpp` contribute to the report too. The test target
 builds the client executable as a dependency. Collection uses the whole-archive test binary plus the small
 `main.cpp` object to avoid conflicting duplicate constexpr mappings from the full client binary.
+Credential and proxy serializers use authored function bodies so their executed mappings remain in
+the source report; see [the serializer coverage investigation](design/ConfigDesign.md#9-authored-credential-and-proxy-serializers-167).
 Linux terminal tests use private pseudo-terminals to check raw
 input and terminal restoration. C++ exercised by the embedded script tests contributes to native coverage.
 Python source coverage has its own report below.
@@ -206,8 +262,8 @@ excluded. Counts represent line trace events, which pocketpy can coalesce, rathe
 Script branch coverage is not collected.
 
 Tracing is test-only and opt-in through the runner. Normal application builds do not include the collector.
-Coverage presets allow 900 seconds per test instead of 120 to accommodate tracing overhead; the case that runs
-every rs2b0t spec file takes over 260 seconds under tracing. Script fixtures also allow five times their normal VM
+Coverage presets retain 900 seconds per test instead of 300 to accommodate tracing overhead.
+Each Python spec file is independently scheduled; there is no aggregate ported case. Script fixtures retain five times their normal VM
 watchdog duration while collecting coverage; VM deadline tests retain their original limits. Cache-dependent tests
 still skip without cache data, and hidden `[Slow]` tests are excluded. Test or collection errors fail the command;
 reports from failed test runs are marked partial. The command also fails if any stdlib file has less than

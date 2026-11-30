@@ -95,8 +95,9 @@ def drive_until_held(expect, prefer, log, ms=45000):
             yield from drive_choice(list(prefer), log)
             continue
         if modals.is_open():
-            yield from modals.close()
-            yield from execution.delay_ticks(1)
+            closed = yield from modals.close()
+            if not closed:
+                yield from execution.delay_ticks(1)
             continue
         yield from execution.delay_ticks(1)
     yield from modals.close_if_open()

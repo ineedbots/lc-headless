@@ -15,7 +15,7 @@ from rs2004.quests.defs.trollstronghold.journal import TROLL_FLAG, TROLL_QUEST, 
 from rs2004.quests.engine.types import has_flag
 from rs2004.quests.exec.primitives import talk_choosing_by
 from rs2004.quests.food import quest_food
-from rs2004.quests.gear import quest_loadout
+from rs2004.quests.gear import quest_loadout, quest_worn_gear
 from rs2004.tabs import quests
 from rs2004.traversal import traversal
 
@@ -101,7 +101,7 @@ def scavenged_gear(snap):
 
 def planned_gear(snap):
     """A declared loadout is taken literally; declaring nothing falls back to scavenging."""
-    declared = gear_of(quest_loadout.current)
+    declared = list(quest_worn_gear(snap).values())
     names = (declared if len(declared) > 0 else scavenged_gear(snap))
     return [name for name in names if not (name.lower() in unwearable) and not worn(snap, name)]
 

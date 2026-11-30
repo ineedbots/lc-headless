@@ -31,10 +31,7 @@ def expected_stock(item, seen, now_ms):
 
 def unit_price(item, shop, stock):
     """What one costs with `stock` on the shelf, by the engine's formula; `shop` has `sell` and `delta`."""
-    d = stock - item.baseline
-    haggle = min(1000, max(-5000, d * _field(shop, 'delta')))
-    pct = max(100, _field(shop, 'sell') - haggle)
-    return max(1, (pct * item.cost) // 1000)
+    return shop_buy_price(item.cost, item.baseline - stock, _field(shop, 'sell'), _field(shop, 'delta'))
 
 
 def units_under_policy(policy, stock, baseline):

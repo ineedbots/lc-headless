@@ -34,6 +34,10 @@ if opened:
 | Function or constant | Gives |
 |---|---|
 | `shop_op_batch(ops, verb, remaining)` | The option numbers (1 to 5) of the clicks that buy or sell `remaining`, for `verb` `'buy'` or `'sell'`: 10s, then 5s, then 1s, up to five |
+| `buy_with_restock_wait(name, quantity, max_ticks)` | **Wait.** Buys immediately, or waits up to `max_ticks` for empty stock to replenish and tries once more. Returns the actual quantity received. A refusal with positive stock waits without repeatedly sending buys |
+
+Shop batches return immediately once the full planned quantity is acknowledged.
+Partial updates retain a settling tick before the next batch is planned.
 | `SELL_STACK_STEP` | `10`, what one `sell_all` click asks for |
 
 ## `trade`
@@ -80,6 +84,7 @@ def loop():
 |---|---|
 | `trade.request(player_name)` | Uses "Trade with" on the nearest player of that name. Doesn't wait; `False` when they aren't in view |
 | `trade.offer(item_name, n, pick=None)` | **Wait.** Offers `n`, never more: Offer 1, 5 or 10 when `n` is one of those, otherwise Offer X and the count dialog. Waits up to 4 seconds for them to show in your offer. `pick(item)` chooses among stacks with that name |
+| `trade.pack()` | Items in the live backpack beside the offer screen; empty once that side interface closes. Use this while offering, because the normal backpack snapshot can be stale |
 | `trade.offer_all(item_name, pick=None)` | Offers the whole stack with Offer All. Doesn't wait |
 | `trade.remove_all()` | **Wait.** Takes your whole offer back |
 | `trade.accept()` | Clicks Accept on whichever screen is open. Doesn't wait |

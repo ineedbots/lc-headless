@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/legends/viyeldi.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.entities import npcs
@@ -302,8 +303,7 @@ def push_source_boulder(log):
     _w18 = yield from traversal.walk_resilient(LQ_TILE.SOURCE_STAND, radius=0, attempts=4, timeout_ms=120000, log=log)
     if not (_w18):
         return False
-    yield from settle_scene()
-    boulder = npcs.query().name(LQ_NPC.BOULDER).within(8).nearest()
+    boulder = yield from find_scene_target(lambda: npcs.query().name(LQ_NPC.BOULDER).within(8).nearest())
     if not boulder:
         log('no boulder within reach of the source stand')
         return False
@@ -342,8 +342,7 @@ def trade_dagger_for_spell(log):
         _c22 = not (_w23)
     if _c22:
         return False
-    yield from settle_scene()
-    shaman = npcs.query().name(LQ_NPC.UNGADULU).within(12).nearest()
+    shaman = yield from find_scene_target(lambda: npcs.query().name(LQ_NPC.UNGADULU).within(12).nearest())
     if not shaman:
         log('no Ungadulu in range for the black dagger')
         return False

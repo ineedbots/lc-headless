@@ -14,6 +14,13 @@ Each part is also a module of its own, such as `rs2004.catalogs.tools`; `rs2004.
 
 Item, NPC and scenery names in the tables are the 289 cache's, and a test checks every one against it. Something added after revision 225 or 274 doesn't exist on those servers.
 
+Bow/dragonhide tiers and furnace/Superheat ingredient ratios share generated
+production rows; bot settings and public adapter functions retain their existing
+forms. The shop catalog includes both Zaff inventories, with Battlestaff only
+in the members inventory. AccountLeveler uses those shared stock/price rows for
+its existing staff offers. See the [catalog audit](https://github.com/ineedbots/lc-headless/issues/166#issuecomment-7265786907)
+for source ownership, pinned provenance and regeneration.
+
 - [Records](#records)
 - [Tools](#tools)
 - [Getting tools](#getting-tools)
@@ -625,6 +632,7 @@ The data comes from rs2b0t through `tools/catalogs/export_rs2b0t.ts`, run with B
 | Two-account | FlaxRunner, MuleCrafter | `flax_runner.py` (a runner picks, a spinner spins), `mule_crafter.py` (a crafter and its mules) |
 | Four-account | JiveKQ | `jive_kq.py`, its parts in `bots/jivekq/`: four accounts in one client kill the Kalphite Queen together, talking over `send_bot_message` |
 | Account progression | AccountLeveler | [`bots/leveler.py`](account-leveler.md), with its planner, supply adapters and controller in `bots/account_leveler/` |
+| Minigames | ShadesOfMortton | [`bots/shades.py`](shades-of-mortton.md), with its controller and supply policies in `bots/shades_of_mortton/` |
 | Bank coordination | MuleDepot | `mule_depot.py`: dump and supply roles with per-client delivery accounting |
 | Utility | BankSorter | `bank_sorter.py` |
 | Gathering | FlourCollector | `flour_collector.py`: fills banked empty pots at Sinclair Mansion and banks the flour at Seers; requires Murder Mystery started |
@@ -640,12 +648,19 @@ balance across the backpack and bank. These options also support AccountLeveler 
 
 ## Bot feature settings
 
-### JiveRC and Cosmic runes
+### JiveRC, Solo and Law runes
 
 `bots/jive_rc.py` exposes the upstream JiveRC name alongside the supported `bots/nature_crafter.py`
 entry and saved settings. Select `Cosmic runes` and start in Zanaris or the Cosmic altar. Inside meetings
 require the matching talisman; the Dramen staff is retained during cleanup and deposits. Cosmic uses
 the exact altar map square and the Zanaris dialogue banker. `gobank` remains the console bank command.
+
+`mode='Solo'` crafts and banks without a partner, taking a full unnoted essence
+load. It needs an owned matching talisman and withdraws one from the bank when
+needed. `Law runes` uses Draynor bank and the Entrana ferry, requires 54
+Runecrafting for crafting, and banks worn/carried restricted gear before travel.
+Master/Runner retain paired deliveries; Solo ignores the periodic master-bank
+timer and stay-in-altar setting.
 
 ### Three-tick fly fishing
 
@@ -679,6 +694,20 @@ starts a fresh delivery run. Coordinated live acceptance is tracked in
 
 ### Superheater and quest supply activities
 
+Alcher and Superheater accept `use_fire_runes` (default false), skipping staff
+acquisition. Low alchemy uses three fires, High uses five, and Superheat uses
+four per cast. Superheater reserves the extra rune-stack slot and withdraws
+whole ore sets limited by fuel and stock, including a final partial batch.
+Otherwise both prefer Staff of fire, then other fire-supplying staves.
+
+`rs2004.bank_magic` provides `pick_fire_staff(has)`,
+`funded_casts(natures, fires=0, fires_per_cast=0)` and
+`recipe_batch(ingredients, casts, slots, count)`. Ingredients are `(name, per)`
+pairs; the returned batch fits complete ingredient sets, supplied counts and
+funded casts. `rs2004.agility_course` shares `advance_course(bot, course)` and
+`resync_course(bot, course, name, label)` for hosts with `step`, `laps`,
+`current_name()` and `log()`; recovery remains with the course controller.
+
 Superheater's `goldsmith_gauntlets` setting defaults to enabled and requires the
 gauntlets when making gold. `fast_bank` defaults to enabled and combines the
 deposit, ore withdrawal and close actions, falling back to confirmed banking
@@ -700,3 +729,21 @@ and bounded-skip escalation. Food yields after three ticks without spending a re
 A 600 ms scratch-account comparison measured six laps at 59.70 seconds mean before and 57.40 after,
 with equal XP/clears but five versus two falls. Successful clear-time means were higher after the change;
 this supports workflow completion, not proof of a speedup or upstream-equivalent throughput.
+
+
+AutoFighter supports optional `use_super_attack`, `use_super_strength` and
+`use_super_defence` settings (all False by default), with corresponding
+`super_attack_count`, `super_strength_count` and `super_defence_count` bottle
+counts. Partial bottles count toward the total and every dose size is retained
+and restocked. Attack/Strength boosts apply to melee; Defence also applies to
+ranged and magic. Restocking reserves food and escape-cast slots. A sip requires
+both dose consumption and a stat increase; interruption releases its busy flag
+and retains retry pacing. `rs2004.combat_potions` exposes `fighter_potion_plans`
+and `FighterPotions` for these policies.
+
+`bank_teleport` defaults to Off. An enabled bank spell is stocked and its runes
+reserved from combat casts. Departure can borrow a route-selected cast while
+preserving the activity's rune reserve; Off retains ordinary departure.
+AutoFighter tracks an opponent's index and type independently of stale player
+combat state. Confirmed zero HP counts once; disappearance, reused types, stolen
+targets and player death are not counted as kills.

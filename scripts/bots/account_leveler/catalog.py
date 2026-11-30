@@ -7,6 +7,9 @@ __all__ = ['refresh_consumables', 'consumable_batch', 'WOODS', 'FLETCHING', 'FIS
 from bots.account_leveler.offers import purchase_budget, supply_offer
 from bots.account_leveler.types import stock_of
 def refresh_consumables(s, plan):
+    if plan.script == 'PotionMaker':
+        from bots.account_leveler.training_potions import refresh_potion_batch
+        return refresh_potion_batch(s, plan)
     style = ('craft' if plan.script == 'LeatherCrafter' else ('fish' if plan.script == 'Fisher' else (plan.settings.get('combat_style') if plan.script == 'AutoFighter' else None)))
     if style == 'mage':
         from bots.account_leveler.magic import magic_equipment
@@ -63,6 +66,8 @@ WOODS = [
     Record({'level': 1, 'item': 'Logs', 'tree': 'Tree', 'location': 'Draynor (trees)'}),
     Record({'level': 15, 'item': 'Oak logs', 'tree': 'Oak', 'location': 'Draynor Oaks'}),
     Record({'level': 30, 'item': 'Willow logs', 'tree': 'Willow', 'location': 'Draynor Willows'}),
+    Record({'level': 45, 'item': 'Maple logs', 'tree': 'Maple tree', 'location': 'Seers Maples'}),
+    Record({'level': 60, 'item': 'Yew logs', 'tree': 'Yew', 'location': 'Edgeville Yews'}),
 ]
 FLETCHING = [
     Record({'level': 1, 'item': 'Logs', 'product': 'Arrow shafts'}),
@@ -72,6 +77,10 @@ FLETCHING = [
     Record({'level': 25, 'item': 'Oak logs', 'product': 'Long bow'}),
     Record({'level': 35, 'item': 'Willow logs', 'product': 'Short bow'}),
     Record({'level': 40, 'item': 'Willow logs', 'product': 'Long bow'}),
+    Record({'level': 50, 'item': 'Maple logs', 'product': 'Short bow'}),
+    Record({'level': 55, 'item': 'Maple logs', 'product': 'Long bow'}),
+    Record({'level': 65, 'item': 'Yew logs', 'product': 'Short bow'}),
+    Record({'level': 70, 'item': 'Yew logs', 'product': 'Long bow'}),
 ]
 FISH = [
     Record({
@@ -116,26 +125,27 @@ FISH = [
 }),
 ]
 MILESTONES = Record({
-    'agility': [15],
-    'thieving': [10, 25],
-    'herblore': [5, 12, 22, 30, 38],
+    'agility': [15, 60],
+    'thieving': [10, 25, 60],
+    'herblore': [5, 12, 22, 30, 38, 45, 48, 55, 66, 69],
     'mining': [6, 21, 30, 31, 41],
-    'woodcutting': [15, 30],
+    'woodcutting': [15, 30, 45, 60],
     'fishing': [20, 30, 40],
     'cooking': [15, 25, 40],
-    'firemaking': [15, 30],
-    'fletching': [5, 10, 20, 25, 35, 40],
-    'smithing': [15, 30],
+    'firemaking': [15, 30, 45, 60],
+    'fletching': [5, 10, 20, 25, 35, 40, 50, 55, 65, 70],
+    'smithing': [15, 30, 40, 50, 60, 70],
     'attack': [5, 20, 30, 40],
     'defence': [5, 20, 30, 40],
     'ranged': [5, 20, 30, 40],
-    'magic': [5, 9, 13, 17, 23, 29, 35],
+    'magic': [5, 9, 13, 17, 23, 29, 35, 43, 55],
 })
 
 
 def can_source_wood(s, item):
     wood = ([w for w in WOODS if w.item == item] or [None])[0]
-    return stock_of(s, item) >= 28 or not not wood and s.levels.get('woodcutting') >= wood.level
+    from bots.account_leveler.locations import members_ready
+    return stock_of(s, item) >= 28 or bool(wood) and s.levels.get('woodcutting') >= wood.level and (item != 'Maple logs' or members_ready(s))
 
 
 def next_milestone(s, skill):
@@ -143,12 +153,17 @@ def next_milestone(s, skill):
 
 
 POTIONS = [
-    Record({'level': 3, 'herb': 'Guam leaf', 'secondary': 'Eye of newt'}),
-    Record({'level': 5, 'herb': 'Marrentill', 'secondary': 'Unicorn horn dust'}),
-    Record({'level': 12, 'herb': 'Tarromin', 'secondary': 'Limpwurt root'}),
-    Record({'level': 22, 'herb': 'Harralander', 'secondary': "Red spiders' eggs"}),
-    Record({'level': 30, 'herb': 'Ranarr weed', 'secondary': 'White berries'}),
-    Record({'level': 38, 'herb': 'Ranarr weed', 'secondary': 'Snape grass'}),
+    Record({'level': 3, 'herb': 'Guam leaf', 'secondary': 'Eye of newt', 'output_id': 121}),
+    Record({'level': 5, 'herb': 'Marrentill', 'secondary': 'Unicorn horn dust', 'output_id': 175}),
+    Record({'level': 12, 'herb': 'Tarromin', 'secondary': 'Limpwurt root', 'output_id': 115}),
+    Record({'level': 22, 'herb': 'Harralander', 'secondary': "Red spiders' eggs", 'output_id': 127}),
+    Record({'level': 30, 'herb': 'Ranarr weed', 'secondary': 'White berries', 'output_id': 133}),
+    Record({'level': 38, 'herb': 'Ranarr weed', 'secondary': 'Snape grass', 'output_id': 139}),
+    Record({'level': 45, 'herb': 'Irit leaf', 'secondary': 'Eye of newt', 'output_id': 145}),
+    Record({'level': 48, 'herb': 'Irit leaf', 'secondary': 'Unicorn horn dust', 'output_id': 181}),
+    Record({'level': 55, 'herb': 'Kwuarm', 'secondary': 'Limpwurt root', 'output_id': 157}),
+    Record({'level': 66, 'herb': 'Cadantine', 'secondary': 'White berries', 'output_id': 163}),
+    Record({'level': 69, 'herb': 'Lantadyme', 'secondary': 'Dragon scale dust', 'output_id': 2454}),
 ]
 
 

@@ -32,6 +32,8 @@ struct AccountOptions_s
     std::chrono::milliseconds reloginDelay = 60s;
     std::shared_ptr<ApplicationEventPublisher> events;
     AccountReporting::FleetDatabaseProvider_t fleetDatabaseProvider;
+    // Monotonic policy/reporting time; GameClient transport deadlines stay on its real clock.
+    std::function<std::chrono::steady_clock::time_point()> now = std::chrono::steady_clock::now;
 };
 
 // Never throws, and never waits beyond Step's maxWait, so many accounts can share one loop. Its lifecycle is

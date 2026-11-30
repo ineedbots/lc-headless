@@ -110,7 +110,7 @@ Account::~Account()
 void Account::Start()
 {
     m_lifecycle.Start();
-    m_nextSummary = Clock::now() + SUMMARY_INTERVAL;
+    m_nextSummary = m_options.now() + SUMMARY_INTERVAL;
 
     try
     {
@@ -135,7 +135,7 @@ void Account::Login()
 
 void Account::Step(std::chrono::milliseconds maxWait)
 {
-    m_reporting.Poll(Clock::now());
+    m_reporting.Poll(m_options.now());
 
     if (!m_lifecycle.IsStarted() || m_lifecycle.IsFinished())
     {
@@ -166,7 +166,7 @@ void Account::Step(std::chrono::milliseconds maxWait)
     {
         ObserveLogout();
 
-        const auto now = Clock::now();
+        const auto now = m_options.now();
         const auto status = m_client.GetStatus();
 
         // Before the early returns below: a logout, a disconnect and a relog are states worth recording too.
@@ -270,12 +270,12 @@ void Account::Interrupt()
 
     const auto grace = m_config->scripting.killGraceSeconds;
     m_logger->Info("Interrupted; the script has {} s to stop the account, or interrupt again to log out now", grace.count());
-    m_lifecycle.BeginKillGrace(Clock::now() + grace);
+    m_lifecycle.BeginKillGrace(m_options.now() + grace);
     m_script->SignalKill();
 
     try
     {
-        StepScript(Clock::now());
+        StepScript(m_options.now());
     }
     catch (const std::exception& e)
     {
@@ -428,7 +428,7 @@ std::chrono::milliseconds Account::GetWait(std::chrono::milliseconds maxWait) co
         return maxWait;
     }
 
-    const auto untilLoop = std::chrono::duration_cast<std::chrono::milliseconds>(*nextLoop - Clock::now());
+    const auto untilLoop = std::chrono::duration_cast<std::chrono::milliseconds>(*nextLoop - m_options.now());
     return std::clamp(untilLoop, 0ms, maxWait);
 }
 
@@ -630,7 +630,7 @@ void Account::BeginRelogin()
 {
     m_client.Disconnect();
 
-    const auto now = Clock::now();
+    const auto now = m_options.now();
     m_lifecycle.WaitToRecover(now + m_options.reloginDelay);
 
     if (!m_script)
@@ -726,7 +726,7 @@ void Account::FlushFleetLogs()
 
     for (auto attempt = 0; attempt < 2; ++attempt)
     {
-        const auto now = Clock::now();
+        const auto now = m_options.now();
         const auto status = m_client.GetStatus();
         const auto& state = m_client.GetState();
         m_reporting.ObserveSession(now, state, status);

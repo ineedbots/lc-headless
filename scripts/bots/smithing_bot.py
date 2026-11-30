@@ -7,6 +7,7 @@ DEFAULT_ANVIL_STAND = Tile(3188, 3425, 0)
 DEFAULT_BANK_STAND = Tile(3185, 3440, 0)
 BOOTH_OP = 'Use-quickly'
 HAMMER = 'Hammer'
+HAMMER_ID = 2347
 ANVIL = 'Anvil'
 OPENABLE_OBSTACLES = ['door', 'gate']
 # Why: the step through a door goes out on the tick its leaf swings, so the crossing lands the tick after the open.
@@ -18,7 +19,7 @@ PRODUCT_OPTIONS = ['Dagger', 'Sword', 'Scimitar', 'Longsword', '2h sword', 'Axe'
 # Below it the make panel opens, forges nothing and loops.
 BARS_PER_PRODUCT = {
     'Dagger': 1, 'Sword': 1, 'Scimitar': 2, 'Longsword': 2, '2h sword': 3, 'Axe': 1, 'Mace': 1,
-    'Warhammer': 3, 'Battleaxe': 3, 'Chainbody': 2, 'Platelegs': 3, 'Plateskirt': 3, 'Platebody': 5,
+    'Warhammer': 3, 'Battleaxe': 3, 'Chainbody': 3, 'Platelegs': 3, 'Plateskirt': 3, 'Platebody': 5,
     'Med helm': 1, 'Full helm': 2, 'Sq shield': 2, 'Kiteshield': 3, 'Nails': 1, 'Dart tip': 1,
     'Arrowtips': 1, 'Knife': 1, 'Wire': 1, 'Claws': 2,
 }
@@ -93,29 +94,34 @@ class BankTrip(Task):
         if not opened:
             bot.log('could not open the bank; will retry')
             return
-        hammer = HAMMER.lower()
-        yield from bank.deposit_all_matching(lambda name, id: hammer not in name.lower())
+        yield from bank.deposit_all_matching(lambda name, id: id != HAMMER_ID)
         yield from execution.delay_ticks(1)
         bot.trips += 1
+        ready = yield from bank.wait_ready()
+        if not ready:
+            return
+
+        bar = bot.bar_item_name().lower()
+        banked_bars = [i for i in bank.items() if _named_like(i, bar)]
+        if sum([i.count for i in banked_bars]) < bot.bars_needed():
+            bot.request_finish(f'SmithingBot: fewer than {bot.bars_needed()} {bot.bar_item_name()} left')
+            return
 
         if bot.hammer_item() is None:
-            banked = [i for i in bank.items() if _named_like(i, hammer)]
+            banked = [i for i in bank.items() if i.id == HAMMER_ID]
             if len(banked) == 0:
                 bot.log(f"no '{HAMMER}' carried or in the bank; idling")
                 yield from execution.delay_ticks(5)
                 return
             ops = [o for o in banked[0].actions() if o is not None]
             op = withdraw_op(ops, '1') or withdraw_op(ops, 'any') or 'Withdraw-1'
-            bank.withdraw(banked[0].name, op)
+            bank.withdraw_by_id(HAMMER_ID, op)
             yield from execution.delay_until(lambda: bot.hammer_item() is not None, 3000)
 
-        bar = bot.bar_item_name().lower()
-        banked = [i for i in bank.items() if _named_like(i, bar)]
-        if len(banked) == 0:
-            bot.log(f"no '{bot.bar_item_name()}' in the bank; idling")
-            yield from execution.delay_ticks(5)
+        if bot.hammer_item() is None or not bank.ready():
             return
-        name = banked[0].name
+
+        name = banked_bars[0].name
         bot.log(f'withdrawing {name}')
         withdrawn = yield from bank.withdraw_load(name)
         if not withdrawn:
@@ -190,7 +196,7 @@ class SmithingBot(TaskBot):
 
     def hammer_item(self):
         for item in inventory.items():
-            if _named_like(item, HAMMER.lower()):
+            if item.id == HAMMER_ID:
                 return item
         return None
 

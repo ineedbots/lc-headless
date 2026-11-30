@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/regicide/isafdar.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 import _core
 from rs2004 import execution
 from rs2004.catalogs.record import Record
@@ -121,8 +122,7 @@ def follow_tracks(log):
     _w12 = yield from walk_to(RG_TILE.FOOTPRINTS, 2, RG_STAGE.SHOWN_PENDANT, log)
     if not (_w12):
         return False
-    yield from settle_scene()
-    tracks = locs.query().where(lambda loc: loc.id == RG_LOC.FOOTPRINTS).action('Follow').within(10).nearest()
+    tracks = yield from find_scene_target(lambda: locs.query().where(lambda loc: loc.id == RG_LOC.FOOTPRINTS).action('Follow').within(10).nearest())
     if not tracks or not (tracks.interact('Follow')):
         log('no tracks at the west end of the old camp')
         return False
@@ -176,8 +176,7 @@ def kill_soldier(log):
     _w16 = yield from walk_to(RG_TILE.CAMP_ENTRANCE, 1, stage, log)
     if not (_w16):
         return False
-    yield from settle_scene()
-    crossing = locs.query().where(lambda loc: loc.id == 3998).action('Enter').within(8).nearest()
+    crossing = yield from find_scene_target(lambda: locs.query().where(lambda loc: loc.id == 3998).action('Enter').within(8).nearest())
     if not crossing or not (crossing.interact('Enter')):
         log('no camp crossing to draw the guard out')
         return False

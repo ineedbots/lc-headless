@@ -10,6 +10,7 @@ and, as it has them, hard_food_target (an attribute), weapon_name(), ranged_load
 enabled(), prepare_initial_bank() (a Wait that walks to the first bank with the host's own upkeep, False to block),
 restore_prayer() and use_teleports()."""
 
+import _core
 from rs2004 import execution
 from rs2004.bank import bank
 from rs2004.bot import Task
@@ -114,7 +115,7 @@ class SolveClueHost:
     The ones left None are the ones the host doesn't have."""
 
     def __init__(self, log=None, set_status=None, is_food=None, food_name=None, food_withdraw=None, weapon_name=None, enabled=None,
-                 hard_food_target=None, ranged_loadout=None, prepare_initial_bank=None, restore_prayer=None, use_teleports=None):
+                 hard_food_target=None, ranged_loadout=None, prepare_initial_bank=None, restore_prayer=None, use_teleports=None, retry_abandoned=False, discard_abandoned=False, before_step=None):
         self.log = log
         self.set_status = set_status
         self.is_food = is_food
@@ -127,6 +128,9 @@ class SolveClueHost:
         self.prepare_initial_bank = prepare_initial_bank
         self.restore_prayer = restore_prayer
         self.use_teleports = use_teleports
+        self.retry_abandoned = retry_abandoned
+        self.discard_abandoned = discard_abandoned
+        self.before_step = before_step
 
 
 def _host(host, name, default=None):
@@ -151,6 +155,10 @@ class SolveClue(Task):
         self.completion_pending = False
         self.collecting_rewards = False
         self.trail_weapon = None
+        self.retried_abandonment = False
+        self.discard_pending = False
+        self.requirements_pending = False
+        self.discarded = {}
         self.banked_this_solve = False
         self.recovery_pending = False
         # One restock trip per dry spell, cleared as soon as food is held again.
@@ -234,6 +242,36 @@ class SolveClue(Task):
     def clue_status(self):
         return self.status
 
+    def can_loot(self, id, tile):
+        now = _core.step_time()
+        self.discarded = {key: until for key, until in self.discarded.items() if until > now}
+        return f'{id}:{tile.x}:{tile.z}:{tile.level}' not in self.discarded
+
+    def _discard_clue(self):
+        if event_signal.pending():
+            return
+        if bank.is_open():
+            closed = yield from bank.close()
+            if not closed:
+                return
+        if bank.is_open():
+            return
+        id = self.abandoned_clue_id
+        item = ([i for i in inventory.items() if i.id == id] or [None])[0]
+        if item is not None:
+            tile = game.tile()
+            if tile is None or not item.interact('Drop'):
+                return
+            self.discarded[f'{id}:{tile.x}:{tile.z}:{tile.level}'] = _core.step_time() + 300000
+            result = yield from execution.delay_until(lambda: inventory.count_by_id(id) == 0, 3000)
+            if not result:
+                return
+        self.discard_pending = False
+        self.retried_abandonment = False
+        self.status = 'abandoned'
+        self.host.set_status('clue abandoned')
+        self._log(f'discarded {id} after the final failed attempt')
+
     def note_death(self):
         self.recovery_pending = False
         self.collecting_rewards = False
@@ -247,7 +285,7 @@ class SolveClue(Task):
         self.restoring = True
 
     def validate(self):
-        if self.collecting_rewards or self.completion_pending or self.retreat_pending:
+        if self.discard_pending or self.requirements_pending or self.collecting_rewards or self.completion_pending or self.retreat_pending:
             return True
         if len(self.stripped_gear) > 0 and (self.restoring or held_clue_like_id() is None):
             return True
@@ -314,7 +352,7 @@ class SolveClue(Task):
 
     def execute(self):
         set_trail_teleports(self._use_teleports())
-        if not self.collecting_rewards and (not self.recovery_pending or self.restoring) and (self.completion_pending or self.retreat_pending
+        if not self.collecting_rewards and (not self.recovery_pending or self.restoring) and (self.discard_pending or self.requirements_pending or self.completion_pending or self.retreat_pending
                                                                                                or (len(self.stripped_gear) > 0 and (self.restoring or held_clue_like_id() is None))):
             yield from self._with_upkeep(self._wind_down())
             return
@@ -353,8 +391,14 @@ class SolveClue(Task):
         yield from self._restore_stripped_gear()
         if self.blocked_kit is not None:
             self._block_hard_kit()
+        if self.discard_pending and not self.restoring:
+            yield from self._discard_clue()
         if self.completion_pending and not self.restoring:
             self._finish_trail()
+        if self.requirements_pending and not self.restoring:
+            self.requirements_pending = False
+            self.status = 'requirements needed'
+            self.host.set_status('clue requirements needed')
 
     # Why: a trail banks once at the start, so a long one runs dry and walks the rest (often the Wilderness) with
     # nothing to eat; one restock trip per dry spell, so an empty bank can't loop it.
@@ -367,8 +411,12 @@ class SolveClue(Task):
         return not self.tried_food_restock
 
     def _solve(self):
-        result = yield from self.executor.solve_held_clue(self._log, lambda: self.entrana_stripped and held_clue_scroll_id() is not None
-                                                          and not _held_clue_needs_entrana_strip(), self._ranged())
+        needs_bank = lambda: self.entrana_stripped and held_clue_scroll_id() is not None and not _held_clue_needs_entrana_strip()
+        before = _host(self.host, 'before_step')
+        if before is None:
+            result = yield from self.executor.solve_held_clue(self._log, needs_bank, self._ranged())
+        else:
+            result = yield from self.executor.solve_held_clue(self._log, needs_bank, self._ranged(), before)
         return result
 
     def _blocked_after_bank(self):
@@ -431,6 +479,14 @@ class SolveClue(Task):
                 self._block_hard_kit()
                 self.status = 'hard kit blocked'
                 return
+        if outcome == 'requirements-needed':
+            self.abandoned_clue_id = held_clue_like_id()
+            self.banked_this_solve = False
+            self.initial_bank_visited = False
+            self.restoring = True
+            self.requirements_pending = True
+            self.retreat_pending = game.in_combat()
+            return
         if outcome == 'reset-needed':
             self.recovery_pending = True
             self.banked_this_solve = False
@@ -462,6 +518,16 @@ class SolveClue(Task):
             worn = [i.name for i in equipment.items() if i.slot == WEAPON_SLOT]
             self._log(f"{outcome}: restoring starting weapon '{self.trail_weapon}' (equipped: '{worn[0] if worn else 'none'}')")
         if outcome == 'abandon':
+            if _host(self.host, 'retry_abandoned', False) and not self.retried_abandonment:
+                self.retried_abandonment = True
+                self.recovery_pending = True
+                self.banked_this_solve = False
+                self.initial_bank_visited = True
+                self.tried_food_restock = False
+                self.status = 'retrying clue'
+                self.host.set_status('clue: preparing final attempt')
+                return
+            self.discard_pending = _host(self.host, 'discard_abandoned', False)
             self.abandoned_clue_id = held_clue_like_id()
             self.banked_this_solve = False
             self.initial_bank_visited = False
@@ -472,6 +538,10 @@ class SolveClue(Task):
                 if not retreated:
                     return
             yield from self._restore_stripped_gear()
+            if self.discard_pending:
+                if not self.restoring:
+                    yield from self._discard_clue()
+                return
             self.status = 'abandoned'
             self._log(f"abandoned {self.abandoned_clue_id if self.abandoned_clue_id is not None else '?'}: leaving it in the pack")
             return
@@ -485,6 +555,7 @@ class SolveClue(Task):
         self._finish_trail()
 
     def _finish_trail(self):
+        self.retried_abandonment = False
         self.completion_pending = False
         self.hard_trail = False
         self.status = 'idle'

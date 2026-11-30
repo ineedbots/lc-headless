@@ -107,9 +107,24 @@ class _Equipment:
     def equip(self, name):
         """Wields, wears or equips the item from the backpack, and waits for it to be worn; True at once when it's
         already worn, as rs2b0t's. Use with yield from."""
-        if self.contains(name):
+        result = yield from self._equip(lambda: self.contains(name), lambda: inventory.first(name))
+        return result
+
+    def equip_by_id(self, id):
+        """Equips the exact item ID and waits for it to be worn. Use with yield from."""
+        def find():
+            for item in inventory.items():
+                if item.id == id:
+                    return item
+            return None
+
+        result = yield from self._equip(lambda: any([item.id == id for item in self.items()]), find)
+        return result
+
+    def _equip(self, equipped, find):
+        if equipped():
             return True
-        item = inventory.first(name)
+        item = find()
         if item is None:
             return False
         options = item.actions()
@@ -117,7 +132,7 @@ class _Equipment:
             if option in options:
                 if not item.interact(option):
                     return False
-                worn = yield from execution.delay_until(lambda: self.contains(name), EQUIP_TIMEOUT_MS)
+                worn = yield from execution.delay_until(equipped, EQUIP_TIMEOUT_MS)
                 return worn
         return False
 

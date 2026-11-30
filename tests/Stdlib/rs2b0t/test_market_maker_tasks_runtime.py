@@ -8,6 +8,7 @@ from rs2004.catalogs import Record
 from rs2004.dialogue import modals
 from rs2004.game import game, reader
 from rs2004.geometry import Tile
+from rs2004.items import inventory
 from rs2004.market import PriceBooks, catalog
 from rs2004.settings import SettingsBag, settings_store
 from rs2004.trade import trade
@@ -50,8 +51,10 @@ class MarketWorld(Scene):
         spy_on(bank, 'set_note_mode', impl=self.notes)
         spy_on(bank, 'withdraw_x_by_id', impl=self.withdraw)
         spy_on(bank, 'deposit_all_matching', impl=self.deposit)
+        spy_on(bank, 'deposit_x_by_id', impl=self.deposit_exact)
         spy_on(banking, 'open', impl=self.open_bank)
         spy_on(trade, 'active', returns=False)
+        spy_on(trade, 'pack', impl=lambda: self.pack)
         spy_on(trade, 'request', returns=True)
         spy_on(PriceBooks, 'by_name', returns=Record({'name': 'Keys', 'margin': 0, 'max_trade_value': 1000000,
             'rows': [Record({'id': id, 'mid': 100, 'cap': 100, 'buying': True, 'selling': True}) for id in [989, 1163, 1127, 1079]]}))
@@ -105,13 +108,21 @@ class MarketWorld(Scene):
         return take == count
         yield
 
-    def deposit(self, predicate):
+    def deposit(self, predicate, batch_size=1):
         for id in list(self.money.keys()):
             name = [r.name for r in self.record_list if r.id == id][0]
             if predicate(name, id):
                 self.stock[id] = self.stock.get(id, 0) + self.money.pop(id)
         self.sync()
         return
+        yield
+
+    def deposit_exact(self, id, count):
+        moved = min(count, self.money.get(id, 0))
+        self.money[id] = self.money.get(id, 0) - moved
+        self.stock[id] = self.stock.get(id, 0) + moved
+        self.sync()
+        return moved == count
         yield
 
     def sort_bank(self):
@@ -168,6 +179,7 @@ def offers_each_component(confirmed):
     world.tick()
     offered = []
     attempts = []
+    spy_on(inventory, 'items', returns=[])
     spy_on(trade, 'my_offer', impl=lambda: offered)
     spy_on(trade, 'remove_all', impl=lambda: result(True))
 

@@ -1,6 +1,8 @@
 """Collect embedded stdlib line coverage: python3 tools/coverage/script.py.
 
 Uses pocketpy in the application tests, not CPython tracing. Supports Linux Clang and Windows MSVC.
+Runs the default CTest inventory, including independently scheduled Python spec files.
+Cache specs skip without their cache variables; hidden Slow cases stay excluded.
 """
 
 import argparse

@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/legends/shaman.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.dialogue import chat_dialog, modals
@@ -340,8 +341,7 @@ def summon_demon(log):
     _w25 = yield from traversal.walk_resilient(LQ_TILE.OCTAGRAM_INSIDE, radius=2, attempts=3, timeout_ms=60000, log=log)
     if not (_w25):
         return False
-    yield from settle_scene()
-    shaman = npcs.query().name(LQ_NPC.UNGADULU).within(10).nearest()
+    shaman = yield from find_scene_target(lambda: npcs.query().name(LQ_NPC.UNGADULU).within(10).nearest())
     if not shaman:
         log('no Ungadulu inside the octagram')
         return False

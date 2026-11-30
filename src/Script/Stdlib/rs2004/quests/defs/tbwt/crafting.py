@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/tbwt/crafting.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 import _core
 from rs2004 import execution
 from rs2004.catalogs.record import Record
@@ -255,8 +256,11 @@ def kill_for(npc_name, anchor, drop_ids, drop_name, kills=1):
             _w17 = yield from walk_to(anchor, 5, log)
             if not (_w17):
                 return False
-            yield from settle_scene()
-            victim = npcs.query().name(npc_name).action('Attack').where(lambda n: not n.targets_another_player()).within(12).nearest()
+            scene_value = npc_name
+            def find_target():
+                return npcs.query().name(scene_value).action('Attack').where(lambda n: not n.targets_another_player()).within(12).nearest()
+
+            victim = yield from find_scene_target(find_target)
             if not victim:
                 log(f'no {npc_name} within 12 tiles of the stand')
                 return False

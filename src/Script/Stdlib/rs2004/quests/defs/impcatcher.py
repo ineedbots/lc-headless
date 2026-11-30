@@ -59,7 +59,7 @@ SEARCH_RADIUS = 50
 BEAD_RADIUS = 30
 ENGAGE_RADIUS = 6
 LOST_RADIUS = 12
-REACH_STEPS = 20000
+REACH_STEPS = 104 * 104
 # Why: imps wander and teleport far enough that standing still watches empty ground, so an idle bot sweeps the strip.
 SEARCH_IDLE_MS = 6000
 SEARCH_STEP_MIN = 8

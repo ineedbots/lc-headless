@@ -5,7 +5,7 @@ from rs2004.catalogs.tables import item_db
 from rs2004.items import equipment
 from rs2004.quests.defs.shilo.areas import SV_ITEM, SV_TILE
 from rs2004.quests.defs.shilo.supplies import food_names, scan_bank, withdraw_from
-from rs2004.quests.gear import quest_loadout
+from rs2004.quests.gear import quest_loadout, quest_worn_gear
 
 __all__ = ['reset_combat_gear', 'combat_gear']
 
@@ -43,7 +43,7 @@ def slot_names(entry, declared):
 def candidates(snap):
     worn = [item for item in item_db() if item.name.lower() in snap.worn]
     worn_slots = set([item.slot for item in worn])
-    declared = quest_loadout.current.worn if quest_loadout.current is not None else {}
+    declared = quest_worn_gear(snap)
     righthand = declared.get('righthand')
     wanted = None if righthand is None else righthand.lower()
     two_handed = any([item.two_handed for item in worn]) or any([item.two_handed and item.name.lower() == wanted for item in item_db()])

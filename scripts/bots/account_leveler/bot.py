@@ -36,7 +36,13 @@ class ActivityTravelError(Exception):
 
 
 SETTINGS = {
-    'target_level': SettingDef('number', 60, min=2, max=60, label='Target level', help='Train every enabled skill to at least this level.'),
+    'target_level': SettingDef('number', 60, min=2, max=70, label='Target level', help='Train every enabled skill to at least this level.'),
+    'market_supplies': SettingDef('boolean', False, label='Buy Seers supplies', help='Optional exact-item orders on world 1, keeping the configured coin reserve.'),
+    'market_reserve': SettingDef('number', 200, min=200, max=10000000, label='Market coin reserve'),
+    'market_budget': SettingDef('number', 50000, min=0, max=10000000, label='Market purchase budget'),
+    'supplier_only': SettingDef('boolean', False, label='Supply Seers Market only'),
+    'supply_seers': SettingDef('boolean', False, label='Sell surplus after reaching targets'),
+    'hard_clues': SettingDef('boolean', False, label='Farm hard clues', help='Prepare requirements and farm Taverley hellhounds instead of the normal target.'),
     'market_axes': SettingDef('boolean', True, label='Try Seers market axes', help='One optional Rune axe purchase from seers market when near Seers on World 1. Falls back to available tools.'),
     'market_axe_budget': SettingDef('number', 50000, min=0, max=1000000, label='Market axe price limit', help='Also capped at 10% of banked gold; keeps 200 coins for travel.'),
     'wilderness': SettingDef('boolean', True, label='Allow Wilderness training', help='Include suitable Wilderness combat camps and Edgeville monkey bars from Agility 15.'),
@@ -79,6 +85,10 @@ class AccountLeveler(LoopingBot):
         self._actions = ActionQueue()
         self._pending_plans = []
         self._market_buyer = SeersAxeBuyer()
+        from bots.account_leveler.crowding import CrowdWatch
+        self._crowd_watch = CrowdWatch()
+        self._crowded = False
+        self._clue_prepare = None
         self._unavailable_items = set()
         self._temporarily_unavailable = {}
         self._started_at = _core.step_time()
@@ -96,13 +106,26 @@ class AccountLeveler(LoopingBot):
     def on_start(self):
         self.log('Waiting for the game scene before checking bank supplies')
         yield from execution.delay_until(lambda: game.scene_ready(), 0)
-        self._target = max(2, min(60, self.settings.num('target_level', 60)))
+        self._target = max(2, min(70, self.settings.num('target_level', 60)))
         self._wilderness = self.settings.bool('wilderness', True)
         self._load()
 
         self.log(f"training {len(enabled_skills)} skills to {self._target}; Wilderness {('enabled' if self._wilderness else 'disabled')}")
 
     def on_tick(self, tick):
+        from bots.account_leveler.crowding import training_area
+        plan = self._session.plan
+        child = self._activity.child
+        clue = getattr(child, 'solve_clue', None) if child else None
+        from rs2004.clues.solve import held_clue_like_id
+        paused = self._phase != 'train' or bank.is_open() or clue is not None and (held_clue_like_id() is not None or clue.restoring or clue.recovery_pending)
+        area = training_area(plan) if plan and not paused else None
+        if area is None:
+            self._crowd_watch.reset()
+        else:
+            local = players.local()
+            if self._crowd_watch.observe(_core.step_time(), area, game.tile(), local.name if local else None, players.all()):
+                self._crowded = True
         self._stock.observe(bank.items(), bank.ready())
         self._session.sample_work(_core.step_time(), self._phase == 'train' and not bank.is_open() and (game.animating() or game.in_combat()))
         if _core.step_time() - self._last_logged_at >= 30000:
@@ -153,6 +176,25 @@ class AccountLeveler(LoopingBot):
                 self._phase = 'bank'
                 return
             snapshot = self._snapshot()
+            clue_task = getattr(self._activity.child, 'solve_clue', None) if self._activity.child else None
+            clue_ready = self._clue_prepare is not None and clue_task is not None and clue_task.status == 'requirements needed' and not clue_task.restoring
+            if (self._crowded or clue_ready) and not game.in_combat():
+                from bots.account_leveler.crowding import training_area, crowd_key, CROWD_COOLDOWN
+                if self._crowded:
+                    area = training_area(plan)
+                    if area:
+                        self._session.memory.cooldowns[crowd_key(area.spot)] = snapshot.now + CROWD_COOLDOWN
+                    self._set_status('Crowded training site; relocating')
+                self._crowded = False
+                self._clue_prepare = None
+                self._activity.stop()
+                self._session.resupply(snapshot.now)
+                self._retry = None
+                self._pending_plans = []
+                self._phase = 'bank'
+                self._stock.invalidate()
+                self._save()
+                return
             if plan.funding and plan.settings.get('target') == 'Man / Woman' and snapshot.levels.get('thieving') >= 10 and not game.in_combat():
                 self._activity.stop()
                 self._session.resupply(_core.step_time())
@@ -180,7 +222,7 @@ class AccountLeveler(LoopingBot):
             course_exit = plan.script != 'GnomeCourse' or self._activity.child is None or self._activity.child.can_leave()
             if not game.in_combat() and course_exit and (reached or exhausted or depleted_on_finish or session_expired):
                 self._activity.stop()
-                if not reached and (exhausted or depleted_on_finish):
+                if not reached and (exhausted or depleted_on_finish) and plan.objective != 'economy':
                     self._session.resupply(_core.step_time())
                     self._retry = plan
                     self._set_status(f'Supplies exhausted for {plan.label}; checking bank before continuing')
@@ -193,6 +235,24 @@ class AccountLeveler(LoopingBot):
                     self._session.complete(_core.step_time(), reached)
                     if not reached:
                         self._pending_plans = []
+                self._phase = 'bank'
+                self._stock.invalidate()
+                self._save()
+                return
+            if plan.script == 'BankedClue' and self._activity.outcome and self._activity.outcome.kind == 'finished':
+                self._session.memory.cooldowns[plan.id] = snapshot.now + 30 * 60000
+                self._activity.stop()
+                self._session.complete(snapshot.now, True)
+                self._phase = 'bank'
+                self._stock.invalidate()
+                self._save()
+                return
+            if plan.script == 'MarketSeller' and self._activity.outcome:
+                from bots.account_leveler.market_seller import SOLD
+                if self._activity.outcome.reason != SOLD:
+                    self._session.memory.cooldowns[plan.id] = snapshot.now + 15 * 60000
+                self._activity.stop()
+                self._session.complete(snapshot.now, True)
                 self._phase = 'bank'
                 self._stock.invalidate()
                 self._save()
@@ -294,6 +354,12 @@ class AccountLeveler(LoopingBot):
             'dragon_stage': self._dragon_stage,
             'quest_points': quests.points(),
             'target': self._target,
+            'hard_clues': self.settings.bool('hard_clues', False),
+            'supplier_only': self.settings.bool('supplier_only', False),
+            'supply_seers': self.settings.bool('supply_seers', False),
+            'seers_world': game.world() == 1,
+            'bank_stock': self._stock.bank_stock,
+            'market_item': self._market_item if self.settings.bool('market_supplies', False) and not self.settings.bool('supplier_only', False) and game.world() == 1 else None,
             'tile': game.tile(),
             'wilderness': self._wilderness,
             'now': _core.step_time(),
@@ -316,7 +382,9 @@ class AccountLeveler(LoopingBot):
             if not opened:
                 raise RuntimeError('Could not reopen bank after reading Dragon Slayer progress')
             snapshot = self._snapshot()
-        upgraded = yield from self._try_dragon_weapons(snapshot)
+        upgraded = False
+        if not snapshot.supplier_only:
+            upgraded = yield from self._try_dragon_weapons(snapshot)
         if upgraded:
             snapshot = self._snapshot()
         if in_zanaris(game.tile()):
@@ -328,6 +396,8 @@ class AccountLeveler(LoopingBot):
             if not opened:
                 raise RuntimeError('Could not reopen a mainland bank after leaving Zanaris')
             snapshot = self._snapshot()
+        if snapshot.supplier_only:
+            self._shopping_checked = True
         if not self._shopping_checked:
             audit = audit_supplies(snapshot)
             self._shopping_budget = audit.budget
@@ -366,7 +436,7 @@ class AccountLeveler(LoopingBot):
             self._set_detail('Combat 15 reached; replacing the queued death walk with food-backed training')
             self._pending_plans = []
             requested = None
-        if requested and not can_resume_objective(snapshot.levels, snapshot.target, requested.objective):
+        if requested and requested.objective not in ['hard-clues', 'economy'] and not can_resume_objective(snapshot.levels, snapshot.target, requested.objective):
             self._set_detail(f'{training_priority(snapshot.levels, snapshot.target).label}; replanning queued {requested.objective} work')
             self._pending_plans = []
             requested = None
@@ -393,7 +463,11 @@ class AccountLeveler(LoopingBot):
             yield from bank.close()
             return
         plan = decision.plan
-        _c14 = plan.script == 'Woodcutter'
+        if plan.script == 'SeersMarket':
+            yield from self._buy_market_supply(snapshot, plan)
+            self._pending_plans = [entry for entry in decision.queue if entry.script != 'SeersMarket'] + self._pending_plans
+            return
+        _c14 = plan.script == 'Woodcutter' and not snapshot.supplier_only
         if _c14:
             _w15 = yield from self._try_market_axe(snapshot)
             _c14 = _w15
@@ -412,7 +486,22 @@ class AccountLeveler(LoopingBot):
         self._save()
         self._set_status(f'preparing {plan.label} for {plan.objective}')
         sustain.set(lambda: self._eat())
-        yield from provision(plan, self._supplies, lambda event: self._report(event))
+        if plan.objective not in ['economy', 'hard-clues'] and any([need.item.lower().endswith(' rune') for need in plan.needs]) and self._session.memory.cooldowns.get('rune-reserves', 0) <= snapshot.now:
+            from bots.account_leveler.rune_training import rune_reserve_order
+            order = rune_reserve_order(snapshot, [plan] + self._pending_plans, self._session.memory.cooldowns)
+            if order:
+                self._session.memory.cooldowns['rune-reserves'] = snapshot.now + 120 * 60000
+                reserve_plan = Record({'id': 'rune-reserves', 'label': 'Stock spare runes', 'objective': plan.objective, 'script': '', 'settings': {}, 'needs': order.needs})
+                try:
+                    yield from provision(reserve_plan, self._supplies, lambda event: self._report(event))
+                except SupplyUnavailableError as error:
+                    self._set_detail('Rune reserve purchase deferred: ' + str(error))
+        if plan.script != 'MarketSeller':
+            yield from provision(plan, self._supplies, lambda event: self._report(event))
+        else:
+            closed = yield from bank.close()
+            if not closed:
+                raise RuntimeError('Could not close bank before surplus sale')
         yield from self._recover_nearby_drops(plan)
         if plan.travel:
             here = game.tile()
@@ -440,10 +529,65 @@ class AccountLeveler(LoopingBot):
             'destination': plan.travel,
         }))
         yield from self._activity.start(meta, {key: value for key, value in plan.settings.items()})
+        child = self._activity.child
+        clue = getattr(child, 'solve_clue', None) if child is not None else None
+        if clue is not None:
+            from bots.account_leveler.clue_task import LevelerClue
+            replacement = LevelerClue(clue.host, self)
+            child._tasks = [replacement if task is clue else task for task in child._tasks]
+            child.solve_clue = replacement
+            clue = replacement
+            clue.host.retry_abandoned = False
+            clue.host.discard_abandoned = True
+            clue.host.before_step = self._before_clue_step
         self._session.sample_work(_core.step_time(), False)
         self._phase = 'train'
         self._reset_count = 0
         self._observe()
+
+    def _before_clue_step(self, id):
+        from rs2004.clues.requirements import clue_requirements, missing_clue_requirements
+        snapshot = self._snapshot()
+        needed = missing_clue_requirements(id, snapshot)
+        if self._session.memory.cooldowns.get('clue:' + str(id), 0) > _core.step_time() or self._session.plan and self._session.plan.abandon_clue_id == id:
+            return 'abandon'
+        if clue_requirements(id)['wilderness'] and not snapshot.wilderness:
+            self._session.memory.cooldowns['clue:' + str(id)] = _core.step_time() + 30 * 60000
+            return 'abandon'
+        if needed['quests'] or needed['skills'] or id in [3526, 3528] and not equipment.contains('Climbing boots'):
+            self._clue_prepare = id
+            self._set_detail(f'Clue requirements needed: {needed}')
+            return 'prepare'
+        return None
+
+    def _market_item(self, need):
+        from bots.account_leveler.market_supply import market_item_id
+        return market_item_id(need, self._session.memory, _core.step_time())
+
+    def _buy_market_supply(self, snapshot, plan):
+        from bots.account_leveler.market_supply import MarketBuyer, MARKET_COOLDOWN
+        reserve = max(self.settings.num('market_reserve', 200), plan.settings.get('reserve', 200))
+        budget = min(self.settings.num('market_budget', 50000), max(0, stock_of(snapshot, 'Coins') - reserve))
+        self._session.memory.cooldowns[plan.id] = snapshot.now + MARKET_COOLDOWN
+        self._save()
+        if budget < 1:
+            return False
+        yield from bank.deposit_all_matching(lambda name, item_id: True)
+        funded = yield from bank.withdraw_x('Coins', budget + reserve)
+        if not funded:
+            return False
+        closed = yield from bank.close()
+        if not closed:
+            return False
+        buyer = MarketBuyer()
+        bought = yield from buyer.buy(Record({'id': plan.output.id, 'quantity': plan.output.count, 'world': game.world(), 'reserve': reserve, 'budget': budget, 'max_unit_price': plan.settings.get('max_unit_price'), 'log': self._set_detail}))
+        opened = yield from bank.open_nearest('Bank booth', 'Use-quickly', self._set_detail)
+        if not opened:
+            raise RuntimeError('Could not bank after market supply check')
+        yield from bank.deposit_all_matching(lambda name, item_id: True)
+        self._stock.observe(bank.items(), bank.ready())
+        self._save()
+        return bought
 
     def _try_market_axe(self, snapshot):
         if self._market_checked or not self.settings.bool('market_axes', True) or stock_of(snapshot, 'Rune axe') > 0:
@@ -509,11 +653,15 @@ class AccountLeveler(LoopingBot):
         if plan.script == 'EssMiner' and plan.output and (not bank.is_open() or not bank.ready() or inventory.count(plan.output.item) > 0):
             return False
         if plan.output:
-            return stock_of(snapshot, plan.output.item) >= plan.output.count
+            if plan.objective == 'economy' and snapshot.bank_stock is not None:
+                return snapshot.bank_stock.get(requirement_key(plan.output).lower(), 0) >= plan.output.count
+            return stock_of(snapshot, requirement_key(plan.output)) >= plan.output.count
         if plan.prerequisite_levels:
             return all([snapshot.levels.get(skill) >= level for skill, level in list(plan.prerequisite_levels.items())])
         if plan.quest:
             return snapshot.quests.get(plan.quest) == True
+        if plan.objective in ['hard-clues', 'economy']:
+            return False
         return snapshot.levels.get(plan.objective) >= snapshot.target
 
     def _observe(self):
@@ -622,7 +770,7 @@ class AccountLeveler(LoopingBot):
             self._session = LevelerSession(memory)
             return
         objective = saved.get('objective')
-        memory.objective = objective if isinstance(objective, str) and objective in enabled_skills else None
+        memory.objective = objective if isinstance(objective, str) and objective in enabled_skills + ['hard-clues', 'economy'] else None
         recent = saved.get('recent')
         memory.recent = [entry for entry in recent if isinstance(entry, str)][-6:] if isinstance(recent, list) else []
         # step_time is process-relative. Persist attempts as relative ordering, and cooldowns as durations.
@@ -634,9 +782,9 @@ class AccountLeveler(LoopingBot):
             for key, value in values.items():
                 if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value):
                     continue
-                if field == 'cooldowns' and not key.startswith('quest-') and key != 'ranging-guild' and key not in DRAGON_CAMPS and not any([camp.id == key for camp in COMBAT_CAMPS]):
+                if field == 'cooldowns' and not any([key.startswith(prefix) for prefix in ['quest-', 'crowd:', 'market:', 'clue:', 'stock-super-', 'supply-', 'sell-', 'hard-clue-', 'rune-reserves']]) and key != 'ranging-guild' and key not in DRAGON_CAMPS and not any([camp.id == key for camp in COMBAT_CAMPS]):
                     continue
-                memory[field][key] = now + min(900000, max(0, value)) if field == 'cooldowns' else value
+                memory[field][key] = now + min(7200000 if key.startswith('rune-reserves') else (3600000 if key.startswith('market:') else 1800000), max(0, value)) if field == 'cooldowns' else value
         deaths = saved.get('deaths', 0)
         memory.deaths = max(0, int(deaths)) if isinstance(deaths, (int, float)) and math.isfinite(deaths) else 0
         self._session = LevelerSession(memory)

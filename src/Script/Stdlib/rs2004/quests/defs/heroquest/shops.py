@@ -33,6 +33,7 @@ def buy_from_any(item, log):
         bought = yield from execute_step(Record({
             'kind': 'buy',
             'item': item.name,
+            'alternative': item.alternative,
             'qty': item.qty,
             'shop': Record({'npc': source.npc, 'anchor': source.anchor}),
             'est_gp': source.gp,

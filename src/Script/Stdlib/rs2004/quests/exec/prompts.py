@@ -1,6 +1,7 @@
 """Answering what a loc or a door asks: rs2b0t's api/ai/quests/exec/prompts.ts (MIT, see thirdparty/rs2b0t). Each
 takes a log function, which may be a bot's self.log."""
 
+from rs2004.quests.exec.primitives import after_dialogue_action
 import _core
 from rs2004 import execution
 from rs2004.catalogs.tasks import sustain
@@ -49,8 +50,8 @@ def drive_choice(prefer, log):
     with yield from."""
     for _ in range(60):
         if chat_dialog.can_continue():
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             continue
         opts = chat_dialog.options()
         if len(opts) > 0:
@@ -58,8 +59,8 @@ def drive_choice(prefer, log):
             if not pick:
                 log(f"no preferred option in [{' | '.join(opts)}]")
                 return False
-            yield from chat_dialog.choose_option(pick)
-            yield from execution.delay_ticks(2)
+            advanced = yield from chat_dialog.choose_option(pick)
+            yield from after_dialogue_action(advanced, 2)
             continue
         if not chat_dialog.is_open():
             return True
@@ -139,8 +140,8 @@ def clear_boxes(max_boxes=8):
     """Dismisses every standing message box in either widget. Use with yield from."""
     for _ in range(max_boxes):
         if chat_dialog.can_continue():
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             continue
         if modals.is_open():
             closed = yield from modals.close()

@@ -96,7 +96,11 @@ def loop():
 TEST_CASE("An idle account emits a summary after its reporting interval and stays logged in", "[Account][CompletionCoverage]")
 {
     auto fixture = LifecycleFixture{};
-    fixture.Make();
+    auto now = Account::Clock::now();
+    fixture.Make(std::nullopt, false, {.now = [&]
+    {
+        return now;
+    }});
     fixture.account->Start();
     REQUIRE(fixture.Until([&]
     {
@@ -110,11 +114,11 @@ TEST_CASE("An idle account emits a summary after its reporting interval and stay
         });
     };
     CHECK(count() == 0);
-    const auto deadline = Account::Clock::now() + Account::SUMMARY_INTERVAL + 2s;
-    while (count() == 0 && !fixture.account->IsFinished() && Account::Clock::now() < deadline)
-    {
-        fixture.account->Step(20ms);
-    }
+    now += Account::SUMMARY_INTERVAL - 1ms;
+    fixture.account->Step(0ms);
+    CHECK(count() == 0);
+    now += 1ms;
+    fixture.account->Step(0ms);
     CHECK(count() == 1);
     fixture.account->Step(0ms);
     CHECK(count() == 1);

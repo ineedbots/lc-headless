@@ -2,6 +2,7 @@
 their spawn, a sheep sheared at a time, then the lot spun at a wheel."""
 
 from rs2004 import execution
+from rs2004.reach import find_scene_target
 from rs2004.dialogue import chat_dialog
 from rs2004.entities import locs, npcs
 from rs2004.items import inventory
@@ -49,11 +50,17 @@ def spin_all_wool(wheel_stand, log):
     See rs2b0t's docs/decisions/level-change-lag.md: a wheel on an upper floor reads empty for a tick."""
     balls_before = inventory.count('Ball of wool')
     if not chat_dialog.is_make_menu():
-        wheel = locs.query().name('Spinning wheel').action('Spin').within(8).nearest()
+        def find_wheel():
+            return locs.query().name('Spinning wheel').action('Spin').within(8).nearest()
+
+        wheel = find_wheel()
         if wheel is None:
-            yield from traversal.walk_resilient(wheel_stand, radius=2, attempts=3, timeout_ms=300000, log=log)
-            yield from execution.delay_ticks(2)
-            return False
+            walked = yield from traversal.walk_resilient(wheel_stand, radius=2, attempts=3, timeout_ms=300000, log=log)
+            if not walked:
+                return False
+            wheel = yield from find_scene_target(find_wheel)
+            if wheel is None:
+                return False
         log('spinning wool into a ball at the spinning wheel')
         if not wheel.interact('Spin'):
             return False

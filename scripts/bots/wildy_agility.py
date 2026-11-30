@@ -1,3 +1,4 @@
+from rs2004.agility_course import advance_course, resync_course
 # Runs the Wilderness Agility Course, eating as it goes, and after a death banks for food and comes back:
 # rs2b0t's WildyAgility (MIT, see thirdparty/rs2b0t). It needs Agility 52 for the ridge, and carried food.
 
@@ -707,19 +708,10 @@ class WildyAgility(TaskBot):
         return COURSE_OBSTACLES[self.step]
 
     def advance(self):
-        self.step += 1
-        if self.step >= len(COURSE_OBSTACLES):
-            self.step = 0
-            self.laps += 1
-            self.log(f'lap {self.laps} complete')
+        advance_course(self, COURSE_OBSTACLES)
 
     def resync_to(self, name):
-        if name not in COURSE_OBSTACLES:
-            return False
-        idx = COURSE_OBSTACLES.index(name)
-        self.log(f'lap re-sync: step {self.step} ({self.current_name()}) -> {idx} ({name})')
-        self.step = idx
-        return True
+        return resync_course(self, COURSE_OBSTACLES, name, 'lap re-sync')
 
     def on_progress_report(self):
         avg = f'{sum(self.obstacle_times) / len(self.obstacle_times):.1f}' if len(self.obstacle_times) > 0 else '—'

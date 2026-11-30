@@ -4,7 +4,7 @@ from rs2004.catalogs.record import Record
 from rs2004.geometry import Tile
 from rs2004.quests.exec.primitives import NpcStop
 
-__all__ = ['IKOV_QUEST', 'IKOV_OBJ', 'IKOV_LOC', 'LAVA_BRIDGE_ZONE', 'IKOV_NPC', 'IKOV_NAME', 'IKOV_FOODS', 'ROOTS_WANTED', 'ARROWS_WANTED', 'IKOV_TILE', 'ICE_CHESTS', 'LUCIEN_START', 'WINELDA_STOP', 'GUARDIAN_STOP', 'in_dark_room', 'in_chamber_of_fear', 'west_of_bridge', 'in_ice_cavern', 'past_south_gate', 'in_trap_pit', 'on_winelda_ledge', 'in_guardian_temple', 'in_temple']
+__all__ = ['IKOV_QUEST', 'IKOV_BOWS', 'IKOV_OBJ', 'IKOV_LOC', 'LAVA_BRIDGE_ZONE', 'IKOV_NPC', 'IKOV_NAME', 'IKOV_FOODS', 'ROOTS_WANTED', 'ARROWS_WANTED', 'IKOV_TILE', 'ICE_CHESTS', 'LUCIEN_START', 'WINELDA_STOP', 'GUARDIAN_STOP', 'in_dark_room', 'in_chamber_of_fear', 'west_of_bridge', 'in_ice_cavern', 'past_south_gate', 'in_trap_pit', 'on_winelda_ledge', 'in_guardian_temple', 'in_temple']
 
 IKOV_QUEST = 'Temple of Ikov'
 IKOV_OBJ = Record({
@@ -28,6 +28,13 @@ IKOV_OBJ = Record({
     'BOW_STRING': 1777,
     'FLAX': 1779,
 })
+IKOV_BOWS = [
+    Record({'name': 'Yew shortbow', 'id': 857, 'ranged': 40}),
+    Record({'name': 'Yew longbow', 'id': 855, 'ranged': 40}),
+    Record({'name': 'Magic shortbow', 'id': 861, 'ranged': 50}),
+    Record({'name': 'Magic longbow', 'id': 859, 'ranged': 50}),
+]
+
 IKOV_LOC = Record({
     'LEVER_BRACKET': 86,
     'MENDED_LEVER': 87,

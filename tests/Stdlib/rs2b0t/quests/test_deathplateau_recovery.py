@@ -15,14 +15,14 @@ def sourcing():
     snap = QuestSnapshot(bank_known=False, inv={}, inv_ids={}, bank={}, bank_ids={}, free_slots=28)
     expect(dp.source_coins(snap, 100).kind).to_be('scan_bank')
     expect(dp.source_named(snap, 'Bread', dp.DEATH_ITEM.BREAD.id, 10).kind).to_be('scan_bank')
-    expect(dp.source_cocktail(snap).kind).to_be('scan_bank')
+    expect(dp.source_gambling_coins(snap).kind).to_be('scan_bank')
     snap.bank_known = True
     expect(dp.source_named(snap, 'Bread', dp.DEATH_ITEM.BREAD.id, 10).kind).to_be('wait')
     snap.bank = {'coins': 1000}
     expect(dp.source_coins(snap, 100).kind).to_be('withdraw')
     snap.free_slots = 0
     expect(dp.make_space(snap, 1).keep).to_equal(['coins'])
-    expect(dp.source_cocktail(snap).kind).to_be('deposit')
+    expect(dp.source_gambling_coins(snap).kind).to_be('deposit')
     scene = Scene(dp.BALL_PICKUP[0].at)
     spy_on(dp, 'walk_to', impl=scene._walk)
     id = dp.BALL_PICKUP[0].id
@@ -75,8 +75,9 @@ def mountain_errands():
     expect(dp.decide(snap).run).to_be(dp.give_cert_to_dunstan)
     map.given_cert = True
     snap.inv_ids[dp.DEATH_ITEM.IRON_BAR.id] = 1
+    snap.inv_ids[dp.DEATH_ITEM.CLIMBING_BOOTS.id] = 1
     door.mock_implementation(answer(False))
-    expect(run_wait(dp.decide(snap).run(scene.log))).to_be(False)
+    expect(dp.decide(snap).name).to_be('have Dunstan spike the climbing boots')
     snap.inv_ids[dp.DEATH_ITEM.SPIKED_BOOTS.id] = 1
     expect(dp.decide(snap).kind).to_be('wait')
     snap.inv_ids[dp.DEATH_ITEM.BREAD.id] = 10

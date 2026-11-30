@@ -39,6 +39,7 @@ SECONDARY_OPTIONS = [s.name for s in SECONDARIES]
 SETTINGS = {
     'secondary': SettingDef('string', "Red spiders' eggs", 'Secondary', options=SECONDARY_OPTIONS, help='which herblore secondary to collect this session'),
     'loadout': LOADOUT_SETTING,
+    'food': SettingDef('string', '', 'Food override', help='Blank uses the selected loadout or the normal default.'),
     'food_withdraw': SettingDef('number', FOOD_DEFAULT_COUNT, 'Food to withdraw', 0, 27, help='0 = never withdraw food'),
 }
 
@@ -452,7 +453,7 @@ class HerbloreSecondaries(TaskBot):
         self.secondary = d
         if not self.resolve_site(d):
             return
-        self.food_name = script_food(self.settings, FOOD_DEFAULT)
+        self.food_name = self.settings.str('food', '').strip() or script_food(self.settings, FOOD_DEFAULT)
         self.food_want = min(self.settings.num('food_withdraw', FOOD_DEFAULT_COUNT), 25 if d.key_name else 27)
         shield = f", shield '{SHIELD_NAME}'" if d.need_shield else ''
         self.log(f"HerbloreSecondaries — {d.name} ({d.mode}) bank {self.bank_name}, food '{self.food_name}' x{self.food_want}{shield}")

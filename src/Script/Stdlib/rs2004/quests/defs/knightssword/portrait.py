@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/knightssword/portrait.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.quests.exec.primitives import after_dialogue_action
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.dialogue import chat_dialog
@@ -62,8 +63,8 @@ def dismiss_refusal():
     """A caught search leaves a mesbox up that has to go before the next click."""
     i = 0
     while i < 4 and chat_dialog.can_continue():
-        yield from chat_dialog.continue_()
-        yield from execution.delay_ticks(1)
+        advanced = yield from chat_dialog.continue_()
+        yield from after_dialogue_action(advanced, 1)
         i += 1
 
 

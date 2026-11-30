@@ -97,23 +97,28 @@ void ScriptCoverage::Trace(py_Frame* frame, py_TraceEvent event) noexcept
     {
         auto line = 0;
         auto path = std::string_view{py_Frame_sourceloc(frame, &line)};
-        auto normalized = std::string{};
-        if (path.find('\\') != std::string_view::npos)
+        if (path != active->m_lastSourcePath)
         {
-            normalized = path;
-            std::ranges::replace(normalized, '\\', '/');
-            path = normalized;
-        }
-        if (path != active->m_lastPath || active->m_lastLines == nullptr)
-        {
-            const auto found = active->m_hits.find(path);
-            if (found == active->m_hits.end())
+            active->m_lastLines = nullptr;
+            active->m_lastSourcePath = path;
+
+            auto normalized = std::string{};
+            if (path.find('\\') != std::string_view::npos)
             {
-                return;
+                normalized = path;
+                std::ranges::replace(normalized, '\\', '/');
+                path = normalized;
             }
-            active->m_lastPath = found->first;
-            active->m_lastLines = &found->second;
+
+            const auto found = active->m_hits.find(path);
+            active->m_lastLines = found == active->m_hits.end() ? nullptr : &found->second;
         }
+
+        if (active->m_lastLines == nullptr)
+        {
+            return;
+        }
+
         auto& counts = *active->m_lastLines;
         if (line <= 0 || static_cast<std::size_t>(line) >= counts.size())
         {

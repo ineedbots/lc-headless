@@ -165,15 +165,16 @@ def _prefer_worn(found, unstrung):
     return wanted if len(wanted) == 1 else list(found)
 
 
+def _with_plural_fallback(q, lookup):
+    found = lookup(q)
+    return lookup(q[:-1]) if not found and q.endswith('s') else found
+
+
 def _exactish(cat, q):
     """An exact match, forgiving a plural.
 
     Why: people ask for "1k maple longbows", and the item is called "Maple longbow"."""
-    hit = [r for r in cat.items if key(r.name) == q]
-    if len(hit) > 0 or not q.endswith('s'):
-        return hit
-    singular = q[:len(q) - 1]
-    return [r for r in cat.items if key(r.name) == singular]
+    return _with_plural_fallback(q, lambda name: [r for r in cat.items if key(r.name) == name])
 
 
 def _expand_synonyms(q):
@@ -194,10 +195,7 @@ def _with_ids(cat, ids):
 
 def _by_label(cat, q):
     """The name the shop would say back, said to it."""
-    direct = _with_ids(cat, BY_LABEL.get(q, []))
-    if len(direct) > 0 or not q.endswith('s'):
-        return direct
-    return _with_ids(cat, BY_LABEL.get(q[:len(q) - 1], []))
+    return _with_plural_fallback(q, lambda label: _with_ids(cat, BY_LABEL.get(label, [])))
 
 
 def _has_alias_words(cat, r, words):

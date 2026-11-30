@@ -25,7 +25,7 @@ namespace
 
 bool NavRequires_s::IsGated() const
 {
-    return members || freeSlots || !skills.empty() || !items.empty() || !worn.empty() || currency || !questWaivesItems.empty() || !quests.empty() || forbidEntranaRestricted || slashTool || !essenceExitReturn.empty();
+    return members || minQuestPoints || freeSlots || !skills.empty() || !items.empty() || !worn.empty() || currency || !questWaivesItems.empty() || !quests.empty() || forbidEntranaRestricted || slashTool || !essenceExitReturn.empty();
 }
 
 std::optional<std::string> NavRequires_s::Check(const NavState_s& state) const
@@ -33,6 +33,11 @@ std::optional<std::string> NavRequires_s::Check(const NavState_s& state) const
     if (members && !state.members)
     {
         return "members-only";
+    }
+
+    if (minQuestPoints && state.questPoints < *minQuestPoints)
+    {
+        return std::format("need {} quest points (have {})", *minQuestPoints, state.questPoints);
     }
 
     if (freeSlots && state.freeSlots < *freeSlots)

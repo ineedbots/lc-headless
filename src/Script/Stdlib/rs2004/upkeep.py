@@ -144,11 +144,19 @@ def anchor_is_far(anchor, x, z, level):
     return anchor.level != level or max(abs(anchor.x - x), abs(anchor.z - z)) > ANCHOR_RADIUS
 
 
-def recover(bot, minutes, say):
+def stall_reason(bot, minutes):
+    x, z, level = here()
+    details = getattr(bot, 'stall_details', None)
+    detail = details() if callable(details) else ''
+    reason = f'stall guard: no progress for {minutes} min at ({x}, {z}, {level})'
+    return reason + (f', {detail}' if detail else '')
+
+
+def recover(bot, minutes, say, reason=None):
     """The stall guard's recovery: walk back to the anchor, or ask for a restart. Use with yield from; gives
     'recovered' or 'restart'."""
     x, z, level = here()
-    say(f'stall guard: no progress for {minutes} min at ({x}, {z}, {level})')
+    say(stall_reason(bot, minutes) if reason is None else reason)
     anchor = bot.recovery_anchor()
     if anchor is not None:
         anchor = Tile.from_tile(anchor)

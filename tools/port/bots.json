@@ -1,0 +1,458 @@
+{
+    "reviewed_endpoint": "2fb49e8a2a6f40878d7d68e4567eab09fe24a640",
+    "bots": [
+        {
+            "upstream": "AccountLeveler",
+            "entrypoints": [
+                "scripts/bots/leveler.py"
+            ]
+        },
+        {
+            "upstream": "AgilityBot",
+            "entrypoints": [
+                "scripts/bots/gnome_course.py"
+            ]
+        },
+        {
+            "upstream": "AIOQuester",
+            "entrypoints": [
+                "scripts/bots/aio_quester.py"
+            ]
+        },
+        {
+            "upstream": "AIOTeleport",
+            "entrypoints": [
+                "scripts/bots/aio_teleport.py"
+            ]
+        },
+        {
+            "upstream": "Alcher",
+            "entrypoints": [
+                "scripts/bots/alcher.py"
+            ]
+        },
+        {
+            "upstream": "ArdyCakes",
+            "entrypoints": [
+                "scripts/bots/ardy_cakes.py"
+            ]
+        },
+        {
+            "upstream": "ArdyFighter",
+            "entrypoints": [
+                "scripts/bots/ardy_fighter.py"
+            ]
+        },
+        {
+            "upstream": "ArdyThiever",
+            "entrypoints": [
+                "scripts/bots/ardy_thiever.py"
+            ]
+        },
+        {
+            "upstream": "ArravSupplier",
+            "entrypoints": [
+                "scripts/bots/arrav_supplier.py"
+            ]
+        },
+        {
+            "upstream": "AutoFighter",
+            "entrypoints": [
+                "scripts/bots/auto_fighter.py"
+            ]
+        },
+        {
+            "upstream": "BankFletcher",
+            "entrypoints": [
+                "scripts/bots/bank_fletcher.py"
+            ]
+        },
+        {
+            "upstream": "BankSorter",
+            "entrypoints": [
+                "scripts/bots/bank_sorter.py"
+            ]
+        },
+        {
+            "upstream": "Barcrawl",
+            "entrypoints": [
+                "scripts/bots/barcrawl.py"
+            ]
+        },
+        {
+            "upstream": "BoneBurier",
+            "entrypoints": [
+                "scripts/bots/bone_burier.py"
+            ]
+        },
+        {
+            "upstream": "BrimhavenAgility",
+            "entrypoints": [
+                "scripts/bots/brimhaven_agility.py"
+            ]
+        },
+        {
+            "upstream": "BrimhavenMossGiants",
+            "entrypoints": [
+                "scripts/bots/brimhaven_moss_giants.py"
+            ]
+        },
+        {
+            "upstream": "ChaosDruidKiller",
+            "entrypoints": [
+                "scripts/bots/chaos_druid_killer.py"
+            ]
+        },
+        {
+            "upstream": "ChickenKiller",
+            "entrypoints": [
+                "scripts/bots/chicken_killer.py"
+            ]
+        },
+        {
+            "upstream": "ClimbingBoots",
+            "entrypoints": [
+                "scripts/bots/climbing_boots.py"
+            ]
+        },
+        {
+            "upstream": "ClueSolver",
+            "entrypoints": [
+                "scripts/bots/clue_solver.py"
+            ]
+        },
+        {
+            "upstream": "CoalTrucks",
+            "entrypoints": [
+                "scripts/bots/coal_trucks.py"
+            ]
+        },
+        {
+            "upstream": "CookBot",
+            "entrypoints": [
+                "scripts/bots/cook_bot.py"
+            ]
+        },
+        {
+            "upstream": "DartFletcher",
+            "entrypoints": [
+                "scripts/bots/dart_fletcher.py"
+            ]
+        },
+        {
+            "upstream": "DoorOpener",
+            "entrypoints": [
+                "scripts/bots/door_opener.py"
+            ]
+        },
+        {
+            "upstream": "DragonfireShield",
+            "entrypoints": [
+                "scripts/bots/dragonfire_shield.py"
+            ]
+        },
+        {
+            "upstream": "DuelArena",
+            "entrypoints": [
+                "scripts/bots/duel_arena.py"
+            ]
+        },
+        {
+            "upstream": "EdgevilleMonkeyBars",
+            "entrypoints": [
+                "scripts/bots/edgeville_monkey_bars.py"
+            ]
+        },
+        {
+            "upstream": "EssMiner",
+            "entrypoints": [
+                "scripts/bots/ess_miner.py"
+            ]
+        },
+        {
+            "upstream": "FireGiant",
+            "entrypoints": [
+                "scripts/bots/fire_giant.py"
+            ]
+        },
+        {
+            "upstream": "Firemaker",
+            "entrypoints": [
+                "scripts/bots/firemaker.py"
+            ]
+        },
+        {
+            "upstream": "FlaxAIO",
+            "entrypoints": [
+                "scripts/bots/flax_aio.py"
+            ]
+        },
+        {
+            "upstream": "FlaxPicker",
+            "entrypoints": [
+                "scripts/bots/flax_picker.py"
+            ]
+        },
+        {
+            "upstream": "FlaxRunner",
+            "entrypoints": [
+                "scripts/bots/flax_runner.py"
+            ]
+        },
+        {
+            "upstream": "FlaxSpinner",
+            "entrypoints": [
+                "scripts/bots/flax_spinner.py"
+            ]
+        },
+        {
+            "upstream": "FlourCollector",
+            "entrypoints": [
+                "scripts/bots/flour_collector.py"
+            ]
+        },
+        {
+            "upstream": "GatheringBot",
+            "entrypoints": [
+                "scripts/bots/miner.py",
+                "scripts/bots/woodcutter.py",
+                "scripts/bots/fisher.py",
+                "scripts/bots/cow_killer.py"
+            ]
+        },
+        {
+            "upstream": "GemCutter",
+            "entrypoints": [
+                "scripts/bots/gem_cutter.py"
+            ]
+        },
+        {
+            "upstream": "GnomeMagicChopper",
+            "entrypoints": [
+                "scripts/bots/gnome_magic_chopper.py"
+            ]
+        },
+        {
+            "upstream": "GreenDragon",
+            "entrypoints": [
+                "scripts/bots/green_dragon.py"
+            ]
+        },
+        {
+            "upstream": "HerbCleaner",
+            "entrypoints": [
+                "scripts/bots/herb_cleaner.py"
+            ]
+        },
+        {
+            "upstream": "HerbloreSecondaries",
+            "entrypoints": [
+                "scripts/bots/herblore_secondaries.py"
+            ]
+        },
+        {
+            "upstream": "HillGiant",
+            "entrypoints": [
+                "scripts/bots/hill_giant.py"
+            ]
+        },
+        {
+            "upstream": "JiveBalls",
+            "entrypoints": [
+                "scripts/bots/jive_balls.py"
+            ]
+        },
+        {
+            "upstream": "JiveCaskets",
+            "entrypoints": [
+                "scripts/bots/jive_caskets.py"
+            ]
+        },
+        {
+            "upstream": "JiveChests",
+            "entrypoints": [
+                "scripts/bots/jive_chests.py"
+            ]
+        },
+        {
+            "upstream": "JiveCrafting",
+            "entrypoints": [
+                "scripts/bots/jive_crafting.py"
+            ]
+        },
+        {
+            "upstream": "JiveDemons",
+            "entrypoints": [
+                "scripts/bots/jive_demons.py"
+            ]
+        },
+        {
+            "upstream": "JiveDragons",
+            "entrypoints": [
+                "scripts/bots/jive_dragons.py"
+            ]
+        },
+        {
+            "upstream": "JiveEnchanter",
+            "entrypoints": [
+                "scripts/bots/jive_enchanter.py"
+            ]
+        },
+        {
+            "upstream": "JiveKBD",
+            "entrypoints": [
+                "scripts/bots/jive_kbd.py"
+            ]
+        },
+        {
+            "upstream": "JiveKQ",
+            "entrypoints": [
+                "scripts/bots/jive_kq.py"
+            ]
+        },
+        {
+            "upstream": "JiveMarketDumper",
+            "entrypoints": [
+                "scripts/bots/jive_market_dumper.py"
+            ]
+        },
+        {
+            "upstream": "JiveRC",
+            "entrypoints": [
+                "scripts/bots/jive_rc.py"
+            ]
+        },
+        {
+            "upstream": "LeatherCrafter",
+            "entrypoints": [
+                "scripts/bots/leather_crafter.py"
+            ]
+        },
+        {
+            "upstream": "MarketMaker",
+            "entrypoints": [
+                "scripts/bots/market_maker.py"
+            ]
+        },
+        {
+            "upstream": "MossGiant",
+            "entrypoints": [
+                "scripts/bots/moss_giant.py"
+            ]
+        },
+        {
+            "upstream": "MuleCrafter",
+            "entrypoints": [
+                "scripts/bots/mule_crafter.py"
+            ]
+        },
+        {
+            "upstream": "MuleDepot",
+            "entrypoints": [
+                "scripts/bots/mule_depot.py"
+            ]
+        },
+        {
+            "upstream": "PotionMaker",
+            "entrypoints": [
+                "scripts/bots/potion_maker.py"
+            ]
+        },
+        {
+            "upstream": "RangingGuild",
+            "entrypoints": [
+                "scripts/bots/ranging_guild.py"
+            ]
+        },
+        {
+            "upstream": "RockCrab",
+            "entrypoints": [
+                "scripts/bots/rock_crab.py"
+            ]
+        },
+        {
+            "upstream": "RoguesPurse",
+            "entrypoints": [
+                "scripts/bots/rogues_purse.py"
+            ]
+        },
+        {
+            "upstream": "RuneCrafter",
+            "entrypoints": [
+                "scripts/bots/rune_crafter.py"
+            ]
+        },
+        {
+            "upstream": "ShadesOfMortton",
+            "entrypoints": [
+                "scripts/bots/shades.py"
+            ]
+        },
+        {
+            "upstream": "ShopBuyout",
+            "entrypoints": [
+                "scripts/bots/shop_buyout.py"
+            ]
+        },
+        {
+            "upstream": "ShopRunner",
+            "entrypoints": [
+                "scripts/bots/shop_runner.py"
+            ]
+        },
+        {
+            "upstream": "SmelterBot",
+            "entrypoints": [
+                "scripts/bots/smelter_bot.py"
+            ]
+        },
+        {
+            "upstream": "SmithingBot",
+            "entrypoints": [
+                "scripts/bots/smithing_bot.py"
+            ]
+        },
+        {
+            "upstream": "Superheater",
+            "entrypoints": [
+                "scripts/bots/superheater.py"
+            ]
+        },
+        {
+            "upstream": "TannerBot",
+            "entrypoints": [
+                "scripts/bots/tanner_bot.py"
+            ]
+        },
+        {
+            "upstream": "ThievingBot",
+            "entrypoints": [
+                "scripts/bots/thiever.py"
+            ]
+        },
+        {
+            "upstream": "VialFiller",
+            "entrypoints": [
+                "scripts/bots/vial_filler.py"
+            ]
+        },
+        {
+            "upstream": "WalkToBot",
+            "entrypoints": [
+                "scripts/bots/walk_to.py"
+            ]
+        },
+        {
+            "upstream": "WanderLooter",
+            "entrypoints": [
+                "scripts/bots/wander_looter.py"
+            ]
+        },
+        {
+            "upstream": "WildyAgility",
+            "entrypoints": [
+                "scripts/bots/wildy_agility.py"
+            ]
+        }
+    ]
+}

@@ -7,14 +7,14 @@ from rs2004.dialogue import chat_dialog
 from rs2004.entities import locs, npcs
 from rs2004.execution import event_signal
 from rs2004.game import game
-from rs2004.reach import reach, talk_op
+from rs2004.reach import find_scene_target, reach, talk_op
 from rs2004.tabs import clean_text
 from rs2004.traversal import traversal
 
 __all__ = [
     'talk_op', 'pick_preferred', 'LineRule', 'pick_by_line', 'is_underground', 'needs_hop', 'LadderHop', 'NpcStop',
     'walk_with_hops', 'goto_npc', 'DIALOG_GAP_MS', 'drive_dialog', 'DIALOGUE_OPEN_MS', 'open_dialogue', 'talk_through',
-    'talk_strict', 'talk_choosing_by',
+    'talk_strict', 'talk_choosing_by', 'after_dialogue_action',
 ]
 
 # Underground maps sit 6400 tiles north of the surface; anything past z 5000 is below ground.
@@ -214,6 +214,13 @@ def _dialog_up():
     return chat_dialog.is_open() or chat_dialog.can_continue()
 
 
+def after_dialogue_action(advanced, fallback_ticks):
+    """Uses the next acknowledged dialogue page immediately, otherwise waits a bounded fallback."""
+    if advanced and (chat_dialog.can_continue() or chat_dialog.options()):
+        return
+    yield from execution.delay_ticks(fallback_ticks)
+
+
 def drive_dialog(prefer, log, gap_ms=None):
     """Clicks through an open dialogue, choosing the preferred options and the last when none is, until it closes
     or stays quiet for gap_ms. True when it closed. Use with yield from."""
@@ -227,16 +234,16 @@ def drive_dialog(prefer, log, gap_ms=None):
             if not reopened:
                 break
         if chat_dialog.can_continue():
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             continue
         opts = chat_dialog.options()
         if len(opts) > 0:
             pick = pick_preferred(opts, prefer)
             if not pick:
                 log(f"WARN: no preferred option in [{' | '.join(opts)}]; taking the last")
-            yield from chat_dialog.choose_option(pick if pick is not None else opts[-1])
-            yield from execution.delay_ticks(2)
+            advanced = yield from chat_dialog.choose_option(pick if pick is not None else opts[-1])
+            yield from after_dialogue_action(advanced, 2)
             continue
         yield from execution.delay_ticks(1)
     return not chat_dialog.is_open()
@@ -254,7 +261,9 @@ def open_dialogue(npc_name, log):
     def find():
         return npcs.query().name(npc_name).where(lambda n: talk_op(n.actions()) is not None).nearest()
 
-    npc = find()
+    npc = yield from find_scene_target(find)
+    if _dialog_up():
+        return True
     if not npc:
         log(f"no '{npc_name}' nearby to talk to")
         return False
@@ -300,8 +309,8 @@ def talk_choosing_by(npc_name, rules, prefer, log):
             if len(texts) > 0:
                 spoken = texts
         if chat_dialog.can_continue():
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             continue
         if len(opts) > 0:
             pick = pick_by_line(spoken, opts, rules)
@@ -310,8 +319,8 @@ def talk_choosing_by(npc_name, rules, prefer, log):
             if not pick:
                 log(f"no rule or preference matched [{' | '.join(opts)}] after \"{' '.join(spoken)}\"")
                 return False
-            yield from chat_dialog.choose_option(pick)
-            yield from execution.delay_ticks(2)
+            advanced = yield from chat_dialog.choose_option(pick)
+            yield from after_dialogue_action(advanced, 2)
             continue
         if not chat_dialog.is_open():
             break

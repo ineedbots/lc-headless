@@ -11,6 +11,8 @@ class WalkWorld:
         self.now = 0
         self.ticks = 0
         self.requests = []
+        self.batches = []
+        self.unloaded = []
         self.clicks = []
         self.waits = []
         self.logs = []
@@ -68,10 +70,15 @@ class WalkWorld:
         return True
 
     def in_scene(self, x, z):
-        return True
+        return (x, z) not in self.unloaded
 
     def is_reachable(self, x, z):
         return (x, z) not in self.blocked
+
+    def local_reach(self, text):
+        request = json.loads(text)
+        self.batches.append(request)
+        return json.dumps([row[2] == self.here.level and self.is_reachable(row[0], row[1]) for row in request['targets']])
 
     def walk_tile(self, x, z, level):
         return [1 if self.is_reachable(x, z) else 0, 0]
@@ -132,6 +139,7 @@ def test_walk_to_follows_a_planned_route_with_custom_follow_settings():
         assert world.requests[0]['to'] == [3210, 3200, 0]
         assert world.requests[0]['policy']['use_teleports'] is False
         assert len(world.waits) == 1
+        assert world.batches == []
 
 
 def test_a_rejected_walk_click_falls_back_to_a_nearer_reachable_tile():
@@ -217,6 +225,9 @@ def test_a_stalled_walk_retries_a_forward_tile_before_replanning():
         assert len(world.requests) == 1
         assert len(world.clicks) == 2
         assert any(['stalled' in message for message in world.logs])
+        assert len(world.batches) == 1
+        assert world.batches[0]['targets'][-1] == [3210, 3200, 0]
+        assert len(world.batches[0]['targets']) <= walker.PROGRESS_WINDOW + 20
 
 
 def test_a_walk_restores_auto_retaliation_after_escaping_a_combat_stall():
@@ -313,3 +324,120 @@ def test_walk_ignores_reachability_messages_before_its_click_or_after_moving():
             assert walk.last_outcome == 'arrived'
             assert len(world.requests) == 1 and len(world.clicks) == 1
             assert not any(["the server can't reach" in line for line in world.logs])
+
+
+def test_nearby_arrival_hands_off_on_the_first_acknowledged_tick():
+    for distance, expected in [(2, 1), (10, 2)]:
+        with WalkWorld() as world:
+            walk = walker._Traversal()
+            assert world.run(walk.walk_to(Tile(3200 + distance, 3200), radius=0, timeout_ms=10000))
+            assert world.ticks == expected
+            assert world.clicks == [(3200 + distance, 3200, False)]
+            assert walk.last_outcome == 'arrived'
+
+
+def test_boundary_polling_keeps_two_ticks_without_a_confirmed_arrival():
+    for mode in ['stationary', 'partial', 'other-floor']:
+        with WalkWorld() as world:
+            world.move = False
+            def advance():
+                assert len(world.clicks) == 1
+                if world.ticks == 1:
+                    if mode == 'partial':
+                        world.here = Tile(3201, 3200)
+                    elif mode == 'other-floor':
+                        world.here = Tile(3202, 3200, 1)
+                else:
+                    world.here = Tile(3202, 3200)
+            world.on_wait = advance
+            walk = walker._Traversal()
+            assert world.run(walk.walk_to(Tile(3202, 3200), radius=0, timeout_ms=10000))
+            assert world.ticks == 2
+            assert [wait.count for wait in world.waits] == [1, 1]
+            assert walk.last_outcome == 'arrived'
+
+
+def test_forward_recovery_batches_the_bounded_window_and_refreshes_scene_answers():
+    from rs2004.walkgeom import PathTile
+    with WalkWorld() as world:
+        tiles = [PathTile(3200 + i, 3200, 0) for i in range(8)]
+        world.blocked = [(3203, 3200)]
+        assert walker._forward_recovery_index(tiles, world.here, 0, 3) == 2
+        assert len(world.batches) == 1
+        assert world.batches[0]['targets'] == [[3201, 3200, 0], [3202, 3200, 0], [3203, 3200, 0]]
+        assert world.batches[0]['adjacent'] is False
+        world.blocked = []
+        assert walker._forward_recovery_index(tiles, world.here, 0, 3) == 3
+        world.unloaded = [(3203, 3200)]
+        assert walker._forward_recovery_index(tiles, world.here, 0, 3) == 2
+        assert len(world.batches) == 3
+        assert world.batches[-1]['targets'] == [[3201, 3200, 0], [3202, 3200, 0]]
+        world.unloaded = []
+        world.here = Tile(3205, 3200)
+        tiles = [PathTile(3200 + i, 3200, 0) for i in range(100)]
+        expected = 5 + walker.PROGRESS_WINDOW + 20
+        assert walker._forward_recovery_index(tiles, world.here, 5, 99) == expected
+        assert len(world.batches[-1]['targets']) == walker.PROGRESS_WINDOW + 20
+        assert world.batches[-1]['targets'][0] == [3206, 3200, 0]
+
+
+
+def test_forward_recovery_preserves_corridor_fallback_and_skips_empty_native_batches():
+    from rs2004.walkgeom import PathTile
+    with WalkWorld() as world:
+        tiles = [PathTile(3200 + i, 3200, 0) for i in range(6)]
+        world.blocked = [(3200 + i, 3200) for i in range(1, 6)]
+        assert walker._forward_recovery_index(tiles, world.here, 0, 5) == 3
+        count = len(world.batches)
+        tiles = [PathTile(3200, 3200, 0), PathTile(3201, 3200, 1)]
+        assert walker._forward_recovery_index(tiles, world.here, 0, 1) == -1
+        assert len(world.batches) == count
+
+
+def test_normal_walk_fallback_uses_one_batch_and_preserves_dispatch_order():
+    with WalkWorld() as world:
+        world.rejected = [(3210, 3200), (3209, 3200)]
+        walk = walker._Traversal()
+        assert world.run(walk.walk_to(Tile(3210, 3200), radius=2, timeout_ms=10000))
+        assert world.clicks == [(3210, 3200, False), (3209, 3200, False), (3208, 3200, False)]
+        assert len(world.batches) == 1
+        assert [3210, 3200, 0] not in world.batches[0]['targets']
+        assert walk.last_outcome == 'arrived'
+
+
+def test_walk_fallback_excludes_later_transport_floor_and_unloaded_tiles():
+    from rs2004.walkgeom import PathTile
+    with WalkWorld() as world:
+        tiles = [PathTile(3200 + i, 3200, 0) for i in range(7)]
+        tiles[1] = PathTile(3201, 3200, 1)
+        tiles[5] = PathTile(3300, 3200, 1, {'kind': 'stair'})
+        world.unloaded = [(3202, 3200)]
+        world.rejected = [(3204, 3200)]
+        walk = walker._Traversal()
+        click = {'mark': None, 'at': None}
+        assert walk._select_walk_target(tiles, 0, 20, 4, world.here, click, False) == 3
+        assert world.clicks == [(3204, 3200, False), (3203, 3200, False)]
+        assert len(world.batches) == 1
+        assert world.batches[0]['targets'] == [[3203, 3200, 0]]
+
+
+def test_unreachable_first_candidate_uses_batch_without_dispatching_that_tile():
+    with WalkWorld() as world:
+        world.blocked = [(3210, 3200)]
+        walk = walker._Traversal()
+        assert world.run(walk.walk_to(Tile(3210, 3200), radius=1, timeout_ms=10000))
+        assert world.clicks == [(3209, 3200, False)]
+        assert len(world.batches) == 1
+        assert [3210, 3200, 0] not in world.batches[0]['targets']
+
+
+def test_terminal_fallback_still_dispatches_when_the_regular_window_is_empty():
+    from rs2004.walkgeom import PathTile
+    with WalkWorld() as world:
+        tiles = [PathTile(3200 + i, 3200, 0) for i in range(4)]
+        walk = walker._Traversal()
+        click = {'mark': None, 'at': None}
+        assert walk._select_walk_target(tiles, 0, 0, 3, world.here, click, False) == -1
+        assert world.clicks == [] and world.batches == []
+        assert walk._select_walk_target(tiles, 0, 0, 3, world.here, click, True) == 3
+        assert world.clicks == [(3203, 3200, False)] and world.batches == []

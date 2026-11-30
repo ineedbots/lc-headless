@@ -67,9 +67,10 @@ def exact_targets():
 test('training camp targets and exact variants exist and are attackable in the cache', exact_targets)
 
 
-def route(start, dest, wilderness=False, camp=None):
+def route(start, dest, wilderness=False, camp=None, quest_points=0):
     state = world_state()
     state['members'] = True
+    state['quest_points'] = quest_points
     state['items']['Coins'] = 200
     state['skills']['agility'] = 1
     if camp is not None:
@@ -110,7 +111,7 @@ def shops():
     for key, keeper, x, z in vendors + vial_vendors:
         if keeper == 'Jakut':
             continue
-        path = route(Tile(3185, 3436), Tile(x, z))
+        path = route(Tile(3185, 3436), Tile(x, z, 1 if keeper == 'Scavvo' else 0), quest_points=32 if keeper == 'Scavvo' else 0)
         assert path.ok, keeper + ': ' + path.reason
 
 

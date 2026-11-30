@@ -37,7 +37,7 @@ def blurberry(id):
 
 def _fn1():
     stakes = []
-    stub_world(lambda: [])
+    stub_world(lambda: [blurberry(2028)])
     spy_on(inventory, 'count', returns=500)
     spy_on(chat_dialog, 'is_open', returns=True)
     spy_on(reader, 'count_dialog_open', returns=True)
@@ -47,7 +47,7 @@ def _fn1():
     expect(len(stakes)).to_be(0)
 
 
-test('never submits a stake without confirming the second drink', _fn1)
+test('a carried cocktail is confirmed before submitting a stake', _fn1)
 
 
 class DrinkScene:

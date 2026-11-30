@@ -133,6 +133,15 @@ def test_journal_waits_for_new_modal_and_handles_missing_or_failed_open():
         assert world.run(tabs.quests.journal("Cook's Assistant")) == ['Quest complete']
 
 
+def test_route_snapshot_uses_the_quest_point_varp():
+    from rs2004.traversal import world_state
+
+    with TabWorld() as world:
+        for points in [0, 31, 32]:
+            world.values[tabs.QUEST_POINTS_VARP] = points
+            assert world_state()['quest_points'] == points
+
+
 def test_quest_lookups_share_one_scan_and_refresh_after_server_updates():
     with TabWorld() as world:
         journal = tabs._Quests()

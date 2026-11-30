@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/plaguecity/east.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.entities import ground_items, locs
@@ -102,8 +103,7 @@ def take_from_house(item, log):
     _w8 = yield from walk_to(PC_TILE.HOUSE_FLOOR, 1, log)
     if not (_w8):
         return False
-    yield from settle_scene()
-    drop = ground_items.query().name(item.name).within(6).nearest()
+    drop = yield from find_scene_target(lambda: ground_items.query().name(item.name).within(6).nearest())
     if not drop:
         log(f'no {item.name} on the floor of Edmond\'s house')
         return False

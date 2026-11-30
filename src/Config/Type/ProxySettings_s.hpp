@@ -13,4 +13,23 @@ struct ProxySettings_s
     std::string password;
 };
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ProxySettings_s, host, port, username, password)
+template <typename TJson>
+    requires nlohmann::detail::is_basic_json<TJson>::value
+void to_json(TJson& value, const ProxySettings_s& settings)
+{
+    value["host"] = settings.host;
+    value["port"] = settings.port;
+    value["username"] = settings.username;
+    value["password"] = settings.password;
+}
+
+template <typename TJson>
+    requires nlohmann::detail::is_basic_json<TJson>::value
+void from_json(const TJson& value, ProxySettings_s& settings)
+{
+    const auto defaults = ProxySettings_s{};
+    settings.host = value.value("host", defaults.host);
+    settings.port = value.value("port", defaults.port);
+    settings.username = value.value("username", defaults.username);
+    settings.password = value.value("password", defaults.password);
+}

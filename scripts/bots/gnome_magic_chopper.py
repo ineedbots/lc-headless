@@ -421,7 +421,7 @@ def needs_bank_trip(plan):
         return True
     if plan.fletch and log_count() == 0 and bow_count() > 0:
         return True
-    return not plan.fletch and log_count() > 0 and inventory.is_full()
+    return inventory.is_full()
 
 
 def moved_far(source, tiles):

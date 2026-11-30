@@ -5,6 +5,7 @@
 struct NavState_s
 {
     bool members = false;
+    s32 questPoints = 0;
     std::unordered_map<std::string, s32> skills;
     std::unordered_map<std::string, s32> items;
     std::unordered_map<std::string, s32> worn;

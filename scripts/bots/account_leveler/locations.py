@@ -176,6 +176,19 @@ def locate_method(s, input, memory, random):
         candidates.append(Record({'site': site, 'id': plan.id if original else f'{plan.id}-{slug}'}))
     if not len(candidates):
         return None
+    from bots.account_leveler.crowding import crowd_blocked
+    uncrowded = []
+    for candidate in candidates:
+        probe = Record(plan._fields)
+        probe.settings = Record(plan.settings._fields)
+        for key, value in candidate.site.settings.items():
+            probe.settings[key] = value
+        probe.travel = candidate.site.travel
+        if not crowd_blocked(probe, memory, s.now):
+            uncrowded.append(candidate)
+    candidates = uncrowded
+    if not candidates:
+        return None
     active = [candidate for candidate in candidates if ((memory.cooldowns.get(candidate.id) if memory.cooldowns.get(candidate.id) is not None else 0)) <= s.now]
     available = (active if len(active) else candidates)
     fresh = [candidate for candidate in available if not (candidate.id in memory.recent[-3:])]

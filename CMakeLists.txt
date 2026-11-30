@@ -134,9 +134,9 @@ target_link_libraries(${PROJECT_NAME}Tests PRIVATE
     Catch2::Catch2WithMain)
 
 include(Catch)
-# The combined ported specs include the account-leveler adapter and camp matrices.
+include(cmake/StdlibSpecs.cmake)
 set(TEST_TIMEOUT 300)
-# Why: every rs2b0t spec file runs in one case, which takes over 260 seconds under tracing.
+# Keep the existing tracing timeout; splitting registration does not relax deadlines.
 if(RS2004_ENABLE_SCRIPT_COVERAGE)
     set(TEST_TIMEOUT 900)
 endif()

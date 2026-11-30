@@ -1713,6 +1713,9 @@ def on_start():
 def on_stop(reason):
     log('>', 'stop', reason)
 
+def stall_details():
+    return 'camp cows, target missing'
+
 def loop():
     if settings.get('busy', False):
         execution.note_progress()
@@ -1734,7 +1737,13 @@ def loop():
     {
         auto fixture = HostFixture{SCRIPT, ScriptHostOptions_s{.stallMinutes = std::chrono::minutes{1}}};
         run(fixture);
-        CHECK(fixture.GetScriptLines() == std::vector<std::string>{"start", "stop the stall guard restarted the bot", "start"});
+
+        const auto lines = fixture.GetScriptLines();
+        REQUIRE(lines.size() == 3);
+        CHECK(lines[0] == "start");
+        CHECK(lines[1].starts_with("stop stall guard: no progress for 1 min at ("));
+        CHECK(lines[1].ends_with(", camp cows, target missing"));
+        CHECK(lines[2] == "start");
         CHECK(fixture.HasLog(LogLevel_e::Info, "stall guard: no progress for 1 min"));
         CHECK(fixture.host->GetStatus() == ScriptStatus_e::Running);
     }

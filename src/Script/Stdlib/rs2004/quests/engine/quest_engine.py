@@ -222,8 +222,8 @@ class QuestEngine(Task):
             return
         # Bank-aware steps leave the bank open so this task can read it before the interface closes.
         if not skip_early and bank.is_open():
-            yield from execution.delay_until(lambda: bank.loaded(), 3000)
-            self._refresh_bank_counts(True)
+            yield from bank.wait_ready(3000)
+            self._refresh_bank_counts()
             yield from modals.close()
             return
         # Why: quest-complete scrolls and similar leftovers sit on main and block the next decide() tick.
@@ -395,8 +395,8 @@ class QuestEngine(Task):
                     if tries >= FRESH_GIVE_UP:
                         self._block(id, ['could not prepare inventory: bank unreachable or deposit refused'])
                         self.running_id = None
-                yield from execution.delay_until(lambda: bank.loaded(), 3000)
-                self._refresh_bank_counts(True)
+                yield from bank.wait_ready(3000)
+                self._refresh_bank_counts()
                 yield from modals.close_if_open()
                 return
         if id not in self._provisioned and not inside_resume:
@@ -471,8 +471,8 @@ class QuestEngine(Task):
                 self.host.log(f"WARN: '{step_desc}' has failed {self._fail_streak}x in a row over {format_duration(self._tracker.elapsed(_now_ms()))}")
 
         if bank.is_open():
-            yield from execution.delay_until(lambda: bank.loaded(), 3000)
-            self._refresh_bank_counts(True)
+            yield from bank.wait_ready(3000)
+            self._refresh_bank_counts()
             yield from modals.close()
 
         if advances_world(step) and not partner_waiting:
@@ -737,7 +737,7 @@ class QuestEngine(Task):
                         break
                 if not prepared:
                     break
-        self._refresh_bank_counts(True)
+        self._refresh_bank_counts()
         yield from modals.close_if_open()
         if prepared:
             self._freshened.add(id)
@@ -764,8 +764,8 @@ class QuestEngine(Task):
         elif tries >= FRESH_GIVE_UP:
             self._block(id, ['could not prepare inventory: bank unreachable or deposit refused'])
             self.running_id = None
-        yield from execution.delay_until(lambda: bank.loaded(), 3000)
-        self._refresh_bank_counts(True)
+        yield from bank.wait_ready(3000)
+        self._refresh_bank_counts()
         yield from modals.close_if_open()
         return True
 
@@ -924,8 +924,8 @@ class QuestEngine(Task):
             counts[key] = inventory.count(name) + len([w for w in worn if w == key]) + self._last_bank_counts.get(key, 0)
         return BankInventorySnapshot(counts, self._bank_known)
 
-    def _refresh_bank_counts(self, accept_settled_empty=False):
-        if not bank.is_open() or (not bank.ready() and not accept_settled_empty):
+    def _refresh_bank_counts(self):
+        if not bank.ready():
             return
         items = bank.items()
         self._last_bank_counts = _counts_by_name(items)
@@ -988,7 +988,7 @@ class QuestEngine(Task):
                         self.host.finish(f"cannot safely prepare {module.record.name}: {task.reset.reason or 'could not reach the bank'}")
                     return
                 task.tries = 0
-                self._refresh_bank_counts(True)
+                self._refresh_bank_counts()
                 _v59 = quest_preparation_request(module, self.host.food_item(), quests.status(module.record.name), self._last_bank_counts, self._last_bank_id_counts, task.progress)
                 task.request = (_v59 if _v59 is not None else task.request)
                 _merged60 = {}
@@ -1165,7 +1165,8 @@ class QuestEngine(Task):
             self._preparation = Record({'id': id, 'request': request, 'progress': snap.progress, 'reset': QuestBankReset(self.host.food_item()), 'phase': 'bank', 'tries': 0})
             yield from self._run_preparation()
             return True
-        self._prepared.add(id)
+        if id != 'ikov' or (snap.bank_known and snap.stage is not None):
+            self._prepared.add(id)
         return False
 
     def _monitor_progress(self, id, step, snap, combat_active):

@@ -176,6 +176,9 @@ class TransportWorld:
     def tick(self):
         return self.ticks
 
+    def points(self):
+        return getattr(self, 'quest_points', 0)
+
     def get_level(self):
         return self.here.level
 
@@ -196,6 +199,10 @@ class TransportWorld:
 
     def is_reachable(self, x, z):
         return self.passable
+
+    def local_reach(self, text):
+        request = json.loads(text)
+        return json.dumps([row[2] == self.here.level and self.is_reachable(row[0], row[1]) for row in request['targets']])
 
     def walk_tile(self, x, z, level):
         return [1 if self.passable else 0, 0]
@@ -236,6 +243,12 @@ class TransportWorld:
 
     def saw_since(self, mark, text):
         return any([text.lower() in message.lower() for message in self.messages[mark:]])
+
+    def first_since(self, mark, text):
+        for message in self.messages[mark:]:
+            if text.lower() in message.lower():
+                return Message(message)
+        return None
 
     def count(self, name):
         return self.coins if name == 'Coins' else 0
@@ -783,6 +796,131 @@ def test_a_roaming_captain_can_be_found_near_the_player_instead_of_the_baked_sta
         assert world.interactions == [('Captain', 'Pay-fare')]
 
 
+def test_quest_point_crossings_fail_closed_and_settle_greetings_after_arrival():
+    for points in [0, 31, 32]:
+        for arriving in [False, True]:
+            with TransportWorld() as world:
+                world.quest_points = points
+                approach = Tile(3200, 3200)
+                transport = {'kind': 'door', 'loc_name': 'Door', 'action': 'Open', 'loc_x': 3200, 'loc_z': 3200}
+                step = PathTile(3201, 3200, 0, transport)
+                crossing = {'locName': 'Door', 'action': 'Open', 'minQuestPoints': 32,
+                            'toTile': {'x': 3201, 'z': 3200, 'level': 0}, 'arrivalRadius': 0,
+                            'settleDialogueAfterArrival': True}
+                door = Entity(world, 'Door', ['Open'])
+
+                def enter(action):
+                    if arriving:
+                        world.events.append(('land', Tile(3201, 3200)))
+                    world.events.append(('dialogue', ([], ['Welcome to the guild'])))
+                    return True
+
+                door.on_interact = enter
+                world.loc_items = [door]
+                result = world.run(walker._Traversal()._special_crossing(approach, step, crossing, world.logs.append))
+                assert result == (points >= 32 and arriving)
+                if points < 32:
+                    assert world.interactions == []
+                elif arriving:
+                    assert world.dialogue.continued == 1 and not world.dialogue.open
+
+
+def test_guild_crossing_lookup_drives_both_directions():
+    crossings = [{'x': 3191, 'z': 3363, 'level': 0, 'locName': 'Door', 'action': 'Open',
+                  'toTile': {'x': 3191, 'z': z, 'level': 0}, 'arrivalRadius': 0,
+                  'exactApproach': True, 'minQuestPoints': 32, 'settleDialogueAfterArrival': z == 3362}
+                 for z in [3362, 3363]]
+    for crossing in crossings:
+        with TransportWorld() as world:
+            world.quest_points = 32
+            dest = crossing['toTile']
+            world.here = Tile(3191, 3363 if dest['z'] == 3362 else 3362)
+            transport = {'kind': 'door', 'loc_name': 'Door', 'action': 'Open', 'loc_x': 3191, 'loc_z': 3363}
+            step = PathTile(dest['x'], dest['z'], dest['level'], transport)
+            world.crossings.extend(crossings)
+            door = Entity(world, 'Door', ['Open'], Tile(3191, 3363))
+
+            def enter(action):
+                world.events.append(('land', Tile(dest['x'], dest['z'], dest['level'])))
+                if dest['z'] == 3362:
+                    world.events.append(('dialogue', ([], ['Welcome to the guild'])))
+                return True
+
+            door.on_interact = enter
+            world.loc_items = [door]
+            assert world.run(walker._Traversal()._handle_transport(world.here, step, world.logs.append))
+            assert world.here == Tile(dest['x'], dest['z'], dest['level'])
+            assert world.dialogue.continued == (1 if dest['z'] == 3362 else 0)
+
+
+class RetryNavigator:
+    def __init__(self, world, failure):
+        self.world = world
+        self.failure = failure
+        self.returns = 0
+
+    def walk_to(self, dest, radius, timeout_ms):
+        assert self.world.here == self.failure
+        assert radius == 0
+        self.returns += 1
+        self.world.events.append(('land', dest))
+        yield execution.Ticks(1)
+        return True
+
+
+def test_failed_agility_crossings_wait_for_their_landing_and_bound_retries():
+    for mode in ['retry', 'exhausted', 'no-landing', 'delayed-landing', 'stale-message', 'unacknowledged']:
+        with TransportWorld() as world:
+            approach = Tile(3200, 3200)
+            failure = Tile(3200, 3202)
+            transport = {'kind': 'shortcut', 'loc_name': 'Log balance', 'action': 'Walk-across', 'loc_x': 3200, 'loc_z': 3200}
+            step = PathTile(3204, 3200, 0, transport)
+            crossing = {'locName': 'Log balance', 'action': 'Walk-across', 'exactApproach': True,
+                        'toTile': {'x': 3204, 'z': 3200, 'level': 0}, 'arrivalRadius': 0,
+                        'retryOnGameMessage': {'message': {'pattern': 'lose your footing', 'flags': 'i'},
+                                              'attempts': 3, 'reason': 'Agility roll failed',
+                                              'landingTile': {'x': 3200, 'z': 3202, 'level': 0}}}
+            attempts = []
+            nav = RetryNavigator(world, failure)
+            world.saved.append((walker, 'direct_navigator', walker.direct_navigator))
+            walker.direct_navigator = nav
+            if mode == 'stale-message':
+                world.messages.append('You lose your footing')
+            if mode == 'delayed-landing':
+                def advance():
+                    if world.ticks == 3:
+                        world.here = failure
+                world.on_advance = advance
+
+            def cross(action):
+                attempts.append(world.here)
+                if mode == 'unacknowledged':
+                    return True
+                if mode == 'exhausted' or (mode != 'stale-message' and len(attempts) == 1):
+                    world.events.append(('message', 'You lose your footing'))
+                    if mode not in ['no-landing', 'delayed-landing']:
+                        world.events.append(('land', failure))
+                else:
+                    world.events.append(('land', Tile(3204, 3200)))
+                return True
+
+            loc = Entity(world, 'Log balance', ['Walk-across'])
+            loc.on_interact = cross
+            world.loc_items = [loc]
+            result = world.run(walker._Traversal()._special_crossing(approach, step, crossing, world.logs.append))
+            assert result == (mode in ['retry', 'delayed-landing', 'stale-message'])
+            assert len(attempts) == (3 if mode == 'exhausted' else (2 if mode in ['retry', 'delayed-landing'] else 1))
+            assert all([tile == approach for tile in attempts])
+            assert nav.returns == (2 if mode == 'exhausted' else (1 if mode in ['retry', 'delayed-landing'] else 0))
+
+
+def test_python_requirement_checks_preserve_quest_point_counts():
+    requirement = {'minQuestPoints': 32}
+    assert routes.meets_requires(requirement, {}) == (False, 'need 32 quest points (have 0)')
+    assert routes.meets_requires(requirement, {'quest_points': 31})[0] is False
+    assert routes.meets_requires(requirement, {'quest_points': 32}) == (True, None)
+
+
 class RefusedCrossingWorld(TransportWorld):
     def find_world_path(self, text):
         request = json.loads(text)
@@ -831,3 +969,106 @@ def test_walk_replans_around_a_refused_crossing_and_arrives_via_the_alternate():
         assert walk._avoid_doors == [[3217, 3218]]
         assert primary.ops == ['Open']
         assert alternate.ops == ['Close']
+
+
+def test_arrival_at_the_door_approach_hands_off_on_the_first_tick():
+    with TransportWorld() as world:
+        transport = {'kind': 'door', 'loc_name': 'Door', 'action': 'Open', 'loc_x': 3202, 'loc_z': 3200}
+        world.route = [{'x': 3200, 'z': 3200, 'level': 0}, {'x': 3202, 'z': 3200, 'level': 0},
+                       {'x': 3203, 'z': 3200, 'level': 0, 'transport': transport}]
+        door = Entity(world, 'Door', ['Open'], Tile(3202, 3200))
+        handoff = []
+        def open_door(action):
+            handoff.append((world.ticks, world.here))
+            world.events.append(('open', door))
+            return True
+        door.on_interact = open_door
+        world.loc_items = [door]
+        walk = walker._Traversal()
+        assert world.run(walk.walk_to(Tile(3203, 3200), radius=0, timeout_ms=10000,
+                                     use_teleport_catalog=False, bank_item_counts={}))
+        assert handoff == [(1, Tile(3202, 3200))]
+        assert world.here == Tile(3203, 3200)
+        assert world.interactions == [('Door', 'Open')]
+
+
+def test_absent_open_doors_require_acknowledged_landing_and_settle_greetings():
+    for mode in ['arrive', 'refused', 'already-arrived', 'no-greeting']:
+        with TransportWorld() as world:
+            approach = Tile(3200, 3200)
+            goal = Tile(3201, 3200)
+            world.passable = True
+            world.walk_ack = mode != 'refused'
+            transport = {'kind': 'door', 'loc_name': 'Door', 'action': 'Open', 'loc_x': 3200, 'loc_z': 3200}
+            step = PathTile(goal.x, goal.z, 0, transport)
+            settle = mode != 'no-greeting'
+            crossing = {'locName': 'Door', 'action': 'Open', 'toTile': {'x': goal.x, 'z': goal.z, 'level': 0},
+                        'arrivalRadius': 0, 'settleDialogueAfterArrival': settle}
+            opened = [False]
+            def advance():
+                if settle and not opened[0] and world.here == goal:
+                    opened[0] = True
+                    world.dialogue.open = True
+                    world.dialogue.lines = ['Welcome']
+            world.on_advance = advance
+            if mode in ['already-arrived', 'no-greeting']:
+                world.here = goal
+                advance()
+            result = world.run(walker._Traversal()._special_crossing(approach, step, crossing, world.logs.append))
+            assert result == (mode != 'refused')
+            if result:
+                assert world.here == goal and not world.dialogue.open
+                assert world.dialogue.continued == (1 if settle else 0)
+            assert world.interactions == []
+
+
+def test_failure_dialogue_is_bounded_and_interruptible_before_retrying():
+    from helpers import FakeModule
+    for interrupted in [False, True]:
+        with TransportWorld() as world:
+            approach = Tile(3200, 3200)
+            transport = {'kind': 'shortcut', 'loc_name': 'Stone', 'action': 'Jump-from', 'loc_x': 3200, 'loc_z': 3200}
+            step = PathTile(3205, 3200, 0, transport)
+            crossing = {'locName': 'Stone', 'action': 'Jump-from', 'toTile': {'x': 3205, 'z': 3200, 'level': 0},
+                        'arrivalRadius': 0, 'retryOnGameMessage': {'message': 'you fall!', 'attempts': 4}}
+            stone = Entity(world, 'Stone', ['Jump-from'])
+            def fail(action):
+                world.events.append(('message', 'You fall!'))
+                world.events.append(('dialogue', ([] if interrupted else ['Unexpected option'], ['Fall'])))
+                return True
+            stone.on_interact = fail
+            world.loc_items = [stone]
+            world.saved.append((walker, 'event_signal', walker.event_signal))
+            walker.event_signal = FakeModule(pending=lambda: interrupted and world.ticks >= 2)
+            def advance():
+                if interrupted and world.ticks >= 2:
+                    world.dialogue.open = True
+            world.on_advance = advance
+            assert not world.run(walker._Traversal()._special_crossing(approach, step, crossing, world.logs.append))
+            assert world.interactions == [('Stone', 'Jump-from')]
+            assert world.ticks == (2 if interrupted else 13)
+
+
+def test_exact_crossing_approach_failure_or_missing_door_never_claims_a_crossing():
+    from helpers import FakeModule
+    for disappear in [False, True]:
+        with TransportWorld() as world:
+            approach = Tile(3201, 3200)
+            transport = {'kind': 'door', 'loc_name': 'Door', 'action': 'Open', 'loc_x': 3201, 'loc_z': 3200}
+            step = PathTile(3202, 3200, 0, transport)
+            crossing = {'locName': 'Door', 'action': 'Open', 'exactApproach': True,
+                        'toTile': {'x': 3202, 'z': 3200, 'level': 0}, 'arrivalRadius': 0}
+            world.loc_items = [Entity(world, 'Door', ['Open'], approach)]
+            def navigate(target, radius, timeout):
+                assert target == approach and radius == 0
+                yield execution.Ticks(1)
+                if disappear:
+                    world.here = approach
+                    world.loc_items = []
+                    world.passable = True
+                return disappear
+            world.saved.append((walker, 'direct_navigator', walker.direct_navigator))
+            walker.direct_navigator = FakeModule(walk_to=navigate)
+            assert not world.run(walker._Traversal()._special_crossing(Tile(3201, 3200), step, crossing, world.logs.append))
+            assert world.interactions == []
+            assert world.here != Tile(3202, 3200)

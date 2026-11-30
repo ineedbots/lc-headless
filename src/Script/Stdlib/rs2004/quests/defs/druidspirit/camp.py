@@ -1,5 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/druidspirit/camp.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
+from rs2004.quests.exec.primitives import after_dialogue_action
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.dialogue import chat_dialog
@@ -33,8 +35,8 @@ def drive_once(topic, log):
     taken = False
     for i in range(40):
         if chat_dialog.can_continue():
-            yield from chat_dialog.continue_()
-            yield from execution.delay_ticks(1)
+            advanced = yield from chat_dialog.continue_()
+            yield from after_dialogue_action(advanced, 1)
             continue
         options = chat_dialog.options()
         if len(options) > 0:
@@ -46,8 +48,8 @@ def drive_once(topic, log):
                 return False
             if pick != leave:
                 taken = True
-            yield from chat_dialog.choose_option(pick)
-            yield from execution.delay_ticks(2)
+            advanced = yield from chat_dialog.choose_option(pick)
+            yield from after_dialogue_action(advanced, 2)
             continue
         if not chat_dialog.is_open():
             return True
@@ -106,8 +108,7 @@ def mirror_leg(log):
         _w8 = yield from traversal.walk_resilient(NS_TILE.BOWL, radius=1, attempts=3, timeout_ms=180000, log=log)
         if not (_w8):
             return False
-        yield from settle_scene()
-        mirror = ground_items.query().name(NS_NAME.MIRROR).within(4).nearest()
+        mirror = yield from find_scene_target(lambda: ground_items.query().name(NS_NAME.MIRROR).within(4).nearest())
         if mirror:
             mirror.interact('Take')
             _result9 = yield from execution.delay_until(lambda: held_id(NS_ID.MIRROR) > 0, 6000)
@@ -257,8 +258,11 @@ def use_on_stone(item_id, at, expect, log):
     _w22 = yield from traversal.walk_resilient(at, radius=2, attempts=3, timeout_ms=180000, log=log)
     if not (_w22):
         return False
-    yield from settle_scene()
-    stone = locs.query().name(NS_LOC.STONE).where(lambda l: l.tile().distance_to(at) == 0).nearest()
+    def find_target():
+        scene_value = at
+        return locs.query().name(NS_LOC.STONE).where(lambda l: l.tile().distance_to(scene_value) == 0).nearest()
+
+    stone = yield from find_scene_target(find_target)
     item = ([i for i in inventory.items() if i.id == item_id] or [None])[0]
     if not stone or not item:
         log(f'no stone at ({at.x},{at.z}) or no item {item_id} to place on it')

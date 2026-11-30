@@ -121,21 +121,32 @@ TEST_CASE("Idle accounts publish a summary only when the console summary is due"
             summaries.push_back(*summary);
         }
     });
-    auto fixture = AccountFixture{std::nullopt, 30s, {.events = events}};
+    auto now = Clock::now();
+    auto fixture = AccountFixture{std::nullopt, 30s, {.events = events, .now = [&]
+    {
+        return now;
+    }}};
     fixture.StepFor(200ms);
+    now += Account::SUMMARY_INTERVAL - 1ms;
+    fixture.account->Step(0ms);
     CHECK(summaries.empty());
-    fixture.StepFor(Account::SUMMARY_INTERVAL);
+    now += 1ms;
+    fixture.account->Step(0ms);
     REQUIRE(summaries.size() == 1);
     CHECK(summaries.front().pid == fixture.account->GetClient().GetState().pid);
     CHECK(std::ranges::count_if(fixture.capture.GetEntries(), [](const CapturedLog_s& entry)
     {
         return entry.message.starts_with("Tick ");
     }) == 1);
-    fixture.StepFor(100ms);
+    now += 1ms;
+    fixture.account->Step(0ms);
     CHECK(summaries.size() == 1);
+    now += Account::SUMMARY_INTERVAL - 1ms;
+    fixture.account->Step(0ms);
+    CHECK(summaries.size() == 2);
     fixture.account->Interrupt();
     REQUIRE(fixture.StepUntilFinished());
-    CHECK(summaries.size() == 1);
+    CHECK(summaries.size() == 2);
 }
 
 TEST_CASE("An account without a script logs out once its idleSeconds are up", "[Account]")
@@ -143,19 +154,33 @@ TEST_CASE("An account without a script logs out once its idleSeconds are up", "[
     auto capture = LogCapture{LogLevel_e::Info};
     auto server = FakeGameServer{TestWorld::Send};
     const auto config = std::make_shared<const Config_s>(server.MakeConfig());
-    auto account = Account{config, FakeGameServer::MakeCache(), AccountConfig_s{.name = "bot1", .credentials = FakeGameServer::MakeAccount(), .idleSeconds = 1s}, ScriptTestRuntime::Get(), capture.GetLogger()};
-
-    const auto started = Clock::now();
+    auto now = Clock::now();
+    auto account = Account{config, FakeGameServer::MakeCache(), AccountConfig_s{.name = "bot1", .credentials = FakeGameServer::MakeAccount(), .idleSeconds = 1s}, ScriptTestRuntime::Get(), capture.GetLogger(), {.now = [&]
+    {
+        return now;
+    }}};
     account.Login();
 
     const auto deadline = Clock::now() + WAIT;
-    while (Clock::now() < deadline && !account.IsFinished())
+    while (!account.GetClient().GetState().IsSettled() && Clock::now() < deadline)
+    {
+        account.Step(STEP);
+    }
+
+    REQUIRE(account.GetClient().GetState().IsSettled());
+    now += 1s - 1ms;
+    account.Step(0ms);
+    CHECK(account.GetClient().IsInGame());
+    now += 1ms;
+    account.Step(0ms);
+    CHECK(account.GetClient().GetStatus() == ClientStatus_e::LoggingOut);
+
+    while (!account.IsFinished() && Clock::now() < deadline)
     {
         account.Step(STEP);
     }
 
     REQUIRE(account.IsFinished());
-    CHECK(Clock::now() - started >= 1s);
     CHECK(account.Succeeded());
     CHECK(server.GetPackets(ClientProt_e::IfButton).size() == 1);
     CHECK(std::ranges::any_of(capture.GetEntries(), [](const CapturedLog_s& entry)
@@ -280,9 +305,19 @@ TEST_CASE("An interrupted account lets its script finish first", "[Account]")
 
     SECTION("a script that ignores the signal is logged out when the grace runs out")
     {
-        auto fixture = AccountFixture{"def on_kill_signal():\n    pass\n\ndef loop():\n    return 50\n", 0s};
+        auto now = Clock::now();
+        auto fixture = AccountFixture{"def on_kill_signal():\n    pass\n\ndef loop():\n    return 50\n", 30s, {.now = [&]
+        {
+            return now;
+        }}};
         fixture.StepFor(200ms);
         fixture.account->Interrupt();
+        now += 30s - 1ms;
+        fixture.account->Step(0ms);
+        CHECK(fixture.account->GetClient().IsInGame());
+        now += 1ms;
+        fixture.account->Step(0ms);
+        CHECK(fixture.account->GetClient().GetStatus() == ClientStatus_e::LoggingOut);
         REQUIRE(fixture.StepUntilFinished());
         CHECK(fixture.account->Succeeded());
     }
@@ -470,7 +505,11 @@ def loop():
     return 100
 )python";
 
-    const auto options = AccountOptions_s{.client = {.connectAttempts = 2, .retryDelay = 50ms, .keepaliveInterval = 50ms}, .reloginDelay = 300ms};
+    auto now = Clock::now();
+    const auto options = AccountOptions_s{.client = {.connectAttempts = 2, .retryDelay = 50ms, .keepaliveInterval = 50ms}, .reloginDelay = 60s, .now = [&]
+    {
+        return now;
+    }};
     auto fixture = AccountFixture{SCRIPT, 30s, options};
     fixture.StepFor(200ms);
 
@@ -485,6 +524,11 @@ def loop():
     REQUIRE(fixture.HasLine("gone"));
     CHECK_FALSE(fixture.account->IsFinished());
     CHECK(fixture.account->DescribeStatus() == "relogging, script running");
+    now += 60s - 1ms;
+    fixture.account->Step(0ms);
+    CHECK(fixture.server.GetLoginOpcodes() == std::vector<u8>{16});
+    CHECK(fixture.account->DescribeStatus() == "relogging, script running");
+    now += 1ms;
 
     SECTION("back in after the wait")
     {

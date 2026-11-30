@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/chompybird/cook.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.entities import locs
@@ -40,8 +41,11 @@ def pick_patch(loc_id, name, item_id, tile):
         walked = yield from walk_to(tile, 4, log)
         if not walked:
             return False
-        yield from settle_scene()
-        patch = locs.query().where(lambda l: l.id == patch_id).action('Pick').within(10).nearest()
+        def find_target():
+            scene_value = patch_id
+            return locs.query().where(lambda l: l.id == scene_value).action('Pick').within(10).nearest()
+
+        patch = yield from find_scene_target(find_target)
         if not patch:
             log(f'no {name} patch in reach of ({tile.x},{tile.z})')
             return False

@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/piratestreasure/karamja.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.catalogs.tasks import sustain
@@ -53,8 +54,7 @@ def pick_bananas(want, log):
     while attempt < 40 and held(PT_ID.BANANA) < want and not inventory.is_full():
         attempt += 1
         yield from sustain.run()
-        yield from settle_scene()
-        tree = locs.query().action('Search').where(lambda l: (l.id in BANANA_TREE_IDS)).within(20).nearest()
+        tree = yield from find_scene_target(lambda: locs.query().action('Search').where(lambda l: (l.id in BANANA_TREE_IDS)).within(20).nearest())
         if not tree:
             log('no bearing Banana Tree in range of the grove anchor')
             break
