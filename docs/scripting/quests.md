@@ -524,3 +524,6 @@ Hero's Quest detects pirate guards occupying Grip's remaining approach column.
 It clears those blockers with bounded combat and upkeep before retrying the
 cabinet, preserving another nearby guard for its required dialogue. It stops if
 an attack is refused, interrupted or cannot finish within the recovery window.
+Before each attack it checks again for a remaining guard within four tiles of
+the cabinet stand, including after combat moves the player, and checks for
+pending random events again after upkeep.

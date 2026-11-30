@@ -11,6 +11,9 @@ is promoted to `master` and its CI checks pass.
 
 ### Highlights
 
+- Recheck Hero's Quest's cabinet guard and pending events during Grip lure
+  recovery, preserving the dialogue witness when combat moves the player.
+
 - Fix LLVM native coverage mappings for credential and proxy serializers while
   preserving configuration defaults and JSON conversion behavior.
 
