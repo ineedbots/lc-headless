@@ -145,5 +145,5 @@ The planners share the existing bots and catalogs. Revision 289 is the live
 acceptance target. Revisions 274/225 can run available methods, but content added
 after their revision, members travel on 225, unavailable banks/quests, or a
 missing live catalog entry cannot be supplied by the newer plans. These modes do
-not add missing older-revision content. See the [P7 audit](../design/UpstreamSyncLevelerAudit.md)
+not add missing older-revision content. See the [P7 audit](https://github.com/ineedbots/lc-headless/issues/166#issuecomment-7265791186)
 and [prepared live scenarios](../../e2e/upstream_leveler/README.md) for evidence limits.

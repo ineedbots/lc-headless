@@ -18,7 +18,7 @@ Bow/dragonhide tiers and furnace/Superheat ingredient ratios share generated
 production rows; bot settings and public adapter functions retain their existing
 forms. The shop catalog includes both Zaff inventories, with Battlestaff only
 in the members inventory. AccountLeveler uses those shared stock/price rows for
-its existing staff offers. See the [catalog audit](../design/UpstreamSyncCatalogAudit.md#catalog-owners-and-provenance)
+its existing staff offers. See the [catalog audit](https://github.com/ineedbots/lc-headless/issues/166#issuecomment-7265786907)
 for source ownership, pinned provenance and regeneration.
 
 - [Records](#records)

@@ -992,7 +992,7 @@ were changed.
 ## Upstream sync P3 acceptance
 
 Selective upstream range `27e57fa..2fb49e8a`; client base `9ce12ff` plus the
-source archives recorded in `docs/design/UpstreamSyncPlan.md`. Prepared scratch
+source archives recorded in [the upstream implementation record](https://github.com/ineedbots/lc-headless/issues/166#issuecomment-7265776765). Prepared scratch
 accounts use the normal 600 ms revision-289 server, seeded prerequisites and
 ordinary banked supplies, with infinite run. Engine:
 `8b83cbc82145ba27a6beb4f2615b5e6ae1088359`.
@@ -1086,7 +1086,7 @@ The final clean serial collector passes 1,049/1,049 with a non-partial
 80,067/81,814 (97.86%) report and all 448 files >=95%. The prior parallel report
 was partial because of one cache watchdog failure and is rejected; isolated
 and clean serial retries pass without changing the watchdog. Artifact index:
-`docs/design/UpstreamSyncPlan.md#p4-completion-checkpoint`.
+[the upstream implementation checkpoints](https://github.com/ineedbots/lc-headless/issues/166#issuecomment-7265776765).
 
 ### Upstream P5 production and travel (2026-11-28)
 
@@ -1487,7 +1487,7 @@ baseline is advanced.
 
 Source: rs2b0t `877e9f1e` (#935), reviewed at pinned endpoint
 `2fb49e8a2a6f40878d7d68e4567eab09fe24a640`; local base P7 `94dd980`.
-See [the implementation audit](../docs/design/UpstreamSyncShadesAudit.md) and
+See [the implementation audit](https://github.com/ineedbots/lc-headless/issues/166#issuecomment-7265793920) and
 [rerun guide](upstream_shades/README.md). This is minigame acceptance, separate
 from proving the prerequisite Mort'ton quest.
 
@@ -1712,7 +1712,7 @@ P9 and aggregate coverage #85 remain pending.
 P8 is committed as `11533dfcaeb5d8a345c66134c27fa39762fb70d2`. P9 finishes the
 selected catalog/export review against upstream
 `2fb49e8a2a6f40878d7d68e4567eab09fe24a640`; see the
-[complete audit](../docs/design/UpstreamSyncCatalogAudit.md). It adds no live
+[complete audit](https://github.com/ineedbots/lc-headless/issues/166#issuecomment-7265786907). It adds no live
 acceptance scenario or gameplay algorithm. Prior P1–P8 live results and their
 prepared-account/recovery limitations remain above; they are not upgraded here.
 Per user scope, work to complete #85 is excluded. #85 and #167 remain open and

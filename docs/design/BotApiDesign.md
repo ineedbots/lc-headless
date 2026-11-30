@@ -608,12 +608,12 @@ through `8b7db422`, including quest recovery, Cosmic/JiveRC, multilocs, three-ti
 MuleCrafter meeting/banking modes, MuleDepot and WildyAgility retry timing. This is a pinned scope,
 not a claim about upstream's current tip. The [review in PR #68](https://github.com/ineedbots/lc-headless/pull/68) extends the
 pinned endpoint to `27e57fa3` and also inventories the local fork through `af3235b4`.
-The [upstream implementation record](UpstreamSyncPlan.md) inventories all 213 commits after
+The [upstream implementation record](https://github.com/ineedbots/lc-headless/issues/166#issuecomment-7265776765) inventories all 213 commits after
 `27e57fa3` through `2fb49e8a`. P1–P9 selected source work is implemented; the
-[final audit](UpstreamSyncCatalogAudit.md) records 205 original findings, all 213
+[final audit](https://github.com/ineedbots/lc-headless/issues/166#issuecomment-7265786907) records 205 original findings, all 213
 commit dispositions and 75 upstream bot folders. The reviewed endpoint is
-`2fb49e8a`; aggregate coverage acceptance remains pending #85, so the implemented
-baseline stays at `27e57fa3`. This is selective adoption, not full upstream parity.
+`2fb49e8a`; completed coverage acceptance is recorded in [PR #169](https://github.com/ineedbots/lc-headless/pull/169).
+The implemented baseline stays at `27e57fa3` with selective overlays; full upstream parity is not claimed.
 Upstream code/data are MIT licensed; retain provenance and
 the notice in `thirdparty/rs2b0t/LICENSE` when porting. Later upstream review is [#29](https://github.com/ineedbots/lc-headless/issues/29).
 

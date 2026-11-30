@@ -61,4 +61,4 @@ before village shopping. If serum has no ashes source, it requests bank supplies
 before hunting more tarromin.
 
 Reusable catacomb and funeral operations are available under `rs2004.mortton`;
-see the [port audit](../design/UpstreamSyncShadesAudit.md) for their contracts.
+see the [port audit](https://github.com/ineedbots/lc-headless/issues/166#issuecomment-7265793920) for their contracts.

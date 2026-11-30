@@ -54,7 +54,7 @@ release highlights.
 | [Operator API registration](docs/design/OperatorRegistration.md) | Adding HTTP endpoints and WebSocket event definitions |
 | [Application design](docs/design/ApplicationDesign.md) | End-to-end I/O, source subsystems, ownership, execution flow and process lifecycle |
 | [Development workflow](docs/design/DevelopmentWorkflow.md) | Branch policy, release promotion and commit messages |
-| [Upstream implementation plan](docs/design/UpstreamSyncPlan.md) | Implemented rs2b0t changes after `27e57fa3`, with review and validation checkpoints |
+| [Upstream implementation plan](https://github.com/ineedbots/lc-headless/issues/166#issuecomment-7265776765) | Implemented rs2b0t changes after `27e57fa3`, with review and validation checkpoints |
 | [Design documents](docs/design/) | Implementation plans, code conventions and protocol references |
 
 ## Credits

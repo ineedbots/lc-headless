@@ -16,8 +16,8 @@ Use that revision when regenerating a local engine correction without an upstrea
 P9 rechecked all five exports against reviewed endpoint
 `2fb49e8a2a6f40878d7d68e4567eab09fe24a640`: each is byte-identical with the
 retained overlays/corrections. The reviewed endpoint and regeneration baseline
-remain distinct; aggregate acceptance is still pending #85. See the
-[final audit](../../docs/design/UpstreamSyncCatalogAudit.md).
+remain distinct. Coverage acceptance is recorded in [PR #169](https://github.com/ineedbots/lc-headless/pull/169). See the
+[final audit](https://github.com/ineedbots/lc-headless/issues/166#issuecomment-7265786907).
 
 Selective overlays from upstream [`877e9f1e` (#935)](https://github.com/rs2b2t/rs2b0t/commit/877e9f1e5899a6a4f14398685b286252828dc462)
 add the Champions' Guild 32-quest-point gate in both directions, exact guild
