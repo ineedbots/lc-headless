@@ -280,6 +280,51 @@ test('a pending event prevents the guard attack', guard_recovery('interrupted'))
 test('an uncleared guard times out without pretending the row is free', guard_recovery('timeout'))
 
 
+def guard_recovery_changes(mode):
+    def check():
+        scene = Scene(blackarm.HERO_TILE.CABINET_STAND)
+        scenario = mode
+        target = scene.npc('Pirate Guard', ['Attack'], id=blackarm.HERO_NPC.PIRATE_GUARD, tile=Tile(2777, 3197, 0))
+        witness = scene.npc('Pirate Guard', ['Talk-to'], id=blackarm.HERO_NPC.PIRATE_GUARD, tile=Tile(2778, 3194, 0))
+        attacks = []
+        state = {'pending': False, 'upkeep': 0}
+        spy_on(blackarm.event_signal, 'pending', impl=lambda: state['pending'])
+        spy_on(game, 'facing', returns=None)
+
+        def upkeep():
+            state['upkeep'] += 1
+            if scenario == 'event':
+                state['pending'] = True
+            elif scenario == 'lost' and state['upkeep'] == 2:
+                scene.npcs.remove(witness)
+            yield from blackarm.execution.delay_ticks(1)
+
+        def attack(op):
+            attacks.append(op)
+            if scenario == 'moved':
+                scene.npcs.remove(target)
+            return True
+
+        spy_on(blackarm.sustain, 'run', impl=upkeep)
+        stub(target, interact=attack)
+        if scenario == 'moved':
+            # The witness remains near the cabinet even when combat moves us.
+            scene.at = Tile(2777, 3201, 0)
+        elif scenario == 'far':
+            # Nearby to us does not mean nearby to the cabinet.
+            scene.at = Tile(2777, 3201, 0)
+            stub(witness, tile=lambda: Tile(2777, 3203, 0))
+        expect(run_wait(blackarm.clear_lure_guard(target, scene.log))).to_be(scenario == 'moved')
+        expect(attacks).to_equal(['Attack'] if scenario in ['moved', 'lost'] else [])
+    return check
+
+
+test('an event arriving during upkeep prevents a guard attack', guard_recovery_changes('event'))
+test('losing the cabinet witness stops further guard attacks', guard_recovery_changes('lost'))
+test('combat movement keeps a witness measured from the cabinet', guard_recovery_changes('moved'))
+test('a guard near the fighter but far from the cabinet is not a witness', guard_recovery_changes('far'))
+
+
 
 def quest_reach_budget():
     import _core

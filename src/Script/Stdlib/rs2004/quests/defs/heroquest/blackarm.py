@@ -110,11 +110,6 @@ def blocking_guard():
 
 def clear_lure_guard(guard, log):
     index = guard.index
-    # The cabinet still needs a different guard within four tiles after combat.
-    witnesses = npcs.query().where(lambda n: n.id == HERO_NPC.PIRATE_GUARD and n.index != index).within(4).results()
-    if not witnesses:
-        log('lure: cannot clear the only nearby cabinet guard')
-        return False
     yield from modals.close_if_open()
     log(f'lure: clearing pirate guard blocking Grip at {guard.tile()}')
     deadline = _core.step_time() + 40000
@@ -122,9 +117,18 @@ def clear_lure_guard(guard, log):
         if event_signal.pending():
             return False
         yield from sustain.run()
+        if event_signal.pending():
+            return False
         target = npcs.query().where(lambda n: n.id == HERO_NPC.PIRATE_GUARD and n.index == index).within(12).nearest()
         if target is None:
             return True
+        # Combat can move us away from the cabinet or lose its remaining witness.
+        witnesses = npcs.query().where(lambda n: n.id == HERO_NPC.PIRATE_GUARD and n.index != index
+            and n.tile().level == HERO_TILE.CABINET_STAND.level
+            and n.tile().distance_to(HERO_TILE.CABINET_STAND) <= 4).results()
+        if not witnesses:
+            log('lure: cannot clear the only nearby cabinet guard')
+            return False
         if game.facing() != ('npc', index) and not target.interact('Attack'):
             return False
         yield from execution.delay_ticks(1)
