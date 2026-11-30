@@ -1780,3 +1780,30 @@ setup corrections changes watchdogs, thresholds or #85 tracing/aggregation.
 
 All owned test/client processes ended and the owned Docker validation container
 is stopped. Existing user server state was left intact. No push, PR or merge.
+
+## Live E2E regression run (2026-11-30)
+
+The run used source `668b5f32fe98611ac987d709b3625223198ea002`, revision 289,
+a 600 ms game tick and client binary SHA-256
+`730ebfd928eaff33573f9577ddd0ee1460dc274802a7eadeca573d4d591d31b6`.
+
+| Run | Cases | Result | Notes |
+|---|---:|---|---|
+| Grand concurrent E2E | 65/65 | Pass | Zero deaths, zero phase errors; 1 h 58 m 54 s. |
+| Navigation | 2/2 | Pass | Standalone suite. |
+| Upstream combat | 2/2 | Pass | Standalone suite. |
+| Upstream leveler | 7/7 | Pass | Standalone suite. |
+| Upstream market | 4/4 | Pass | Standalone suite. |
+| Upstream production | 7/7 | Pass | Standalone suite. |
+| Upstream Shades, fresh diagnostic rerun | 1/1 | Pass | 2 kills, 2 cremations, 2 chests; restocked; 26 m 36 s. |
+
+The accepted results total 88 passing cases. An earlier Shades attempt stopped
+while handling a chest and exited without an `E2E_RESULT` marker, after recording
+4 kills, 4 cremations and 2 chests. That attempt is excluded from the passing
+count. The fix reports the stop reason and requests account logout if the script
+ends before its normal result marker. The failure branch was not forcibly
+reproduced; the fresh diagnostic rerun completed normally.
+
+Raw run artifacts are local under ignored `build/e2e/` paths. This summary
+preserves the sanitized result and provenance for review without publishing raw
+client logs or account data.

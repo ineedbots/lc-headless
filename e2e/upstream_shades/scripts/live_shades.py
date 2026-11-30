@@ -8,6 +8,7 @@ from seed_helpers import send
 
 class Acceptance(ShadesOfMortton):
     def on_start(self):
+        self.result_emitted = False
         self.case = self.settings.str('case', 'sh')
         prior_kills = self.settings.num('prior_kills', 0)
         self.force_bank = self.settings.bool('force_bank', False)
@@ -40,12 +41,24 @@ class Acceptance(ShadesOfMortton):
             self.resume_verified = True
             self.log('ACCEPTANCE verified banked prior remains: ' + str(self.prior_kills))
         if self.returning and self._expedition is not None and not self._needs_bank:
+            self.result_emitted = True
             self.log('E2E_RESULT ' + json.dumps({'case': self.case, 'name': game.my_name(), 'passed': True,
                      'burns': self.burns, 'chests': self.chests, 'kills': self._minigame.stats.kills,
                      'restocked': True, 'elapsed_ms': _core.step_time() - self.started}))
             yield from self._combat.stand_down()
             stop_account()
         return 600
+
+    def on_stop(self, reason=None):
+        if not self.result_emitted:
+            self.result_emitted = True
+            self.log('E2E_RESULT ' + json.dumps({'case': self.case, 'name': game.my_name(), 'passed': False,
+                     'reason': str(reason or 'script stopped'), 'status': self.status, 'activity': self.activity,
+                     'cycles': self.cycles, 'burns': self.burns, 'chests': self.chests,
+                     'kills': self._minigame.stats.kills}))
+            stop_account()
+
+        yield from super().on_stop(reason)
 
 
 BOT = define_bot(name='UpstreamShades', create=Acceptance)
