@@ -154,7 +154,7 @@ configure_project_sanitizers(${PROJECT_NAME}Lib ${PROJECT_NAME} ${PROJECT_NAME}T
 # The release archive is one folder laid out like the repository, with the files the client loads from its working
 # directory, so it runs from inside the folder with the default paths in client.jsonc.sample. The tests aren't installed.
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION .)
-install(FILES README.md client.jsonc.sample DESTINATION .)
+install(FILES LICENSE README.md client.jsonc.sample DESTINATION .)
 install(FILES accounts/example.jsonc.sample DESTINATION accounts)
 install(FILES data/cache/.gitkeep DESTINATION data/cache)
 install(DIRECTORY data/nav DESTINATION data)

@@ -56,6 +56,11 @@ release highlights.
 | [Development workflow](docs/design/DevelopmentWorkflow.md) | Branch policy, release promotion and commit messages |
 | [Design documents](docs/design/) | Implementation plans, code conventions and protocol references |
 
+## License
+
+Licensed under the [MIT License](LICENSE). Third-party copyright and license
+notices are included in [thirdparty/](thirdparty/).
+
 ## Credits
 
 - LostCity - https://github.com/LostCityRS
