@@ -670,6 +670,30 @@ Catches are dropped even when banking is enabled. Bank trips replenish rod, feat
 log. Missing kit falls back to the knife/axe ground spawns and chopping a log, including with `bank=false`.
 Other unshipped tick-manipulation profiles remain Off. Live throughput remains unmeasured.
 
+### MuleTrader item lists
+
+`bots/mule_trader.py` withdraws the available `target_items` in list order, with note
+mode enabled, and offers them together to `target_player`. Missing items are skipped;
+when the backpack fills, remaining items wait for the next bank trip. The bot stops
+when none of the configured items remain in the backpack or bank. Use exact display
+names; matching ignores case, and blank or duplicate names are ignored.
+
+Set these values under `script.settings["MuleTrader"]` in the account file:
+
+```json
+{
+    "MuleTrader": {
+        "target_player": "My mule",
+        "target_items": ["Rune essence", "Coal", "Iron ore"]
+    }
+}
+```
+
+`target_items` also accepts a comma-separated string. An empty list (the default)
+uses the legacy `target_item` setting, which still defaults to `Rune essence`, so
+existing single-item configurations continue to work. A nonempty `target_items`
+list takes precedence over `target_item`.
+
 ### MuleCrafter meeting and banking
 
 `meeting_point` defaults to `Altar (inside)` and each mule needs its talisman. Select `Ruins (outside)`

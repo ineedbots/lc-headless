@@ -329,7 +329,7 @@ cpack --preset windows-release
 cpack --preset linux-release
 ```
 
-Archives go to `build/packages/`: ZIP on Windows and TGZ on Linux. Packaging includes the client, README, sample configs, example scripts, type stubs, navigation data and third-party licenses. It omits the test executable, private account files and server cache. The [install rules](../CMakeLists.txt) define the archive's contents.
+Archives go to `build/packages/`: ZIP on Windows and TGZ on Linux. Packaging includes the client, project license, README, sample configs, example scripts, type stubs, navigation data and third-party licenses. It omits the test executable, private account files and server cache. The [install rules](../CMakeLists.txt) define the archive's contents.
 
 The [release workflow](../.github/workflows/release.yml) builds and tests Windows x64/x86 and Linux x64/arm64 before packaging. A version tag must match the version in `CMakeLists.txt`; an optional prerelease suffix marks a prerelease. Running CPack locally creates an archive without publishing it.
 

@@ -1,11 +1,12 @@
-# Withdraws a load of a noted item and trades it to one player, over and over: rs2b0t's MuleTrader (MIT, see
+# Withdraws loads of noted items and trades them to one player, over and over: rs2b0t's MuleTrader (MIT, see
 # thirdparty/rs2b0t). With a location set it walks there first when it's more than 50 tiles off.
 
 NO_LOCATION = Tile(0, 0, -1)
 
 SETTINGS = {
-    'target_player': SettingDef('string', 'ineedbots', 'Target player', help='Display name of the player to trade noted essence to'),
-    'target_item': SettingDef('string', 'Rune essence', 'Target item', help='Display name of the item to trade'),
+    'target_player': SettingDef('string', 'ineedbots', 'Target player', help='Display name of the player to trade items to'),
+    'target_items': SettingDef('string[]', [], 'Target items', help='Item display names to withdraw as notes and trade. An empty list uses target_item.'),
+    'target_item': SettingDef('string', 'Rune essence', 'Target item (legacy)', help='Used when target_items is empty'),
     'target_location': SettingDef('tile', NO_LOCATION, 'Location'),
 }
 
@@ -14,14 +15,23 @@ class MuleTrader(LoopingBot):
     def on_start(self):
         yield from execution.delay_until(lambda: game.ingame(), 0)
         self.target_player = self.settings.str('target_player', 'ineedbots')
-        self.target_item = self.settings.str('target_item', 'Rune essence')
+        names = self.settings.list('target_items')
+        if not names:
+            names = [self.settings.str('target_item', 'Rune essence')]
+        self.target_items = []
+        seen = set()
+        for name in names:
+            name = name.strip()
+            if name and name.lower() not in seen:
+                self.target_items.append(name)
+                seen.add(name.lower())
         self.target_location = self.settings.tile('target_location', NO_LOCATION)
         self.trades = 0
-        self.log(f"Mule started — target: {self.target_player or '(none)'} - item: {self.target_item or '(none)'}")
+        self.log(f"Mule started — target: {self.target_player or '(none)'} - items: {', '.join(self.target_items) or '(none)'}")
 
     def loop(self):
-        if not self.target_item:
-            self.log('No target item set')
+        if not self.target_items:
+            self.log('No target items set')
             yield from execution.delay_ticks(5)
             return
 
@@ -41,21 +51,24 @@ class MuleTrader(LoopingBot):
             yield from bank.wait_ready(6000)
             return
 
-        # Everything else in, then a load of the item, noted.
+        # Everything else in, then loads of the configured items, noted.
         if inventory.used() > 0:
             yield from bank.deposit_inventory()
             yield from execution.delay_until(lambda: inventory.used() == 0, 4000)
         yield from bank.set_note_mode(True)
         yield from execution.delay_ticks(1)
 
-        if not inventory.contains(self.target_item) and bank.count(self.target_item) <= 0:
-            self.log('No item in bank left')
+        if not any([inventory.contains(name) or bank.count(name) > 0 for name in self.target_items]):
+            self.log('No configured items in bank left')
             yield from execution.delay_ticks(10)
             raise RuntimeError('No items left')
-        if bank.count(self.target_item) > 0:
-            yield from bank.withdraw_load(self.target_item)
-        yield from execution.delay_until(lambda: inventory.contains(self.target_item), 3000)
-        if inventory.contains(self.target_item):
+        for name in self.target_items:
+            if inventory.is_full():
+                break
+            if bank.count(name) > 0:
+                yield from bank.withdraw_load(name)
+        yield from execution.delay_until(lambda: any([inventory.contains(name) for name in self.target_items]), 3000)
+        if any([inventory.contains(name) for name in self.target_items]):
             yield from self.trade_to_player()
 
     def trade_to_player(self):
@@ -80,9 +93,10 @@ class MuleTrader(LoopingBot):
                 return
 
         if trade.on_offer_screen():
-            if inventory.count(self.target_item) > 0:
-                trade.offer_all(self.target_item)
-                yield from execution.delay_ticks(1)
+            for name in self.target_items:
+                if inventory.count(name) > 0:
+                    trade.offer_all(name)
+                    yield from execution.delay_ticks(1)
             trade.accept()
             yield from execution.delay_until(lambda: trade.on_confirm_screen(), 3000)
 
@@ -97,13 +111,13 @@ class MuleTrader(LoopingBot):
         self.log('Stopped')
 
     def on_progress_report(self):
-        return {'Target': self.target_player, 'Item': self.target_item, 'Trades': self.trades}
+        return {'Target': self.target_player, 'Items': ', '.join(self.target_items), 'Trades': self.trades}
 
 
 BOT = define_bot(
     name='MuleTrader',
     create=MuleTrader,
-    description='Withdraws noted item and trades it to a player',
+    description='Withdraws noted items and trades them to a player',
     category='Other',
     tags=['trade', 'bank'],
     settings_schema=SETTINGS,
