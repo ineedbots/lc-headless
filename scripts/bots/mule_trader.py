@@ -106,6 +106,10 @@ class MuleTrader(LoopingBot):
         yield from execution.delay_ticks(1)
 
         if not any([target.held() or target.available() for target in self.targets]):
+            if self.trades > 0:
+                self.log(f'All configured items delivered in {self.trades} trade(s)')
+                stop_account()
+                return
             self.log('No configured items in bank left')
             yield from execution.delay_ticks(10)
             raise RuntimeError('No items left')
@@ -151,8 +155,12 @@ class MuleTrader(LoopingBot):
             yield from execution.delay_until(lambda: trade.on_confirm_screen(), 3000)
 
         if trade.on_confirm_screen():
+            before = self.trades
             trade.accept()
-            yield from execution.delay_until(lambda: not trade.active(), 3000)
+            yield from execution.delay_until(lambda: self.trades > before or not trade.active(), 3000)
+
+    def on_server_message(self, message):
+        if message == 'Accepted trade.':
             execution.note_progress()
             self.trades += 1
             self.log('Trade complete')

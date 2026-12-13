@@ -106,7 +106,7 @@ def empty_names():
 test('a list of blank names does not bank or trade the legacy default', empty_names)
 
 
-def offer_items():
+def offer_items(confirmed):
     key = 'Half of a key'
     spy_on(reader, 'obj_catalog', returns=[
         Fake(name=key, id=985, note_of=None), Fake(name=key, id=986, note_of=985),
@@ -139,6 +139,8 @@ def offer_items():
 
     def accept():
         expect(offered).to_equal(['Coal', 'Iron ore', [986], [987]])
+        if confirmed and screen['value'] == 'confirm':
+            bot.on_server_message('Accepted trade.')
         screen['value'] = 'confirm' if screen['value'] == 'offer' else 'closed'
         return True
 
@@ -148,10 +150,24 @@ def offer_items():
     spy_on(execution, 'note_progress')
     run_wait(bot.trade_to_player())
     expect(accepted.calls).to_equal([(), ()])
-    expect(bot.trades).to_be(1)
+    expect(bot.trades).to_be(1 if confirmed else 0)
 
 
-test('all held configured items are offered before accepting, without offering unrelated items', offer_items)
+test_each([[True], [False]])('offer all targets and count only server-confirmed trades: %p', offer_items)
+
+
+def exhausted():
+    bot, deliveries = bank_scene(['Coal'], {})
+    stopped = spy_on(mule, 'stop_account')
+    spy_on(execution, 'note_progress')
+    expect(lambda: run_wait(bot.loop())).to_throw('No items left')
+    expect(stopped.calls).to_equal([])
+    bot.on_server_message('Accepted trade.')
+    run_wait(bot.loop())
+    expect(stopped.calls).to_equal([()])
+
+
+test('empty stock logs out normally only after a confirmed trade', exhausted)
 
 
 def bank_ids():
