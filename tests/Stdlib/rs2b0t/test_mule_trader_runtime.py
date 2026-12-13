@@ -106,14 +106,20 @@ def empty_names():
 test('a list of blank names does not bank or trade the legacy default', empty_names)
 
 
-def offer_items():
-    bot = started({'target_items': ['Coal', 'Missing', 'Iron ore'], 'target_player': 'My mule'})
+def offer_items(confirmed):
+    key = 'Half of a key'
+    spy_on(reader, 'obj_catalog', returns=[
+        Fake(name=key, id=985, note_of=None), Fake(name=key, id=986, note_of=985),
+        Fake(name=key, id=987, note_of=None), Fake(name=key, id=988, note_of=987),
+    ])
+    bot = started({'target_items': ['Coal', 'Missing', 'Iron ore', 'half of a key (985)', 'Half of a key (987)'], 'target_player': 'My mule'})
     counts = {'coal': 500, 'iron ore': 100, 'coins': 1000}
     screen = {'value': 'closed'}
     offered = []
     spy_on(bank, 'is_open', returns=False)
     spy_on(players, 'query', returns=Fake(name=lambda name: Fake(nearest=lambda: Fake(name=name))))
-    spy_on(inventory, 'count', impl=lambda name: counts.get(name.lower(), 0))
+    spy_on(inventory, 'contains', impl=lambda name: counts.get(name.lower(), 0) > 0)
+    spy_on(inventory, 'count_by_id', impl=lambda id: 1 if id in [986, 987] else 0)
     spy_on(trade, 'active', impl=lambda: screen['value'] != 'closed')
     spy_on(trade, 'on_offer_screen', impl=lambda: screen['value'] == 'offer')
     spy_on(trade, 'on_confirm_screen', impl=lambda: screen['value'] == 'confirm')
@@ -123,12 +129,18 @@ def offer_items():
         screen['value'] = 'offer'
         return True
 
-    def offer(name):
-        offered.append(name)
+    def offer(name, pick=None):
+        if pick is None:
+            offered.append(name)
+        else:
+            expect(name).to_be(key)
+            offered.append([id for id in [987, 986] if pick(Fake(id=id))])
         return True
 
     def accept():
-        expect(offered).to_equal(['Coal', 'Iron ore'])
+        expect(offered).to_equal(['Coal', 'Iron ore', [986], [987]])
+        if confirmed and screen['value'] == 'confirm':
+            bot.on_server_message('Accepted trade.')
         screen['value'] = 'confirm' if screen['value'] == 'offer' else 'closed'
         return True
 
@@ -138,7 +150,44 @@ def offer_items():
     spy_on(execution, 'note_progress')
     run_wait(bot.trade_to_player())
     expect(accepted.calls).to_equal([(), ()])
-    expect(bot.trades).to_be(1)
+    expect(bot.trades).to_be(1 if confirmed else 0)
 
 
-test('all held configured items are offered before accepting, without offering unrelated items', offer_items)
+test_each([[True], [False]])('offer all targets and count only server-confirmed trades: %p', offer_items)
+
+
+def exhausted():
+    bot, deliveries = bank_scene(['Coal'], {})
+    stopped = spy_on(mule, 'stop_account')
+    spy_on(execution, 'note_progress')
+    expect(lambda: run_wait(bot.loop())).to_throw('No items left')
+    expect(stopped.calls).to_equal([])
+    bot.on_server_message('Accepted trade.')
+    run_wait(bot.loop())
+    expect(stopped.calls).to_equal([()])
+
+
+test('empty stock logs out normally only after a confirmed trade', exhausted)
+
+
+def bank_ids():
+    key = 'Half of a key'
+    spy_on(reader, 'obj_catalog', returns=[
+        Fake(name=key, id=985, note_of=None), Fake(name=key, id=987, note_of=None),
+        Fake(name='Potion (3)', id=42, note_of=None),
+    ])
+    bot, deliveries = bank_scene(['Half of a key (985)', 'Half of a key (987)', 'Potion (3)', 'Coins (985)'], {})
+    stock = {987: 5}
+    spy_on(bank, 'count_by_id', impl=lambda id: stock.get(id, 0))
+    spy_on(inventory, 'count_by_id', returns=0)
+    withdrawn = spy_on(bank, 'withdraw_load', impl=lambda id: result(True))
+    run_wait(bot.loop())
+    expect(withdrawn.calls).to_equal([(987,)])
+    stock[985] = 2
+    run_wait(bot.loop())
+    expect(withdrawn.calls).to_equal([(987,), (985,), (987,)])
+    expect(bot.targets[2].name).to_be('Potion (3)')
+    expect(bot.targets[3].id).to_be(None)
+
+
+test('bank selects only stocked IDs and preserves literal names', bank_ids)

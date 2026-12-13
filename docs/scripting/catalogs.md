@@ -675,7 +675,9 @@ Other unshipped tick-manipulation profiles remain Off. Live throughput remains u
 `bots/mule_trader.py` withdraws the available `target_items` in list order, with note
 mode enabled, and offers them together to `target_player`. Missing items are skipped;
 when the backpack fills, remaining items wait for the next bank trip. The bot stops
-when none of the configured items remain in the backpack or bank. Use exact display
+when none of the configured items remain in the backpack or bank. It logs out
+normally if the server confirmed at least one trade during the run. Otherwise it
+reports `No items left` as an error. Use exact display
 names; matching ignores case, and blank or duplicate names are ignored.
 
 Set these values under `script.settings["MuleTrader"]` in the account file:
@@ -684,10 +686,15 @@ Set these values under `script.settings["MuleTrader"]` in the account file:
 {
     "MuleTrader": {
         "target_player": "My mule",
-        "target_items": ["Rune essence", "Coal", "Iron ore"]
+        "target_items": ["Rune essence", "Half of a key (985)", "Half of a key (987)"]
     }
 }
 ```
+
+For items with the same name, use `Name (ID)` with the unnoted bank ID. The example
+selects both key halves. Keep just one of those entries to trade only that half.
+MuleTrader matches the corresponding note automatically. Literal item names take
+precedence, and an unknown name and ID combination is treated as a literal name.
 
 `target_items` also accepts a comma-separated string. An empty list (the default)
 uses the legacy `target_item` setting, which still defaults to `Rune essence`, so
