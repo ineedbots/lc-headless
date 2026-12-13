@@ -611,6 +611,7 @@ The data comes from rs2b0t through `tools/catalogs/export_rs2b0t.ts`, run with B
 
 | Kind | rs2b0t | Here |
 |---|---|---|
+| Woodcutting | [TickWoodcutter](#tickwoodcutter) | `tick_woodcutter.py` uses a knife and one log for three-tick chopping, with banking or dropping. |
 | Gathering | Miner, Woodcutter, Fisher (GatheringBot) | `miner.py`, `woodcutter.py`, `fisher.py`, on the `bots/gathering/` package: cooking, chop-then-burn, tool buying and repair, the Desert Mining Camp, opt-in three-tick fly fishing, the Fisher's mule hand-offs (gatherer, mule, cooker, supplier) and the Fishing Guild feather and Shilo supply runs |
 | Gathering | CoalTrucks, EssMiner, FlaxPicker, FlaxAIO, GnomeMagicChopper | `coal_trucks.py`, `ess_miner.py`, `flax_picker.py`, `flax_aio.py`, `gnome_magic_chopper.py` |
 | Skilling | BankFletcher, CookBot, DartFletcher, Firemaker, FlaxSpinner, GemCutter, HerbCleaner, HerbloreSecondaries, PotionMaker, LeatherCrafter, SmelterBot, SmithingBot, Superheater, TannerBot, VialFiller, BoneBurier, ClimbingBoots | `bank_fletcher.py` and the rest, each named as rs2b0t names it in snake_case |
@@ -669,6 +670,43 @@ knife/log, Make-1 and Lure; the next-tick landing arms the cycle and a missed la
 Catches are dropped even when banking is enabled. Bank trips replenish rod, feathers, knife and carrier
 log. Missing kit falls back to the knife/axe ground spawns and chopping a log, including with `bank=false`.
 Other unshipped tick-manipulation profiles remain Off. Live throughput remains unmeasured.
+
+### TickWoodcutter
+
+Select `bots/tick_woodcutter.py` and put this example under `script.settings`.
+The existing `Woodcutter` script still uses its own settings.
+
+```json
+{
+    "TickWoodcutter": {
+        "tree_name": "Willow",
+        "location": "Seers Willows",
+        "radius": 24,
+        "bank": false,
+        "tool_acquire": "Off",
+        "diagnostics": true
+    }
+}
+```
+
+Choose Tree, Oak, Willow, Maple tree, Yew or Magic tree. Named camps supply a
+center and bank. Use Closest picks the nearest camp. Use Start Position and
+Use Custom Position use the nearest available bank and center the search on
+your starting tile or `custom_location`. The search radius is 2–64 tiles.
+
+The bot needs an axe, a knife and one unnoted log to use with the knife.
+It checks the bank for missing supplies, tries nearby tool spawns and can
+chop its own log. Set `tool_acquire` to `"Buy / repair"` to visit Bob for a
+missing axe with up to 200 coins withdrawn from the bank. Fletching levels
+1, 20, 35, 50, 65 and 80 unlock normal through magic logs respectively.
+The bot keeps its current usable log, preferring normal logs when the selected
+tree's logs require a higher level.
+
+**By default the bot drops spare logs**, including those already in your pack.
+Set `bank` to `true` to deposit full loads and withdraw one log for the next trip.
+Diagnostics log batch intervals and timing recovery. The progress report shows
+XP, XP/hour, batch count and misses. A batch is an attempt and may yield no logs.
+See the [local acceptance test](../../e2e/tick_woodcutter/README.md).
 
 ### MuleTrader item lists
 
