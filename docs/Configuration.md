@@ -178,6 +178,42 @@ The account file's stem is its log name: `accounts/main.jsonc` appears as `main`
 
 `--account accounts/main.jsonc` explicitly loads that file instead of directory discovery, including when its `enabled` value is `false`.
 
+### Generate account files
+
+Use [tools/accounts/generate.py](../tools/accounts/generate.py) with Python 3 to
+create account files from a JSONC template and a UTF-8 text file containing one
+username per line. Blank lines and lines starting with `#` are ignored.
+
+```text
+Alice
+Bob Smith
+Charlie
+```
+
+```sh
+python tools/accounts/generate.py --usernames usernames.txt --template accounts/example.jsonc.sample --output accounts-generated
+```
+
+The template must contain string `username` and `password` fields. Each generated
+file uses its listed username and the template's shared password. If the template
+password is empty, the tool prompts once for the shared password with hidden input.
+For automation, `--password-env ACCOUNT_PASSWORD` reads that environment variable
+instead. The tool never prints passwords.
+
+Comments, formatting, script settings and all other template content are preserved,
+including credentials inside a proxy override. Files are named `<username>.jsonc`.
+Characters that Windows filenames cannot contain are replaced with underscores,
+and trailing spaces and periods are removed from filenames. Usernames retain their
+listed spelling inside the files. Reserved filenames, duplicate usernames and
+filename collisions are rejected before writing. Credentials follow the length
+and character rules in the account reference above.
+
+Existing files are preserved unless `--overwrite` is supplied. The template and
+username input files cannot be overwritten. Set `scripting.accountsDirectory` to
+the output directory to load the generated accounts.
+
+Run the tool's tests with `python -B -m unittest discover -s tools/accounts`.
+
 ### Account overrides
 
 An absent or `null` `server` or `proxy` section inherits the corresponding process section. An object replaces the **whole section**. Omitted fields in that object use built-in defaults, not values from `client.jsonc`.
