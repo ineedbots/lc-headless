@@ -192,6 +192,10 @@ def combat_breaks_gather(in_combat, allow_combat):
     return in_combat and not allow_combat
 
 
+def fletching_level_for_log(name):
+    return {'oak logs': 20, 'willow logs': 35, 'maple logs': 50, 'yew logs': 65, 'magic logs': 80}.get((name or '').strip().lower(), 1)
+
+
 def is_fletchable_log_name(name):
     n = (name or '').strip().lower()
     return n in [l.lower() for l in FLETCHABLE_LOG_NAMES]
