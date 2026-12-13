@@ -5,10 +5,56 @@ NO_LOCATION = Tile(0, 0, -1)
 
 SETTINGS = {
     'target_player': SettingDef('string', 'ineedbots', 'Target player', help='Display name of the player to trade items to'),
-    'target_items': SettingDef('string[]', [], 'Target items', help='Item display names to withdraw as notes and trade. An empty list uses target_item.'),
+    'target_items': SettingDef('string[]', [], 'Target items', help='Item names or Name (ID) using the unnoted ID. An empty list uses target_item.'),
     'target_item': SettingDef('string', 'Rune essence', 'Target item (legacy)', help='Used when target_items is empty'),
     'target_location': SettingDef('tile', NO_LOCATION, 'Location'),
 }
+
+
+class Target:
+    def __init__(self, name, item_id=None, note_id=None):
+        self.name = name
+        self.id = item_id
+        self.note_id = note_id
+
+    def available(self):
+        if self.id is None:
+            return bank.count(self.name) > 0
+        return bank.count_by_id(self.id) > 0
+
+    def held(self):
+        if self.id is None:
+            return inventory.contains(self.name)
+        return inventory.count_by_id(self.id) > 0 or (self.note_id is not None and inventory.count_by_id(self.note_id) > 0)
+
+    def matches(self, item):
+        return item.id == self.id or item.id == self.note_id
+
+
+def resolve_targets(labels):
+    # Give literal cache names precedence, including names ending in a number in parentheses.
+    wanted = set([label.lower() for label in labels if label.endswith(')') and ' (' in label])
+    qualified = {}
+    notes = {}
+    if wanted:
+        for item in reader.obj_catalog():
+            if item.note_of is not None:
+                notes[item.note_of] = item.id
+            else:
+                wanted.discard(item.name.lower())
+                key = f'{item.name} ({item.id})'.lower()
+                if key in wanted:
+                    qualified[key] = item
+
+    targets = []
+    for label in labels:
+        key = label.lower()
+        if key in wanted and key in qualified:
+            item = qualified[key]
+            targets.append(Target(item.name, item.id, notes.get(item.id)))
+        else:
+            targets.append(Target(label))
+    return targets
 
 
 class MuleTrader(LoopingBot):
@@ -25,6 +71,7 @@ class MuleTrader(LoopingBot):
             if name and name.lower() not in seen:
                 self.target_items.append(name)
                 seen.add(name.lower())
+        self.targets = resolve_targets(self.target_items)
         self.target_location = self.settings.tile('target_location', NO_LOCATION)
         self.trades = 0
         self.log(f"Mule started — target: {self.target_player or '(none)'} - items: {', '.join(self.target_items) or '(none)'}")
@@ -58,17 +105,17 @@ class MuleTrader(LoopingBot):
         yield from bank.set_note_mode(True)
         yield from execution.delay_ticks(1)
 
-        if not any([inventory.contains(name) or bank.count(name) > 0 for name in self.target_items]):
+        if not any([target.held() or target.available() for target in self.targets]):
             self.log('No configured items in bank left')
             yield from execution.delay_ticks(10)
             raise RuntimeError('No items left')
-        for name in self.target_items:
+        for target in self.targets:
             if inventory.is_full():
                 break
-            if bank.count(name) > 0:
-                yield from bank.withdraw_load(name)
-        yield from execution.delay_until(lambda: any([inventory.contains(name) for name in self.target_items]), 3000)
-        if any([inventory.contains(name) for name in self.target_items]):
+            if target.available():
+                yield from bank.withdraw_load(target.name if target.id is None else target.id)
+        yield from execution.delay_until(lambda: any([target.held() for target in self.targets]), 3000)
+        if any([target.held() for target in self.targets]):
             yield from self.trade_to_player()
 
     def trade_to_player(self):
@@ -93,9 +140,12 @@ class MuleTrader(LoopingBot):
                 return
 
         if trade.on_offer_screen():
-            for name in self.target_items:
-                if inventory.count(name) > 0:
-                    trade.offer_all(name)
+            for target in self.targets:
+                if target.held():
+                    if target.id is None:
+                        trade.offer_all(target.name)
+                    else:
+                        trade.offer_all(target.name, target.matches)
                     yield from execution.delay_ticks(1)
             trade.accept()
             yield from execution.delay_until(lambda: trade.on_confirm_screen(), 3000)

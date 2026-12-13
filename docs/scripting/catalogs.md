@@ -684,10 +684,15 @@ Set these values under `script.settings["MuleTrader"]` in the account file:
 {
     "MuleTrader": {
         "target_player": "My mule",
-        "target_items": ["Rune essence", "Coal", "Iron ore"]
+        "target_items": ["Rune essence", "Half of a key (985)", "Half of a key (987)"]
     }
 }
 ```
+
+For items with the same name, use `Name (ID)` with the unnoted bank ID. The example
+selects both key halves. Keep just one of those entries to trade only that half.
+MuleTrader matches the corresponding note automatically. Literal item names take
+precedence, and an unknown name and ID combination is treated as a literal name.
 
 `target_items` also accepts a comma-separated string. An empty list (the default)
 uses the legacy `target_item` setting, which still defaults to `Rune essence`, so
