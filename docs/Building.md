@@ -161,6 +161,7 @@ virtual environment (activate it before running the checks):
 python -m pip install -r tools/quality/requirements.txt
 python -B -m unittest discover -s tools/quality
 python -B -m unittest discover -s tools/fleet
+python -B -m unittest discover -s tools/accounts
 python -I tools/quality/format.py
 python -I tools/port/lint.py src/Script/Stdlib scripts tests/Stdlib
 python -B -m unittest discover -s tools/port

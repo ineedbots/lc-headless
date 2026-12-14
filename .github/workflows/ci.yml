@@ -39,6 +39,9 @@ jobs:
       - name: Verify fleet tooling
         run: python -B -m unittest discover -s tools/fleet
 
+      - name: Verify account generator
+        run: python -B -m unittest discover -s tools/accounts
+
       - name: Verify live-test setup safeguards
         run: |
           python -B -m unittest discover -s e2e/grand -p 'test_*.py'
