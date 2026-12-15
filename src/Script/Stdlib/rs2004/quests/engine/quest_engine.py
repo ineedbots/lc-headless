@@ -94,7 +94,7 @@ def describe_step(step):
     if kind == 'scan_bank':
         return 'check the bank'
     if kind == 'withdraw':
-        return 'withdraw ' + ', '.join([f"{i['name']}×{i['qty']}" for i in step.items])
+        return 'withdraw ' + ', '.join([f"{i.get('name')}×{i.get('qty')}" for i in step.items])
     if kind == 'deposit':
         # Family Crest banks its coin float mid-quest, so this isn't always previous-quest spillover.
         return f'bank all but {len(step.keep)} kept item type(s)'

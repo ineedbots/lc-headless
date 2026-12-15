@@ -131,7 +131,8 @@ NARNODE = Record({
     'leash': 6,
     'prefer': ["You seem worried, what's up?", "I'd be happy to help!"] + list(NARNODE_TRANSLATION),
 })
-NARNODE_UNDER = Record({'npc': 'King Narnode Shareen', 'anchor': GT_TILE.narnode_under, 'leash': 8, 'prefer': []})
+# The guard's entrance pauses the stage-140 conversation for seven server ticks.
+NARNODE_UNDER = Record({'npc': 'King Narnode Shareen', 'anchor': GT_TILE.narnode_under, 'leash': 8, 'prefer': [], 'gap_ms': 10000})
 HAZELMERE = Record({'npc': 'Hazelmere', 'anchor': GT_TILE.hazelmere, 'leash': 8, 'prefer': []})
 GLOUGH = Record({'npc': 'Glough', 'anchor': GT_TILE.glough, 'leash': 8, 'prefer': []})
 CHARLIE = Record({'npc': 'Charlie', 'anchor': GT_TILE.charlie, 'leash': 4, 'prefer': []})

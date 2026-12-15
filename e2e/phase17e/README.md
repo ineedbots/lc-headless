@@ -31,6 +31,9 @@ Target quests remain unstarted after preparation. Druidic Ritual unlocks
 Herblore where the actual AIO planner requires it. Prerequisite journals and QP
 are verified; the planner regression requires exactly one selected target.
 
+The Grand Tree's underground King conversation allows ten seconds between pages.
+The guard's entrance at stage 140 includes a seven-tick pause before dialogue resumes.
+
 ## Prepare and run
 
 Use the [local members server prerequisites](../phase17g/README.md#prerequisites).

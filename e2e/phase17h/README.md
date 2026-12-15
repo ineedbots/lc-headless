@@ -21,6 +21,10 @@ the completed journal flag alone does not open them.
 Regicide must wait for its messenger and traverse the pass itself;
 no summons, target flags, trap solutions, quest items or bomb components are seeded.
 
+The route to the unicorn tunnel follows the cage, mud dig, ledge, both thieving
+locks and pipe explicitly. Crossing selection uses the full collision map so a
+failed ledge roll can recover even when the next stand is outside the loaded scene.
+
 ## Prepare and run
 
 Use the [local members server prerequisites](../phase17g/README.md#prerequisites).
