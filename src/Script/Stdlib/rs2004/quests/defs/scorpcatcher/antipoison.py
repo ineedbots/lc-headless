@@ -25,25 +25,25 @@ def poison_mark():
 
 # Why: a fallback for a run restarted underground; above ground `taverleySupplies` has already put a dose in the pack.
 def stock_antipoison(log):
-    """Cross to Musa Point for a dose before the dungeon."""
+    """Visit Jiminua's Jungle Store for a dose before the dungeon."""
     if held_dose() is not None:
         return
     coins = inventory.count('Coins')
     if coins < ANTIPOISON_GP:
         log(f'scorpcatcher: {coins} gp will not cover the {ANTIPOISON_GP} the antipoison trip costs — running the spiders uncured')
         return
-    log('scorpcatcher: crossing to Musa Point for an antipoison')
+    log("scorpcatcher: visiting Jiminua's Jungle Store for an antipoison")
     _w1 = yield from traversal.walk_resilient(ANTIPOISON_SHOP.anchor, radius=3, attempts=3, timeout_ms=WALK_MS, log=log)
     if not (_w1):
-        log('scorpcatcher: could not reach the Karamja general store — running the spiders uncured')
+        log("scorpcatcher: could not reach Jiminua's Jungle Store — running the spiders uncured")
         return
     _w2 = yield from shop.open(ANTIPOISON_SHOP.npc)
     if not (_w2):
-        log('scorpcatcher: the Karamja general store would not open — running the spiders uncured')
+        log("scorpcatcher: Jiminua's Jungle Store would not open — running the spiders uncured")
         return
     yield from shop.buy(SC_ITEM.ANTIPOISON, 1)
     yield from shop.close()
-    log((f'scorpcatcher: bought an {SC_ITEM.ANTIPOISON}' if held_dose() is not None else 'scorpcatcher: the Karamja general store is out of antipoison — running the spiders uncured'))
+    log((f'scorpcatcher: bought an {SC_ITEM.ANTIPOISON}' if held_dose() is not None else "scorpcatcher: Jiminua's Jungle Store is out of antipoison — running the spiders uncured"))
 
 
 # Why: a dose cures and holds `%poison` negative for 5 poison ticks (90s); drunk where the spiders can still reach, that window expires and they poison you again.

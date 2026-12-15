@@ -486,11 +486,51 @@ def stocks(opens, stocked, coins, walks, said):
     return run
 
 
-test('the antipoison is bought at Musa Point', stocks(True, True, 1000, True, 'bought an Antipoison(3)'))
+test('the antipoison is bought from Jiminua', stocks(True, True, 1000, True, 'bought an Antipoison(3)'))
 test('a short purse runs the spiders uncured', stocks(True, True, 100, True, 'will not cover the 600'))
-test('an unreachable store runs the spiders uncured', stocks(True, True, 1000, False, 'could not reach the Karamja'))
+test('an unreachable store runs the spiders uncured', stocks(True, True, 1000, False, 'could not reach Jiminua'))
 test('a store that will not open runs the spiders uncured', stocks(False, True, 1000, True, 'would not open'))
 test('an empty store runs the spiders uncured', stocks(True, False, 1000, True, 'is out of antipoison'))
+
+
+def stocked_antipoison_source():
+    from rs2004.catalogs._shops import SHOP_DB
+    from rs2004.quests.defs.scorpcatcher.supplies import taverley_supplies
+    from rs2004.quests.engine.types import QuestSnapshot
+    from rs2004.quests.exec.steps import execute_step
+
+    scene = Scene(Tile(2902, 3146, 0))
+    scene.item(995, 'Coins', 1000)
+    scene.item(379, 'Lobster', 9)
+    snap = QuestSnapshot(tile=scene.at, inv={'coins': 1000, 'lobster': 9}, bank={}, bank_known=True)
+    step = taverley_supplies(snap, ['Lobster'])
+    scene.store = None
+
+    def open_store(npc):
+        scene.store = ([row for row in SHOP_DB.values() if npc in row['keepers']] or [None])[0]
+        return scene.store is not None
+        yield
+
+    def buy(name, qty):
+        stock = [row for row in scene.store['items'] if row['name'] == name and row['baseline'] >= qty]
+        if not stock:
+            return 0
+        scene.item(175, name, qty)
+        return qty
+        yield
+
+    spy_on(antipoison.shop, 'open', impl=open_store)
+    spy_on(antipoison.shop, 'buy', impl=buy)
+    spy_on(antipoison.shop, 'close', impl=lambda: result(True))
+    expect(run_wait(execute_step(step, [], scene.log))).to_be(True)
+    expect(scene.has(175)).to_be(True)
+    expect(scene.at).to_equal(Tile(2767, 3122, 0))
+    scene.take(175)
+    run_wait(antipoison.stock_antipoison(scene.log))
+    expect(scene.has(175)).to_be(True)
+
+
+test('both antipoison acquisition paths visit a shop whose catalog stocks the dose', stocked_antipoison_source)
 
 
 def cures():
