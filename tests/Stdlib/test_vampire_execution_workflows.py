@@ -58,7 +58,8 @@ def test_count_fight_handles_missing_coffin_refusal_respawn_and_delayed_completi
             w.install(vs)
             w.patch(vs, '_core', w)
             state = FakeModule(complete=False, hp=.5 if mode == 'complete' else 1)
-            w.patch(vs, 'skills', FakeModule(hp_fraction=lambda: state.hp, effective=lambda n: 10))
+            w.patch(vs, 'skills', FakeModule(hp_fraction=lambda: state.hp, effective=lambda n: 10, level=lambda n: 10))
+            w.patch(vs, 'prayer', FakeModule(max=lambda: 1, points=lambda: 0))
             w.patch(vs, 'quests', FakeModule(status=lambda n: 'complete' if state.complete else 'in_progress'))
             w.patch(vs, 'prayer_upkeep', lambda: w.reply(False))
             w.position = Tile(3100, 3350) if mode == 'outside' else vs.CRYPT_ARRIVAL
@@ -76,3 +77,31 @@ def test_count_fight_handles_missing_coffin_refusal_respawn_and_delayed_completi
             w.scene = [] if mode == 'no_coffin' else [coffin]
             w.respond = mode != 'no_count'
             assert w.run(vs.fight_count(w.logs.append)) == (mode == 'complete'), (mode, w.logs)
+
+
+def test_count_coffin_stays_shut_until_required_prayer_points_are_restored():
+    for mode in ['no_dose', 'refused', 'silent', 'restored']:
+        with QuestWorld() as w:
+            w.install(vs)
+            w.patch(vs, '_core', w)
+            state = FakeModule(points=0, complete=False)
+            w.patch(vs, 'skills', FakeModule(hp_fraction=lambda: 1, effective=lambda n: 10, level=lambda n: 10))
+            w.patch(vs, 'prayer', FakeModule(max=lambda: 43, points=lambda: state.points))
+            w.patch(vs, 'prayer_upkeep', lambda: w.reply(False))
+            w.patch(vs, 'quests', FakeModule(status=lambda n: 'complete' if state.complete else 'in_progress'))
+            w.position = vs.CRYPT_ARRIVAL
+            count = QuestObject(w, 'Count Draynor', vs.COUNT_DRAYNOR_ID, ['Attack'], at=vs.COFFIN,
+                                effect=lambda: setattr(state, 'complete', True))
+            coffin = QuestObject(w, 'Coffin', vs.COFFIN_CLOSED_ID, ['Open'], at=vs.COFFIN,
+                                 effect=lambda: setattr(w, 'scene', [count]))
+            w.scene = [coffin]
+            if mode != 'no_dose':
+                dose = w.hold('Prayer potion(3)', id=139,
+                              effect=lambda: setattr(state, 'points', 43))
+                dose.ops = ['Drink']
+                dose.accept = mode != 'refused'
+            w.respond = mode != 'silent'
+            assert w.run(vs.fight_count(w.logs.append)) == (mode == 'restored'), (mode, w.logs)
+            assert (('Coffin', 'Open') in w.actions) == (mode == 'restored')
+            if mode == 'no_dose':
+                assert any(['0 prayer points and no dose' in line for line in w.logs])

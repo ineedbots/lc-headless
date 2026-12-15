@@ -330,13 +330,13 @@ def fight_count(log):
         return False
     count = live_count()
     if not count:
-        prayer = live_prayer_action()
-        while prayer == 'drink':
+        prayer_action = live_prayer_action()
+        while prayer_action == 'drink':
             _w20 = yield from drink_prayer_dose()
             if not (_w20):
                 return False
-            prayer = live_prayer_action()
-        if prayer == 'hold':
+            prayer_action = live_prayer_action()
+        if prayer_action == 'hold':
             log(f'Protect from Melee has {prayer.points()} prayer points and no dose, so Count Draynor\'s Coffin stays shut')
             return False
         coffin = locs.query().where(lambda loc: loc.id == COFFIN_CLOSED_ID).action('Open').within(7).nearest()
