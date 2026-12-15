@@ -58,6 +58,7 @@ class Island:
         spy_on(ground_items, 'query', impl=querying(lambda: self.ground))
         spy_on(npcs, 'query', impl=querying(lambda: self.npcs))
         spy_on(inventory, 'items', impl=lambda: self.pack)
+        spy_on(inventory, 'is_full', impl=lambda: len(self.pack) >= 28)
         spy_on(sustain, 'run', impl=lambda: result(True))
         spy_on(quests, 'status', impl=lambda name: self.status)
         spy_on(_core, 'step_time', impl=self.now)
@@ -341,7 +342,7 @@ def works_bervirius_tomb():
 
     island.pack = []
     expect(run_wait(cairn.craft_bone_beads(island.log))).to_be(False)
-    expect(island.logged(f'missing {SV_ITEM.CHISEL.id} or {SV_ITEM.SWORD_POMMEL.id} for the craft')).to_be(True)
+    expect(island.logged(f'no {SV_ITEM.CHISEL.name} in the pack')).to_be(True)
     chisel = island.hold(SV_ITEM.CHISEL, use_on=lambda other: False)
     island.hold(SV_ITEM.SWORD_POMMEL)
     expect(run_wait(cairn.craft_bone_beads(island.log))).to_be(False)

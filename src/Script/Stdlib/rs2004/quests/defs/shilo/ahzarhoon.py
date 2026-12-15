@@ -2,11 +2,15 @@
 
 import _core
 
+from rs2004.quests.exec.prompts import clear_boxes
+from rs2004.quests.defs.shilo.supplies import food_names
+from rs2004.quests.defs.shilo.finds import AH_ZA_RHOON_FINDS
 from rs2004 import execution
 from rs2004.dialogue import chat_dialog
 from rs2004.catalogs.record import Record
 from rs2004.game import game, reader
 from rs2004.items import inventory
+from rs2004.messages import game_messages
 from rs2004.quests.defs.shilo.areas import SV_ITEM, SV_LOC, SV_TILE
 from rs2004.quests.defs.shilo.scene import drive_choice, drive_until, held_id, here, loc_near, prompt_loc, settle_scene, use_on_loc
 from rs2004.traversal import traversal
@@ -131,13 +135,7 @@ def take_tattered_scroll(log):
     if not (_w11):
         return False
     # Why: a failed Agility roll drops the ceiling on you, and the step runs again.
-    _result12 = yield from prompt_loc(Record({
-        'name': SV_LOC.LOOSE_ROCKS,
-        'op': 'Search',
-        'near': SV_TILE.LOOSE_ROCKS,
-        'prefer': YES_SEARCH,
-        'expect': lambda: held_id(SV_ITEM.TATTERED_SCROLL.id) > 0,
-    }), log)
+    _result12 = yield from search_for_find(AH_ZA_RHOON_FINDS.TATTERED, Record({'name': SV_LOC.LOOSE_ROCKS, 'op': 'Search', 'near': SV_TILE.LOOSE_ROCKS, 'prefer': YES_SEARCH}), log)
     return _result12
 
 
@@ -147,12 +145,7 @@ def take_crumpled_scroll(log):
     _w13 = yield from in_south_room(log)
     if not (_w13):
         return False
-    _result14 = yield from prompt_loc(Record({
-        'name': SV_LOC.OLD_SACKS,
-        'op': 'Search',
-        'near': SV_TILE.OLD_SACKS,
-        'expect': lambda: held_id(SV_ITEM.CRUMPLED_SCROLL.id) > 0,
-    }), log)
+    _result14 = yield from search_for_find(AH_ZA_RHOON_FINDS.CRUMPLED, Record({'name': SV_LOC.OLD_SACKS, 'op': 'Search', 'near': SV_TILE.OLD_SACKS}), log)
     return _result14
 
 
@@ -162,14 +155,52 @@ def take_zadimus_corpse(log):
     _w15 = yield from in_south_room(log)
     if not (_w15):
         return False
-    _result16 = yield from prompt_loc(Record({
-        'name': SV_LOC.GALLOWS,
-        'op': 'Search',
-        'near': SV_TILE.GALLOWS,
-        'prefer': YES_CORPSE,
-        'expect': lambda: held_id(SV_ITEM.ZADIMUS_CORPSE.id) > 0,
-    }), log)
+    _result16 = yield from search_for_find(AH_ZA_RHOON_FINDS.CORPSE, Record({'name': SV_LOC.GALLOWS, 'op': 'Search', 'near': SV_TILE.GALLOWS, 'prefer': YES_CORPSE}), log)
     return _result16
+
+
+# Why: a find a full pack cannot take falls on the floor, where the spot's `~obj_gettotal` no longer counts it, so the next search makes another to lose.
+def room_for_find(find, log):
+    """Eat a bite when the pack is full, so the find has a slot; false when it stays full."""
+    if not inventory.is_full():
+        return True
+    foods = [name.lower() for name in food_names()]
+    food = ([item for item in inventory.items() if (((item.name if item.name is not None else '')).lower() in foods)] or [None])[0]
+    if food and (food.interact('Eat')):
+        yield from execution.delay_until_ticks(lambda: not inventory.is_full(), 3)
+    if not inventory.is_full():
+        return True
+    log(f'no pack slot for the {find.item.name} from {find.spot} and no food to eat for one: the find would fall on the floor and be lost')
+    return False
+
+
+def search_for_find(find, spot, log):
+    """Search a spot for its find; a spot that answers "nothing" is reported as a copy in the bank."""
+    _w17 = yield from room_for_find(find, log)
+    if not (_w17):
+        return False
+    mark = game_messages.mark()
+    nothing = [False]
+
+    def found():
+        return held_id(find.item.id) > 0
+
+    def _fn18():
+        nothing[0] = nothing[0] or game_messages.saw_since(mark, find.nothing) or any([find.nothing in text.lower() for text in chat_dialog.texts()])
+        return found() or nothing[0]
+    _merged19 = {}
+    for _k, _v in (spot._fields if isinstance(spot, Record) else spot).items():
+        _merged19[_k] = _v
+    for _k, _v in {'expect': _fn18}.items():
+        _merged19[_k] = _v
+    yield from prompt_loc(Record(_merged19), log)
+    if found():
+        return True
+    if nothing[0]:
+        yield from clear_boxes()
+        counted = ' or '.join([item.name for item in find.counts])
+        log(f'{find.spot} gave no {find.item.name}: the spot gives none while a {counted} is banked, so check the bank')
+    return False
 
 
 # Why: reading sets the bits that gate the Bervirius tomb and the necklace craft, and the journal stops rendering them once the dolmen is searched, so read on sight.

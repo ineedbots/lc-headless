@@ -19,6 +19,8 @@ retained overlays/corrections. The reviewed endpoint and regeneration baseline
 remain distinct. Coverage acceptance is recorded in [PR #169](https://github.com/ineedbots/lc-headless/pull/169). See the
 [final audit](https://github.com/ineedbots/lc-headless/issues/166#issuecomment-7265786907).
 
+The exporter also includes both Castle Wars waiting-room exits from upstream `9db30740`. Each portal returns to the lobby.
+
 Selective overlays from upstream [`877e9f1e` (#935)](https://github.com/rs2b2t/rs2b0t/commit/877e9f1e5899a6a4f14398685b286252828dc462)
 add the Champions' Guild 32-quest-point gate in both directions, exact guild
 landings with entrance dialogue settling, and failure landing tiles for the four

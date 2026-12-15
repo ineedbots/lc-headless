@@ -389,22 +389,22 @@ def koschei_food():
                          bank_known=True, bank={'lobster': 100}, tile=FT_TILE.WARRIOR_LADDER)
     step = warrior.warrior_step(snap)
     expect(step.kind).to_be('withdraw')
-    expect(step.items[0]['name']).to_be('Lobster')
-    expect(step.items[0]['qty']).to_be(8)
+    expect(step.items[0].name).to_be('Lobster')
+    expect(step.items[0].qty).to_be(28)
     snap.inv = {'lobster': 5}
-    expect(warrior.warrior_step(snap).items[0]['qty']).to_be(3)
+    expect(warrior.warrior_step(snap).items[0].qty).to_be(23)
     snap.bank = {'lobster': 1}
-    expect(warrior.warrior_step(snap).items[0]['qty']).to_be(1)
-    snap.inv = {'lobster': 8}
+    expect(warrior.warrior_step(snap).items[0].qty).to_be(1)
+    snap.inv = {'lobster': 10}
     expect(warrior.warrior_step(snap).run).to_be(warrior.enter_battleground)
     snap.inv['bronze axe'] = 1
     expect(warrior.warrior_step(snap).kind).to_be('talk')
     snap.inv = {}
     snap.bank = {}
-    expect(warrior.warrior_step(snap).kind).to_be('wait')
+    expect(warrior.warrior_step(snap).run).to_be(warrior.enter_battleground)
 
 
-test('Koschei preparation brings food without returning it to Peer and refuses an empty food supply', koschei_food)
+test('Koschei preparation brings food without returning it to Peer and avoids looping at an empty bank', koschei_food)
 
 
 def koschei_form_sustain():

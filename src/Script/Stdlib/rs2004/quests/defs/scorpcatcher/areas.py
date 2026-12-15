@@ -23,7 +23,7 @@ SC_ITEM = Record({'DUSTY_KEY': 'Dusty key', 'JAIL_KEY': 'Jail key', 'ANTIPOISON'
 # Why: 8 `poisonspider` spawns between (2850,9799) and (2876,9806) with `wanderrange=10` cover the coffin corridor and the secret-room wall.
 # Why: `poison_severity=27` is 6 damage every 18s for 8 minutes, and `%poison` is `scope=perm` with no transmit, so its opening chat line is the only reading.
 # Why: the Karamja general store is the one shop in the content that stocks the cure, so the leg pays a 30gp ferry each way for it.
-ANTIPOISON_DOSES = ['Antipoison(3)', 'Antipoison(2)', 'Antipoison(1)']
+ANTIPOISON_DOSES = ['Antipoison(4)', 'Antipoison(3)', 'Antipoison(2)', 'Antipoison(1)']
 ANTIPOISON_SHOP = Record({'npc': 'Shop keeper', 'anchor': Tile(2902, 3146, 0)})
 ANTIPOISON_GP = 600
 CAGE_CONTENTS = {_k: _v for _k, _v in [

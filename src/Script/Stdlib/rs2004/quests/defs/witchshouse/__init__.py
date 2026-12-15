@@ -8,9 +8,8 @@ from rs2004.quests.defs.witchshouse.areas import FIRE_STAVES, ZAFF
 from rs2004.quests.defs.witchshouse.areas import FALADOR_WEST_BANK, BOY, EXPERIMENT_NAMES, SHOP_GP, THESSALIA, WH_NAME, WH_OBJ, WYDIN, in_garden, in_shed
 from rs2004.quests.defs.witchshouse.garden import fountain_key, kill_experiment, take_ball, leave_garden
 from rs2004.quests.defs.witchshouse.house import diary_wanted, drop_stale_magnet, fetch_diary, fetch_magnet, read_diary, take_door_key, unlock_back_door
-from rs2004.quests.defs.witchshouse.journal import WH_STAGE, read_witchs_house_progress
 from rs2004.quests.defs.witchshouse.journal import WH_STAGE, parse_witchs_house_journal, read_witchs_house_progress
-from rs2004.quests.defs.witchshouse.areas import WH_OBJ, WH_TILE, in_garden, in_shed
+from rs2004.quests.defs.witchshouse.areas import WH_TILE
 from rs2004.quests.defs.witchshouse.house import diary_state, reset_diary_state
 from rs2004.quests.engine.types import QuestModule, QuestProgress
 from rs2004.quests.data import quest_record
@@ -81,7 +80,16 @@ def decide(snap):
             return Record({'kind': 'withdraw', 'items': [{'name': WH_NAME.GLOVES, 'qty': 1, 'id': WH_OBJ.GLOVES}]})
         if not gloves:
             return Record({'kind': 'equip', 'item': WH_NAME.GLOVES})
+        # Why: `magnetcbopen` answers "You don't find anything interesting." while `~obj_gettotal(magnet)` counts one, the bank included.
         if held_id(snap, WH_OBJ.MAGNET) == 0:
+            if not snap.bank_known:
+                return Record({'kind': 'scan_bank', 'bank': FALADOR_WEST_BANK})
+            if banked_id(snap, WH_OBJ.MAGNET) > 0:
+                return Record({
+                    'kind': 'withdraw',
+                    'items': [Record({'name': 'Magnet', 'id': WH_OBJ.MAGNET, 'qty': 1})],
+                    'bank': FALADOR_WEST_BANK,
+                })
             return custom('search the cellar cupboard for the magnet', fetch_magnet)
         if stage == WH_STAGE.STARTED:
             return custom('drop the magnet the cupboard will not replace', drop_stale_magnet)

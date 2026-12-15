@@ -94,7 +94,7 @@ A quest declares the protection prayer it fights under as `{'protect': 'melee', 
 |---|---|
 | `set_quest_prayer(pray, log)` | Points the upkeep at a quest's prayer; `None` for one that declares none |
 | `prayer_upkeep()` | **Wait.** At most one tick of upkeep. `True` when it acted |
-| `prayer_upkeep_action(in_combat, protect_active, protect_available, points, doses)` | The one thing to do: `'none'`, `'protect'`, `'drink'` or `'drop'` |
+| `prayer_upkeep_action(in_combat, protect_active, protect_available, points, doses, held=False)` | The one thing to do: `'none'`, `'protect'`, `'drink'` or `'drop'` |
 | `PRAYER_FLOOR` | 25: the points at which a dose is drunk |
 | `PROTECT_LEVEL`, `PROTECTION_NAME` | Each kind's Prayer level (37, 40, 43) and prayer name |
 | `protection_name(pray)`, `protection_level(pray)` | The same, for a declaration |
@@ -153,6 +153,27 @@ A quest that makes no progress for 8 steps (`NO_PROGRESS_PARK`), or that waits o
 | `trace` | `StepTracker`, `format_duration`, `format_tile`, `inv_delta` |
 
 `rs2004.quests.data` has the records, `QUESTS` and `quest_record(id)`: all 63, generated from rs2b0t's `data/quests.ts`, so a prerequisite reads complete whether or not a module runs it yet.
+
+### Quest supplies and recovery
+
+`QuestSnapshot` includes `combat_level`, `defence`, `strength`, `hitpoints` and `prayer_level`. The current prayer points remain in `prayer`.
+
+Use `rs2004.quests.engine.kit.kit_step(label, lines, snap)` to request supplies. Each line is a `Record` with `id`, `name` and `qty`. Optional fields include `worn`, `stackable`, `optional` and `alts`. The planner prefers a held alternative, then a banked one. It returns `None` when ready, or a scan, withdrawal or wait step. A room policy can specify `caps` and a best-first list of food IDs in `foods`. The default food floor is five. The engine detects repeated deposits that leave the same pack short.
+
+Modules may list `tool_ids` for the engine to try against a copy of the snapshot. A banked tool that changes the decision or appears in a custom step's `need_ids` can be withdrawn. `spent(snap)` returns IDs no longer needed. `keep_from_drop` registers IDs to protect from other quests' junk drops when a module loads. `food_again(snap)` requests one additional food draw per run.
+
+### Fight steps
+
+```python
+from rs2004.quests.engine.types import quest_step
+
+def encounter(anchor):
+    return quest_step('fight', npc='Guard', anchor=anchor, pray='melee', budget_ms=90000)
+```
+
+A fight holds protection across pauses and releases it when the step ends. Scripts that manage this themselves can call `hold_protection(kind)` in `rs2004.quests.prayer` and release it with `hold_protection(None)`. The fight model in `rs2004.quests.fight` estimates damage using the packaged NPC and item stats. Combat estimates depend on the server matching that data.
+
+After two losses on the same fight step within 24 hours, the quest sits out for two hours. Each additional loss doubles the hold up to 24 hours. Set `max_near_deaths` to change the threshold. Holds are local to the engine instance. A module can declare `pockets` with `name`, `contains(tile)` and `leave(log)` for areas requiring a special exit. Failed bank walks only trigger stranded recovery when every bank route probed is unreachable.
 
 ## A quest: `rs2004.quests.defs`
 
@@ -303,8 +324,9 @@ The live run added more departures from rs2b0t:
 | `use_on` | `item`, `target_kind` (`'npc'`, `'loc'` or `'item'`), `target`, `anchor`, `product` | Uses an item on a thing, and waits for the product |
 | `equip` | `item` | Wears it |
 | `scan_bank` | `bank` | Opens the bank, so the engine reads it |
-| `withdraw` | `items` (dicts of `name`, `qty` and an optional `id`), `bank` | Withdraws them |
-| `deposit` | `keep`, `keep_ids`, `exact_keep`, `bank` | Banks everything but what's kept |
+| `fight` | `npc`, `anchor`, optional `npc_id`, `pray`, `radius`, `budget_ms`, `retreat`, `escape` | Tracks the target, eats, maintains protection and leaves a losing fight |
+| `withdraw` | `items` (dicts of `name`, `qty` and an optional `id`), `bank`, `kit`, `room` | Makes room from the allowed surplus and withdraws the items |
+| `deposit` | `keep`, `keep_ids`, `exact_keep`, `bank`, `caps`, `shed`, `room`, `room_keep` | Banks everything except the kept items, subject to caps |
 | `mine_rock` | `rock`, `item`, `qty`, `anchor` | Mines one ore |
 | `buy` | `item`, `qty`, `shop` (`npc`, `anchor`), `est_gp`, `bank` | Buys from the shop, drawing coins from the bank first when the purse is short |
 | `custom` | `name`, `run(log)` | Runs the quest's own leg, a generator giving `True` when it worked |

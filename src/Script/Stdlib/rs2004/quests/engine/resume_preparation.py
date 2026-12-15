@@ -77,6 +77,7 @@ def resume_preparation(module, snap, inventory, food):
         from rs2004.quests.defs.watchtower.loadout import retain_watchtower_loadout
         return retain_watchtower_loadout(snap, inventory, food)
     _v1 = QUEST_IDS.get(module.record.id)
+    spent = set(module.spent(snap) or []) if getattr(module, 'spent', None) else set()
     quest_ids = set((_v1 if _v1 is not None else []))
     _v2 = MATERIAL_FOOD.get(module.record.id)
     material_food = {key: _v2.get(key) for key in _v2.keys()} if _v2 is not None else {}
@@ -116,7 +117,7 @@ def resume_preparation(module, snap, inventory, food):
         edible = name is not None and (name in foods)
         tool = name is not None and any([(tool in name) for tool in tools])
         spare_gear = (id in EQUIPMENT_IDS) and item.slots > 1 and item.count == item.slots and not (id in quest_ids) and not material and not tool
-        if name is None or (id in PROTECTED_IDS) or (id in quest_ids) or material or edible or tool or (name is not None and (name.endswith(' rune') or any([part in name for part in ['potion', 'antipoison', 'antifire']]))):
+        if id not in spent and (name is None or (id in PROTECTED_IDS) or (id in quest_ids) or material or edible or tool or (name is not None and (name.endswith(' rune') or any([part in name for part in ['potion', 'antipoison', 'antifire']])))):
             keep_ids.append(id)
         target = (material_food.get(name) if name is not None and (name in material_food) else (remaining_food if edible and not material else (1 if spare_gear else None)))
         if target is not None and not (id in UNTRADEABLE_IDS):

@@ -1,6 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/horror/supplies.ts (MIT, see thirdparty/rs2b0t)."""
 
 import math
+from rs2004.quests.engine.types import quest_step
 from rs2004 import execution
 from rs2004.catalogs.loadout import weapon_of
 from rs2004.catalogs.record import Record
@@ -11,6 +12,7 @@ from rs2004.items import equipment, inventory
 from rs2004.quests.defs.dragonslayer.supplies import smith_nails
 from rs2004.quests.defs.elementalworkshop.areas import PICKAXES
 from rs2004.quests.defs.horror.areas import ARCHERY_SHOP, GENERAL_SHOP, HD_ID, HD_ITEM, HD_LOC, HD_TILE, RUNE_SHOP, SWORD_SHOP
+from rs2004.quests.defs.horror.prayer import MAX_FIGHT_DOSES, count_doses, dose_draw, doses_for, fight_prayer_need
 from rs2004.quests.exec.prompts import use_on_loc
 from rs2004.quests.food import FOOD_FLOAT, quest_food
 from rs2004.quests.gear import quest_loadout
@@ -222,6 +224,10 @@ def molten_glass(snap):
     banked = from_bank(snap, HD_ID.MOLTEN_GLASS, HD_ITEM.MOLTEN_GLASS, 1)
     if banked:
         return banked
+    # Why: a banked ash, seaweed or sand is the same rung as a gathered one, and gathering it again is a trip to the Rellekka shore or the Yanille pit.
+    ingredient = banked_ingredient(snap)
+    if ingredient:
+        return ingredient
     ash = held_id(snap, HD_ID.SODA_ASH)
     sand = held_id(snap, HD_ID.BUCKET_OF_SAND)
     if ash > 0 and sand > 0:
@@ -233,6 +239,21 @@ def molten_glass(snap):
     if held_id(snap, HD_ID.BUCKET) == 0:
         return source(snap, HD_ID.BUCKET, HD_ITEM.BUCKET, 1, GENERAL_SHOP, 100)
     return Record({'kind': 'custom', 'name': 'fill a bucket with sand', 'run': fill_sand})
+
+
+def banked_ingredient(snap):
+    """The glass's banked sand and soda ash (or seaweed) the pack lacks, or null."""
+    if not snap.bank_known:
+        return None
+    items = []
+    if held_id(snap, HD_ID.BUCKET_OF_SAND) == 0 and banked_id(snap, HD_ID.BUCKET_OF_SAND) > 0:
+        items.append(Record({'name': HD_ITEM.BUCKET_OF_SAND, 'qty': 1, 'id': HD_ID.BUCKET_OF_SAND}))
+    if held_id(snap, HD_ID.SODA_ASH) == 0 and held_id(snap, HD_ID.SEAWEED) == 0:
+        if banked_id(snap, HD_ID.SODA_ASH) > 0:
+            items.append(Record({'name': HD_ITEM.SODA_ASH, 'qty': 1, 'id': HD_ID.SODA_ASH}))
+        elif banked_id(snap, HD_ID.SEAWEED) > 0:
+            items.append(Record({'name': HD_ITEM.SEAWEED, 'qty': 1, 'id': HD_ID.SEAWEED}))
+    return (withdraw(items) if len(items) > 0 else None)
 
 
 def glass_wanted(snap):
@@ -306,6 +327,29 @@ def dungeon_kit(snap, need_light):
     if need_light and held_id(snap, HD_ID.MOLTEN_GLASS) == 0:
         return molten_glass(snap)
     return None
+
+
+# Why: a fight's prayer potions were a fixed float that counted only (4)s, so an account met the mother a dose short or with an empty bar; this asks for exactly the doses the fights ahead take, every variant counted.
+def prayer_kit(snap, junior_first, prayer_level=None):
+    """The prayer potions the cavern fights ask for, as a required draw, or null when the bar and the pack hold them. At stage 4 `juniorFirst` adds the junior, whose death brings the mother at once."""
+    if prayer_level is None:
+        prayer_level = skills.level('prayer')
+    if snap.prayer is None:
+        return None
+    need = fight_prayer_need((snap.magic if snap.magic is not None else 0), prayer_level, junior_first)
+    want = doses_for(need, snap.prayer, prayer_level)
+    short = want - count_doses(snap.inv_ids)
+    if short <= 0:
+        return None
+    if want > MAX_FIGHT_DOSES:
+        return quest_step('wait', reason=f'the cavern fights ask {need} prayer points, {want} doses over the {snap.prayer} on the bar: more than the {MAX_FIGHT_DOSES} the kit carries')
+    if not snap.bank_known:
+        return scan_bank
+    draw = dose_draw(short, (snap.bank_ids if snap.bank_ids is not None else {}))
+    if draw.missing > 0:
+        # Why: nothing sells prayer potions, so a bank short of them is a park, not a shop trip.
+        return quest_step('wait', reason=f'{draw.missing} prayer potion doses short for the cavern fights ({need} points asked, {snap.prayer} on the bar)')
+    return withdraw(draw.lines)
 
 
 # Why: Zeke's Superior Scimitars stops at mithril, so the weapon is whatever the loadout holds; absent or unwieldable, the fights fall back to magic and pray through the melee form.
@@ -411,6 +455,7 @@ HORROR_TOOLS = [
     'bronze arrow',
     'barcrawl card',
     'rusty casket',
+    'prayer potion',
     'pickaxe',
     'iron ore',
     'coal',

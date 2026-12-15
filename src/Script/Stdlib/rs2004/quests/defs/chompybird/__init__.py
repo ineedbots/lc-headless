@@ -176,10 +176,20 @@ def arrow_leg(snap):
     return (_v7 if _v7 is not None else custom('hand Rantz the six ogre arrows', give_arrows))
 
 
+# Why: Rantz lends or sells a bow only while `~obj_gettotal(ogre_bow)` is 0, and that total counts the bank, so a banked bow left him offering nothing.
+def bow_step(snap):
+    """The account's own bow from the bank, else Rantz's."""
+    if not snap.bank_known:
+        return scan_bank()
+    if banked_id(snap, CB_ID.BOW) > 0:
+        return withdraw([Record({'name': CB_NAME.BOW, 'qty': 1, 'id': CB_ID.BOW})])
+    return custom('borrow the ogre bow from Rantz', get_bow)
+
+
 def shooting_leg(snap):
     """The bow, the arrows and the bellows, whichever is still missing before a shot."""
     if not has_bow(snap):
-        return custom('borrow the ogre bow from Rantz', get_bow)
+        return bow_step(snap)
     if not has_arrows(snap):
         if not tools_held(snap):
             # Why: Bugs stops selling once the arrows are handed over, so past that point the tools have to already exist.

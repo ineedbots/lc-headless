@@ -58,7 +58,7 @@ def _fn1():
 
     def _fn9():
         step = make_blond_wig(snap([[I.YELLOW_DYE.id, 1], [I.BALL_OF_WOOL.id, 3]]))
-        expect((step.kind if step is not None else None) == 'talk' and step.stop.npc).to_be('Ned')
+        expect(step.name).to_be('ask Ned for a wig')
     test('dye and three balls of wool but no wig -> Ned makes the wig', _fn9)
 
     def _fn10():

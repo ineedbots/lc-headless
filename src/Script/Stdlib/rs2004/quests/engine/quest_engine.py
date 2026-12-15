@@ -21,10 +21,15 @@ from rs2004.geometry import Tile
 from rs2004.items import equipment, inventory
 from rs2004.messages import game_messages
 from rs2004.quests.data import QUESTS
+from rs2004.quests.engine.banked_draw import BANKED_DRAW_CAP, BANKED_DRAW_KIT, draw_banked_quest_items
+from rs2004.quests.engine.escape_kit import ESCAPE_DRAWS, escape_draw
+from rs2004.quests.engine.near_deaths import NearDeathLedger
+from rs2004.quests.engine.room import RoomNotes
+from rs2004.quests.engine.stranded import StrandLedger, pocket_quests
 from rs2004.quests.defs import QUEST_DEFS, def_by_id
 from rs2004.quests.eligibility import evaluate
 from rs2004.quests.engine.provisioning import COIN_FLOAT, coin_float_plan, deposit_plan, float_draw_plan, plan_provisioning
-from rs2004.quests.engine.provisioning import should_freshen_pack
+from rs2004.quests.engine.provisioning import food_redraw_plan, should_freshen_pack
 from rs2004.quests.engine.queue import QueueRow, next_quest, queue_rows
 from rs2004.quests.engine.trace import FAIL_WARN, StepTracker, format_duration, format_tile, inv_delta
 from rs2004.quests.engine.preparation_policy import quest_preparation_request
@@ -74,6 +79,8 @@ def advances_world(step):
 
 def describe_step(step):
     kind = step.kind
+    if kind == 'fight':
+        return 'fight ' + step.npc
     if kind == 'talk':
         return f'talk to {step.stop.npc}'
     if kind == 'grab_ground':
@@ -139,6 +146,12 @@ class QuestEngine(Task):
     def __init__(self, host):
         Task.__init__(self, label='quest engine')
         self.host = host
+        self._near_deaths = NearDeathLedger()
+        self._strands = StrandLedger()
+        self._room_notes = RoomNotes()
+        self._escape_draws = {}
+        self._banked_draws = {}
+        self._failed_draws = set()
         self._order = [d.record.id for d in QUEST_DEFS]
         self._records = [d.record for d in QUEST_DEFS]
         self._watchdog = ProgressWatchdog()
@@ -158,6 +171,7 @@ class QuestEngine(Task):
         self._freshened = set()
         self._freshen_tries = {}
         self._food_drawn = set()
+        self._food_redrawn = set()
         self._potions_drawn = set()
         self._coins_drawn = set()
         self._blocked = {}
@@ -257,9 +271,12 @@ class QuestEngine(Task):
         if recovered_area:
             return
         if self.running_id is None:
-            selectable = set([id for id in picked if id not in self._blocked])
+            selectable = set([id for id in picked if id not in self._blocked and not self._near_deaths.held(id, _now_ms())])
             owner = None
             tile = game.tile()
+            if tile and self._strands.held(tile, _now_ms()):
+                inside_ids = pocket_quests([d.module() for d in QUEST_DEFS if d.record.id in selectable], tile)
+                selectable = set([id for id in selectable if id in inside_ids])
             for candidate in QUEST_DEFS:
                 if quests.status(candidate.record.name) != 'in_progress':
                     continue
@@ -363,10 +380,11 @@ class QuestEngine(Task):
                     return
             self.host.log(f'{module.record.name} COMPLETE — {quests.points()} QP')
             self._parked.discard(id)
+            self._clear_draws(id)
             for table in [self._parked_reasons, self._park_counts, self._freshen_tries, self._blocked]:
                 if id in table:
                     del table[id]
-            for latch in [self._provisioned, self._deposited, self._freshened, self._food_drawn, self._potions_drawn, self._coins_drawn]:
+            for latch in [self._provisioned, self._deposited, self._freshened, self._food_drawn, self._food_redrawn, self._potions_drawn, self._coins_drawn]:
                 latch.discard(id)
             self._reset_watchdog()
             self.running_id = None
@@ -406,6 +424,7 @@ class QuestEngine(Task):
         else:
             step = module.decide(snap)
 
+        step = self._prepare_draw(module, id, snap, step)
         if not inside_resume:
             prepared = yield from self._prepare_resume(module, id, snap, rows, step)
             if prepared:
@@ -448,10 +467,13 @@ class QuestEngine(Task):
         ok = False
         if ready:
             ok = yield from execute_step(run_step, module.hops or [], _SubLog(self, verbose))
+        self._note_draw(id, step, ok, snap)
         took = _now_ms() - started_at
 
-        # Why: a cooperative step may have returned because death interrupted it.
+        # A death overrides a retreat reported by the same fight.
         recovered = yield from self._recover_death_if_pending()
+        if ready and step.kind == 'fight' and self._fight_ended(id, module, step_desc, recovered):
+            return
         if recovered:
             return
 
@@ -505,6 +527,60 @@ class QuestEngine(Task):
 
         self._refresh_bank_counts()
         yield from execution.delay_ticks(1)
+
+    def _fight_ended(self, id, module, desc, died):
+        from rs2004.quests.exec.fight import take_lost_fight
+        lost = take_lost_fight()
+        if died or lost:
+            self._note_near_death(id, module, desc, 'died in the fight' if died else lost)
+            return self._near_deaths.held(id, _now_ms())
+        return False
+
+    def _prepare_draw(self, module, id, snap, step):
+        if module.food and getattr(module, 'food_again', None) and self._bank_known:
+            food = self.host.food_item()
+            if food:
+                key = food.lower()
+                qty = food_redraw_plan(snap.inv.get(key, 0), self._last_bank_counts.get(key, 0), module.food,
+                                       id in self._food_drawn, id in self._food_redrawn, module.food_again(snap))
+                if qty > 0:
+                    return quest_step('withdraw', redraw=food, items=[{'name': food, 'qty': qty}], bank=bank_for(module))
+
+        if getattr(module, 'tool_ids', None) and id not in self._failed_draws:
+            drawn = self._banked_draws.get(id, {})
+            food = self.host.food_item()
+            draw = draw_banked_quest_items(module, snap, step, lambda item: drawn.get(item, 0) >= BANKED_DRAW_CAP,
+                                           [food] if food else [])
+            if draw:
+                step = self._with_field(draw, 'bank', bank_for(module))
+        if step.kind == 'deposit' and getattr(step, 'room', None) is not None:
+            repeated = self._room_notes.repeat(step, snap.inv_ids or {})
+            if repeated:
+                step = quest_step('wait', reason=repeated)
+        if step.kind == 'fight' and self._escape_draws.get(id, 0) < ESCAPE_DRAWS:
+            jewel = escape_draw(snap, step, bank_for(module))
+            if jewel:
+                self._escape_draws[id] = self._escape_draws.get(id, 0) + 1
+                step = jewel
+        return step
+
+    def _note_draw(self, id, step, ok, snap):
+        if step.kind == 'deposit' and getattr(step, 'room', None) is not None:
+            items = inventory.items()
+            why = self._room_notes.note(step, inventory.free(), _counts_by_id(items), _counts_by_name(items))
+            if why:
+                self._log(why)
+        if step.kind == 'withdraw' and getattr(step, 'kit', None) == BANKED_DRAW_KIT:
+            if ok:
+                drawn = self._banked_draws.get(id, {})
+                for line in step.items:
+                    drawn[line.id] = drawn.get(line.id, 0) + 1
+                self._banked_draws[id] = drawn
+            else:
+                self._failed_draws.add(id)
+        redraw = getattr(step, 'redraw', None)
+        if redraw and (ok or inventory.count(redraw) > snap.inv.get(redraw.lower(), 0)):
+            self._food_redrawn.add(id)
 
     @staticmethod
     def _with_field(step, key, value):
@@ -609,6 +685,7 @@ class QuestEngine(Task):
             return True
         dead_id = self.running_id
         dead_module = def_by_id(dead_id)
+        self._clear_draws(dead_id)
         if self._automatic_recovery():
             deaths = self._death_counts.get(dead_id, 0) + 1
             self._death_counts[dead_id] = deaths
@@ -641,12 +718,27 @@ class QuestEngine(Task):
             death_snap = self._build_snapshot(dead_module, stage, progress)
             for line in dead_module.observe(death_snap, quest_step('wait', reason='death')):
                 self.host.log(f'  {line}')
-        for latch in [self._provisioned, self._deposited, self._food_drawn, self._potions_drawn, self._coins_drawn]:
+        for latch in [self._provisioned, self._deposited, self._food_drawn, self._food_redrawn, self._potions_drawn, self._coins_drawn]:
             latch.discard(dead_id)
         self._forget_step()
         return True
 
+    def _note_near_death(self, id, module, desc, why):
+        note = self._near_deaths.note(id, desc, _now_ms(), getattr(module, 'max_near_deaths', None))
+        self._log(f'{desc}: {why} ({note.count}/{note.cap})')
+        if note.until is not None:
+            self.running_id = None
+            self._forget_step()
+
+    def _clear_draws(self, id):
+        self._escape_draws.pop(id, None)
+        self._banked_draws.pop(id, None)
+        self._failed_draws.discard(id)
+        self._food_redrawn.discard(id)
+        self._room_notes.clear()
+
     def _forget_step(self):
+        self._room_notes.clear()
         self._reset_watchdog()
         self._step_sub_log = set()
         self._last_step_logged = ''
@@ -772,6 +864,11 @@ class QuestEngine(Task):
     # Why: exit comes first for the quests whose last step leaves them somewhere the walker has no route out of.
     # Why: the bank walk itself is a scan_bank, so it picks the nearest reachable bank like every other bank leg.
     # Why: bounded, since a bot parked on the wrong side of a broken route still finishes its queue.
+    def _try_leave(self, module):
+        from rs2004.quests.exec.walkout import leave_strand
+        escaped = yield from leave_strand([module], self._strands, self._log)
+        return escaped
+
     def _retreat_to_bank(self, module, id, rows):
         """Drives a finished quest's character back to a bank before the queue moves on. Use with yield from."""
         tries = self._retreat_tries.get(id, 0) + 1
@@ -787,6 +884,9 @@ class QuestEngine(Task):
                 return False
         banked = yield from execute_step(quest_step('scan_bank', bank=bank_for(module)), module.hops or [], self._log)
         if not banked:
+            escaped = yield from self._try_leave(module)
+            if escaped:
+                self._retreat_tries.pop(id, None)
             return False
         self._retreated.add(id)
         return True
@@ -821,10 +921,11 @@ class QuestEngine(Task):
         self.host.log(f'skip requested — blocking {name} for this session')
         self._block(id, ['skipped by user this session'])
         self._parked.discard(id)
+        self._clear_draws(id)
         for table in [self._parked_reasons, self._park_counts, self._freshen_tries, self._retreat_tries]:
             if id in table:
                 del table[id]
-        for latch in [self._provisioned, self._deposited, self._freshened, self._food_drawn, self._potions_drawn,
+        for latch in [self._provisioned, self._deposited, self._freshened, self._food_drawn, self._food_redrawn, self._potions_drawn,
                       self._coins_drawn, self._retreated]:
             latch.discard(id)
         self._wait_key = ''
@@ -857,6 +958,9 @@ class QuestEngine(Task):
     def _apply_blocked(self, rows):
         out = []
         for r in rows:
+            if self._near_deaths.held(r.id, _now_ms()):
+                out.append(QueueRow(r.id, r.name, 'BLOCKED', ['cooling down after repeated fight losses']))
+                continue
             blocked = self._blocked.get(r.id)
             if blocked is not None:
                 out.append(QueueRow(r.id, r.name, 'BLOCKED', blocked))
@@ -889,7 +993,12 @@ class QuestEngine(Task):
             bank_known=self._bank_known,
             tile=game.tile(),
             prayer=skills.effective('prayer'),
+            combat_level=game.combat_level(),
             attack=skills.level('attack'),
+            defence=skills.level('defence'),
+            strength=skills.level('strength'),
+            hitpoints=skills.level('hitpoints'),
+            prayer_level=skills.level('prayer'),
             ranged=skills.level('ranged'),
             magic=skills.effective('magic'),
             free_slots=inventory.free(),
@@ -983,7 +1092,8 @@ class QuestEngine(Task):
                 self._preparation_note(task.id, 'banking before quest preparation')
                 _w58 = yield from task.reset.prepare(module, self._build_snapshot(module), log)
                 if not (_w58):
-                    task.tries += 1
+                    escaped = yield from self._try_leave(module)
+                    task.tries = 0 if escaped else task.tries + 1
                     if task.tries >= FRESH_GIVE_UP:
                         self.host.finish(f"cannot safely prepare {module.record.name}: {task.reset.reason or 'could not reach the bank'}")
                     return
@@ -1029,6 +1139,7 @@ class QuestEngine(Task):
             self._last_bank_id_counts.clear()
             self._reset_watchdog()
             self._provisioned.discard(task.id)
+            self._clear_draws(task.id)
             self._food_drawn.discard(task.id)
             self._potions_drawn.discard(task.id)
             self._coins_drawn.discard(task.id)
@@ -1117,7 +1228,8 @@ class QuestEngine(Task):
             else:
                 _w73 = yield from task.reset.tick(module, self._build_snapshot(module), lambda message: self.host.log(message))
                 if not (_w73):
-                    task.tries += 1
+                    escaped = yield from self._try_leave(module)
+                    task.tries = 0 if escaped else task.tries + 1
                     if task.tries >= FRESH_GIVE_UP:
                         self.host.finish(f'cannot safely restart {module.record.name}: {task.reset.reason}')
                     return
@@ -1128,6 +1240,7 @@ class QuestEngine(Task):
                 self._provisioned.discard(task.id)
                 self._deposited.add(task.id)
                 self._freshened.add(task.id)
+                self._clear_draws(task.id)
                 self._food_drawn.discard(task.id)
                 self._potions_drawn.discard(task.id)
                 self._coins_drawn.discard(task.id)

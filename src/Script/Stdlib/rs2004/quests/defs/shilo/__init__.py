@@ -7,6 +7,7 @@ from rs2004.quests.engine.types import QuestModule
 from rs2004.quests.defs.shilo.ahzarhoon import bury_zadimus, cross_cave_in, dig_mound, enter_fissure, leave_ah_za_rhoon, light_fissure, read_scroll, rope_fissure, take_crumpled_scroll, take_tattered_scroll, take_zadimus_corpse
 from rs2004.quests.defs.shilo.areas import SV_ITEM, SV_TILE, shilo_area
 from rs2004.quests.defs.shilo.cairn import craft_bone_beads, craft_bone_key, craft_dead_beads, deliver_corpse, leave_bervirius_tomb, search_bervirius_dolmen
+from rs2004.quests.defs.shilo.finds import prepare_finds_trip
 from rs2004.quests.defs.shilo.gear import combat_gear, reset_combat_gear
 from rs2004.quests.defs.shilo.journal import SV_STAGE, read_shilo_progress
 from rs2004.quests.defs.shilo.rashtomb import climb_rash_rocks, enter_rash_tomb, leave_rash_tomb, leave_tomb_chamber, pass_gate, place_bone, search_carved_doors, unlock_carved_doors, work_the_dolmen
@@ -117,6 +118,12 @@ def stage_rope(snap, area):
     return (in_the_open(area, kit) if kit else in_the_open(area, step('tie the rope to the fissure', rope_fissure)))
 
 
+def finds_trip(snap, area, take):
+    """A step down into Ah Za Rhoon for a find, once the pack has room for every find and none of them is banked."""
+    prep = prepare_finds_trip(snap, area == 'ahZaRhoonNorth' or area == 'ahZaRhoonSouth')
+    return (in_the_open(area, prep) if prep else take)
+
+
 # Why: stages 7 to 9 render the same journal block until the Bervirius dolmen is searched, so this branch runs on flags and what is carried.
 def stage_middle(snap, area):
     """The next step for the stage 7-9 block."""
@@ -126,15 +133,15 @@ def stage_middle(snap, area):
         if not has_flag(snap.progress, 'read-tattered'):
             if held(snap, SV_ITEM.TATTERED_SCROLL.id) > 0:
                 return step('read the tattered scroll', read_scroll(SV_ITEM.TATTERED_SCROLL.id))
-            return step('find the tattered scroll behind the loose rocks', take_tattered_scroll)
+            return finds_trip(snap, area, step('find the tattered scroll behind the loose rocks', take_tattered_scroll))
         if not has_flag(snap.progress, 'read-crumpled'):
             if held(snap, SV_ITEM.CRUMPLED_SCROLL.id) > 0:
                 return step('read the crumpled scroll', read_scroll(SV_ITEM.CRUMPLED_SCROLL.id))
-            return step('search the old sacks for the crumpled scroll', take_crumpled_scroll)
+            return finds_trip(snap, area, step('search the old sacks for the crumpled scroll', take_crumpled_scroll))
         if held(snap, SV_ITEM.BONE_SHARD.id) == 0 and held(snap, SV_ITEM.BONE_KEY.id) == 0:
             if held(snap, SV_ITEM.ZADIMUS_CORPSE.id) > 0:
                 return in_the_open(area, step("bury Zadimus on Tai Bwo Wannai's sacred ground", bury_zadimus))
-            return step('take the corpse from the ancient gallows', take_zadimus_corpse)
+            return finds_trip(snap, area, step('take the corpse from the ancient gallows', take_zadimus_corpse))
         return in_the_open_or_in(area, 'berviriusTomb', step("search the dolmen in Bervirius' tomb", search_bervirius_dolmen))
     if not has_flag(snap.progress, 'found-door'):
         return in_the_open(area, step('search the carved doors for their lock', search_carved_doors))
@@ -170,7 +177,7 @@ def craft_chain(snap, area, want_key):
     if need_key:
         if held(snap, SV_ITEM.BONE_SHARD.id) == 0:
             _v5 = recover_from_bank(snap, SV_ITEM.BONE_SHARD)
-            return (_v5 if _v5 is not None else step('take the corpse from the ancient gallows', take_zadimus_corpse))
+            return (_v5 if _v5 is not None else finds_trip(snap, area, step('take the corpse from the ancient gallows', take_zadimus_corpse)))
         return step('cut the bone shard into a key', craft_bone_key)
     if held(snap, SV_ITEM.BONE_BEADS.id) == 0:
         if held(snap, SV_ITEM.SWORD_POMMEL.id) == 0:

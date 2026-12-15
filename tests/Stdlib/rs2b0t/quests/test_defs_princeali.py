@@ -218,7 +218,7 @@ def _fn37():
 
     def _fn41():
         step = decide(snap(S.TIED_KELI, list(PURSE) + list(DISGUISE) + [[I.PRINCE_KEY.id, 1]]))
-        expect(step.kind == 'talk' and step.stop.npc).to_be('Ned')
+        expect(step.name).to_be('ask Ned for a rope')
     test('a lost rope at stage 50 buys another from Ned', _fn41)
 
     def _fn42():

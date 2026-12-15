@@ -23,6 +23,8 @@ WALK_MS = 300000
 CATCH_MS = 10000
 CLIMB_MS = 8000
 SEER_MS = 45000
+# Why: `catch_scorp` is an `npc_del`, and each quest scorpion has `respawnrate=100` (60 s), so a scorpion another player caged comes back within a minute.
+RESPAWN_MS = 70000
 HINT_GIVEN = 'see if you can find that scorpion'
 
 
@@ -78,7 +80,15 @@ def cage_scorpion(key, log):
         return True
     yield from settle_scene()
     npc_id = SCORPION_NPC[key]
-    scorpion = npcs.query().where(lambda npc: npc.id == npc_id).within(10).nearest()
+
+    def find():
+        target_id = npc_id
+        return npcs.query().where(lambda npc: npc.id == target_id).within(10).nearest()
+
+    if not find():
+        log(f'scorpcatcher: no {key.upper()} scorpion here, waiting out its respawn')
+        yield from execution.delay_until(lambda: find() is not None, RESPAWN_MS)
+    scorpion = find()
     cage = ([item for item in inventory.items() if item.id == cage_id] or [None])[0]
     if not scorpion or not cage:
         log(f'scorpcatcher: no Kharid Scorpion {npc_id} within 10 tiles')
@@ -119,6 +129,7 @@ def catch_outpost_scorpion(log):
     return _result8
 
 
+# Why: past the dusty-key gate the coffin wall is reached only through the Black Demons' hall (x 2845-2880, z 9762-9790), and the leg carries no teleport out.
 def catch_taverley_scorpion(log):
     """Taverley: the dusty key, the dragon corridor, then the wall by the 2 coffins."""
     # Why: a run stopped in Velrak's cell can't route anywhere, the antipoison trip included.

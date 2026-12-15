@@ -72,6 +72,13 @@ def should_freshen_pack(journal, used_slots, already_fresh):
     return journal == 'not_started'
 
 
+def food_redraw_plan(held, banked, target, drawn, redrawn, wanted):
+    """A requested second draw can only replace food already consumed."""
+    if not drawn or redrawn or not wanted:
+        return 0
+    return max(0, min(target - held, banked))
+
+
 def float_draw_plan(held, banked, target, already_drawn):
     """{'qty': to withdraw, 'drawn': whether the float is closed}.
 

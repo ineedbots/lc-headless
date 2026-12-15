@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/elementalworkshop/workshop.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.quests.engine.drop_guard import drop_protected
 from rs2004.reach import find_scene_target
 import _core
 from rs2004 import execution
@@ -546,7 +547,7 @@ def free_slot_for_ore(log):
     ])
 
     food = ([_x for _x in inventory.items() if _is_droppable_food(_x)] or [None])[0]
-    junk = (food if food is not None else ([i for i in inventory.items() if i.id is not None and not (i.id in keep) and any([a.lower() == 'drop' for a in i.actions()])] or [None])[0])
+    junk = (food if food is not None else ([i for i in inventory.items() if i.id is not None and not (i.id in keep) and drop_protected(i.id, 'elemental_workshop') is None and any([a.lower() == 'drop' for a in i.actions()])] or [None])[0])
     if not junk:
         log('inventory full and nothing safe to drop for Elemental ore')
         return

@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/fremenniktrials/index.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.quests.defs.fremenniktrials.warrior import battleground_step
 from rs2004.catalogs.record import Record
 from rs2004.game import skills
 from rs2004.quests.data import quest_record
@@ -29,6 +30,10 @@ def decide(snap):
         return Record({'kind': 'wait', 'reason': 'quest journal not loaded'})
     if snap.journal == 'complete':
         return Record({'kind': 'done'})
+    # Why: every Koschei hit runs `if_close` (`playerhit_n_melee_viking`), so the journal is not read down there, and the fight needs neither the stage nor the bank.
+    arena = battleground_step(snap)
+    if arena:
+        return arena
     stage = (snap.progress.stage if snap.progress is not None else None)
     if stage is None:
         return Record({'kind': 'wait', 'reason': 'quest stage not readable'})

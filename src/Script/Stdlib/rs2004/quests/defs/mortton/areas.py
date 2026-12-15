@@ -3,7 +3,7 @@
 from rs2004.catalogs.record import Record
 from rs2004.geometry import Tile
 
-__all__ = ['SM_QUEST', 'SM_STAGE', 'SM_VARP', 'SM_ID', 'SM_NAME', 'SM_LOC', 'SM_LOC_ID', 'is_temple_wall', 'SM_TILE', 'VARROCK_GENERAL', 'SM_NPC', 'SM_NPC_ID', 'RAZMIRE_STOP', 'ULSQUIRE_STOP', 'in_mortton', 'in_temple_zone']
+__all__ = ['SM_QUEST', 'SM_STAGE', 'SM_VARP', 'SM_ID', 'SM_NAME', 'SM_LOC', 'SM_LOC_ID', 'is_temple_wall', 'SM_TILE', 'VARROCK_GENERAL', 'SM_NPC', 'SM_NPC_ID', 'RAZMIRE_STOP', 'ULSQUIRE_STOP', 'SM_HOUSE', 'in_house', 'in_mortton', 'in_temple_zone']
 
 SM_QUEST = 'Shades of Mortton'
 SM_STAGE = Record({
@@ -121,7 +121,7 @@ SM_TILE = Record({
     'SHELF': Tile(3481, 3279, 0),
     'TABLE': Tile(3482, 3278, 0),
     'VIALS': Tile(3481, 3278, 0),
-    'SINK': Tile(3495, 3289, 0),
+    'SINK': Tile(3496, 3289, 0),
     'DEAD_TREE': Tile(3491, 3289, 0),
     'RAZMIRE': Tile(3489, 3296, 0),
     'ULSQUIRE': Tile(3496, 3289, 0),
@@ -161,6 +161,17 @@ ULSQUIRE_STOP = Record({
     'leash': 6,
     'prefer': ['What can you tell me about that temple?', 'Ok thanks', 'Ok, thanks.'],
 })
+# Why: a walk that only comes within 2 of a villager can end outside his wall, where no path reaches him with the door shut.
+# Why: walls and doors (loc_1530 at 3488,3294 and 3494,3289) are from m54_51; the walker opens a door to reach its inside tile.
+SM_HOUSE = Record({
+    'RAZMIRE': Record({'inside': Tile(3488, 3295, 0), 'min_x': 3487, 'max_x': 3490, 'min_z': 3295, 'max_z': 3297}),
+    'ULSQUIRE': Record({'inside': Tile(3495, 3289, 0), 'min_x': 3495, 'max_x': 3497, 'min_z': 3288, 'max_z': 3291}),
+})
+
+
+def in_house(house, t):
+    """Whether a tile is on the floor inside a villager's walls."""
+    return not not t and t.level == 0 and t.x >= house.min_x and t.x <= house.max_x and t.z >= house.min_z and t.z <= house.max_z
 
 
 def in_mortton(t):

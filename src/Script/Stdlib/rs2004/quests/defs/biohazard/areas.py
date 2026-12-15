@@ -65,7 +65,7 @@ BIO_TILE = Record({
     'LADDER_EAST': Tile(2559, 3267, 0),
     'ROTTEN_APPLES': Tile(2535, 3333, 0),
     'CAULDRON': Tile(2542, 3332, 0),
-    'NURSE_CUPBOARD': Tile(2518, 3275, 0),
+    'NURSE_CUPBOARD': Tile(2517, 3275, 0),
     'HQ_DOOR': Tile(2551, 3320, 0),
     'HQ_INSIDE': Tile(2551, 3321, 0),
     'HQ_UPSTAIRS': Tile(2550, 3326, 1),

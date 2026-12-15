@@ -171,7 +171,7 @@ class Town:
         return made
 
     def npc(self, name, actions=None, id=None, index=1):
-        made = Fake(name=name, id=id, index=index, actions=lambda: actions if actions is not None else ['Talk-to'],
+        made = Fake(name=name, id=id, index=index, tile=lambda: self.at, actions=lambda: actions if actions is not None else ['Talk-to'],
                     distance=lambda: 1, targets_another_player=lambda: False, interact=lambda op: True)
         self.npcs.append(made)
         return made
@@ -556,6 +556,7 @@ def rebuilds_the_temple():
             return Fake(chat=1, main=-1)
         return Fake(chat=-1, main=-1)
     spy_on(reader, 'modals', impl=box)
+    place.hold(379)._fields['actions'] = lambda: ['Eat']
     place.hp = [40, 20]
     place.fighting = True
     original_tick = place.tick
@@ -767,6 +768,7 @@ test('the funeral pyre is lit and the leg waits for it to revert once the reward
 
 def hunts_a_shade():
     place = Town(SM_TILE.TOWN)
+    spy_on(shades.reachability, 'can_reach', impl=lambda tile, adjacent_ok=False, max_steps=None: True)
     remains = place.item(SM_ID.REMAINS, interact=lambda op: False)
     place.walk_ok = False
     expect(run_wait(shades.hunt_shade(place.log))).to_be(False)

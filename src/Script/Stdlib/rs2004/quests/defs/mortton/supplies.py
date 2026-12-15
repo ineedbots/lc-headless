@@ -6,6 +6,7 @@ from rs2004 import execution
 from rs2004.bank import bank
 from rs2004.catalogs.record import Record
 from rs2004.entities import ground_items
+from rs2004.game import game
 from rs2004.items import inventory
 from rs2004.quests.defs.mortton.areas import SM_ID, SM_LOC, SM_LOC_ID, SM_NAME, SM_STAGE, SM_TILE, VARROCK_GENERAL
 from rs2004.quests.exec.prompts import settle_scene, use_on_loc
@@ -258,9 +259,13 @@ def make_ashes(ashes, logs):
 
 
 def fill_vial(log):
-    """Fill an empty vial at the Mort'ton sink."""
+    """Fill an empty vial at the Mort'ton sink, from the one stand its house door can't wall off."""
     before = inventory.count_by_id(SM_ID.VIAL_WATER)
-    return use_on_loc(SM_ID.VIAL_EMPTY, Record({'name': SM_LOC.SINK, 'near': SM_TILE.SINK, 'id': SM_LOC_ID.SINK, 'within': 8}), [], lambda: inventory.count_by_id(SM_ID.VIAL_WATER) > before, log)
+    here = game.tile()
+    if not here or here.x != SM_TILE.SINK.x or here.z != SM_TILE.SINK.z:
+        yield from traversal.walk_resilient(SM_TILE.SINK, radius=0, attempts=3, timeout_ms=180000, log=log)
+    _result15 = yield from use_on_loc(SM_ID.VIAL_EMPTY, Record({'name': SM_LOC.SINK, 'near': SM_TILE.SINK, 'id': SM_LOC_ID.SINK, 'within': 8}), [], lambda: inventory.count_by_id(SM_ID.VIAL_WATER) > before, log)
+    return _result15
 
 
 def recover_pyre_supplies(snap, need_logs, need_oil, need_remains):

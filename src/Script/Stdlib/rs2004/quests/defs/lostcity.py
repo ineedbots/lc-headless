@@ -1,6 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/lostcity.ts (MIT, see thirdparty/rs2b0t)."""
 
 import _core
+from rs2004.quests.engine.drop_guard import drop_protected
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.catalogs.tasks import sustain
@@ -325,7 +326,7 @@ def live_has_dungeon_axe():
 def take_dungeon_axe():
     if inventory.is_full():
         keep = mainland_keep()
-        junk = ([item for item in inventory.items() if item.name is not None and not (item.name.lower() in keep) and any([op.lower() == 'drop' for op in item.actions()])] or [None])[0]
+        junk = ([item for item in inventory.items() if item.name is not None and not (item.name.lower() in keep) and drop_protected(item.id, 'zanaris') is None and any([op.lower() == 'drop' for op in item.actions()])] or [None])[0]
         if junk:
             junk.interact('Drop')
             yield from execution.delay_until(lambda: not inventory.is_full(), 3000)
@@ -372,7 +373,7 @@ def acquire_dungeon_axe(log):
 def chop_branch(log):
     if inventory.is_full():
         keep = mainland_keep()
-        junk = ([item for item in inventory.items() if item.name is not None and not (item.name.lower() in keep) and any([op.lower() == 'drop' for op in item.actions()])] or [None])[0]
+        junk = ([item for item in inventory.items() if item.name is not None and not (item.name.lower() in keep) and drop_protected(item.id, 'zanaris') is None and any([op.lower() == 'drop' for op in item.actions()])] or [None])[0]
         food = (selected_food().lower() if selected_food() is not None else None)
         item = (junk if junk is not None else ((([item for item in inventory.items() if (item.name.lower() if item.name is not None else None) == food and any([op.lower() == 'eat' for op in item.actions()])] or [None])[0] if food else None)))
         if not item or not (item.interact(('Drop' if junk else 'Eat'))):

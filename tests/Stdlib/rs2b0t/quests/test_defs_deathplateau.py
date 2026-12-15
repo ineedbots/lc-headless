@@ -74,7 +74,7 @@ def iron_bar_supply_outcomes():
     expect([step.anchor.x, step.anchor.z, step.anchor.level]).to_equal([3111, 3657, 0])
     expect(step.wait_if_missing).to_be(True)
     s.free_slots = 0
-    expect(decide(s).kind).to_be('deposit')
+    expect(decide(s).kind).to_be('wait')
     s.free_slots = 26
     s.bank_ids = {DEATH_ITEM.IRON_BAR.id: 1}
     step = decide(s)

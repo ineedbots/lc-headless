@@ -430,6 +430,9 @@ class QuestDef:
     def module(self):
         if self._module is None:
             self._module = self._load()
+            if getattr(self._module, 'keep_from_drop', None):
+                from rs2004.quests.engine.drop_guard import protect_from_drop
+                protect_from_drop(self.record.id, self._module.keep_from_drop)
         return self._module
 
 

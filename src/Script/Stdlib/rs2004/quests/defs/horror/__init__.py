@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/horror/index.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.quests.defs.horror.supplies import prayer_kit
 from rs2004 import execution
 from rs2004.tabs import quests
 from rs2004.catalogs.record import Record
@@ -95,10 +96,11 @@ def before_the_door(snap):
 
 
 # Why: the lighthouse, basement and cavern are sealed pockets linked by scripted teleports, and a death drops you on the mainland mid-stage, so every branch starts by locating the pocket.
-def inside(snap, need_light, at_depth):
-    """Route a branch by which sealed pocket the character is in."""
+def inside(snap, need_light, at_depth, fight=None):
+    """Route a branch by which sealed pocket the character is in; `fight` names the cavern fights still ahead, if any."""
     if not sealed_area(snap.tile):
-        short = dungeon_kit(snap, need_light)
+        _v7 = dungeon_kit(snap, need_light)
+        short = (_v7 if _v7 is not None else ((prayer_kit(snap, fight.junior_first) if fight else None)))
         if short:
             return short
         return custom('enter the lighthouse', enter_lighthouse)
@@ -119,7 +121,8 @@ def repair_the_light(snap):
     return inside(snap, True, lambda: step)
 
 
-def reach_the_cavern(snap, at_cavern):
+# Why: the junior's death spawns the mother at once in the cavern, so stage 4 prices both fights, not the junior alone.
+def reach_the_cavern(snap, at_cavern, junior_first=True):
     """Down the ladder, through the strange wall, and on to the juniors."""
 
     def _fn15():
@@ -130,7 +133,7 @@ def reach_the_cavern(snap, at_cavern):
         if in_quest_lighthouse(snap.tile) or (snap.tile is not None and snap.tile.level > 0):
             return custom('descend to the basement', descend_to_basement)
         return custom('enter the lighthouse', enter_lighthouse)
-    return inside(snap, False, _fn15)
+    return inside(snap, False, _fn15, Record({'junior_first': junior_first}))
 
 
 def decide(snap):
@@ -160,9 +163,9 @@ def decide(snap):
     elif stage in [HD_STAGE.ENTERED_LIGHTHOUSE, HD_STAGE.FIXING_LIGHTHOUSE]:
         return repair_the_light(snap)
     elif stage == HD_STAGE.REPAIRED_LIGHTHOUSE:
-        return reach_the_cavern(snap, custom('kill the dagannoth junior', fight_junior))
+        return reach_the_cavern(snap, custom('kill the dagannoth junior', fight_junior), True)
     elif stage == HD_STAGE.DEFEATED_DAGJR:
-        return reach_the_cavern(snap, custom('kill the Dagannoth mother', fight_mother))
+        return reach_the_cavern(snap, custom('kill the Dagannoth mother', fight_mother), False)
     else:
         return Record({'kind': 'done'})
 

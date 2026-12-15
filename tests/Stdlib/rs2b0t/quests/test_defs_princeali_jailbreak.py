@@ -53,7 +53,7 @@ def _fn8():
 
     def _fn10():
         step = source_ropes(at(S.SPOKEN_OSMAN))
-        expect((step.kind if step is not None else None) == 'talk' and step.stop.npc).to_be('Ned')
+        expect(step.name).to_be('ask Ned for a rope')
     test('bought from Ned by dialogue, not from a shop', _fn10)
 
     def _fn11():

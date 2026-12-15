@@ -8,15 +8,17 @@ from rs2004.entities import npcs
 from rs2004.game import game, skills
 from rs2004.items import inventory
 from rs2004.quests.defs.horror.areas import HD_ID, HD_TILE
+from rs2004.quests.defs.horror.prayer import MISSILES_PRAYER_LEVEL, PRAYER_DOSES, should_drink, should_top_up_eat
 from rs2004.quests.defs.horror.supplies import melee_ready, melee_weapon_name
 from rs2004.quests.exec.primitives import drive_dialog
 from rs2004.quests.exec.prompts import settle_scene
+from rs2004.quests.prayer import quest_prayer_state
 from rs2004.quests.prayer import PRAYER_FLOOR, PRAYER_POTION_IDS
 from rs2004.reach import reach
 from rs2004.tabs import prayer
 from rs2004.traversal import traversal
 
-__all__ = ['FORM_ELEMENT', 'RANGED_FORM', 'MELEE_FORM', 'IMMUNE_FORMS', 'MOTHER_IDS', 'spell_tier', 'fight_junior', 'fight_mother']
+__all__ = ['FORM_ELEMENT', 'RANGED_FORM', 'MELEE_FORM', 'IMMUNE_FORMS', 'MOTHER_IDS', 'spell_tier', 'point_upkeep_at', 'fight_junior', 'fight_mother']
 
 MAGIC_TAB = 6
 DAGANNOTH_JR = 1347
@@ -62,6 +64,40 @@ def junior():
     return by_ids([DAGANNOTH_JR])
 
 
+def dose_item():
+    return ([item for item in inventory.items() if any([p.id == item.id for p in PRAYER_DOSES])] or [None])[0]
+
+
+TOP_UP_TRIES = 28
+
+
+# Why: whatever Jossik summons attacks at once, so the bar and the hitpoints are filled from the pack before the talk, not mid-fight.
+def top_up(log):
+    """Drink doses into the bar until one would spill, then eat to near full."""
+    drunk = 0
+    eaten = 0
+    for i in range(TOP_UP_TRIES):
+        dose = dose_item()
+        if prayer.max() >= MISSILES_PRAYER_LEVEL and dose and should_drink(prayer.points(), prayer.max()):
+            before = prayer.points()
+            if not (dose.interact('Drink')):
+                break
+            yield from execution.delay_until_ticks(lambda: prayer.points() > before, 3)
+            drunk += 1
+            continue
+        food = ([item for item in inventory.items() if ('Eat' in item.actions())] or [None])[0]
+        if food and should_top_up_eat(skills.effective('hitpoints'), skills.level('hitpoints')):
+            before = skills.effective('hitpoints')
+            if not (food.interact('Eat')):
+                break
+            yield from execution.delay_until_ticks(lambda: skills.effective('hitpoints') > before, 3)
+            eaten += 1
+            continue
+        break
+    if drunk + eaten > 0:
+        log(f'topped up before Jossik: {drunk} doses, {eaten} bites (prayer {prayer.points()}/{prayer.max()}, ' + f"hp {skills.effective('hitpoints')}/{skills.level('hitpoints')})")
+
+
 # Why: at stage 4 this queues the junior and at stage 5 the mother; neither respawns on its own, so it's how a death resumes.
 def poke_jossik(log):
     """Talk to Jossik to queue the next dagannoth."""
@@ -83,6 +119,19 @@ PROTECT = {
     'melee': Record({'name': 'protect from melee', 'level': 43}),
     'missiles': Record({'name': 'protect from missiles', 'level': 40}),
 }
+
+
+# Why: the shared upkeep (`Sustain` when the loop eats, and the engine between steps) raises the module's declared prayer, which under the mother is the wrong one and drops Missiles.
+def point_upkeep_at(kind):
+    """Point the shared prayer upkeep at the protection this fight holds."""
+    current = quest_prayer_state.current
+    if current and current.protect != kind:
+        _merged3 = {}
+        for _k, _v in (current._fields if isinstance(current, Record) else current).items():
+            _merged3[_k] = _v
+        for _k, _v in {'protect': kind}.items():
+            _merged3[_k] = _v
+        quest_prayer_state.current = Record(_merged3)
 
 
 class Protection:
@@ -134,6 +183,7 @@ def fight_loop(plan, log):
     prayers = Protection(plan.protect)
     if not prayers.usable:
         log(f'prayer below {PROTECT[plan.protect].level} — the {plan.what} will land hits this fight')
+    point_upkeep_at(plan.protect)
     # Prayer first, tab second. Whatever is already attacking doesn't wait for an interface.
     yield from prayers.hold()
     # The spellbook root is only walkable once its tab is built, so open it before the first form change.
@@ -175,6 +225,7 @@ def _fight_rounds(plan, prayers, state, log):
         last_tick = now
         target = plan.target()
         if not target:
+            yield from top_up(log)
             poked = yield from poke_jossik(log)
             if not poked:
                 return False
@@ -239,7 +290,7 @@ def fight_junior(log):
     # It takes damage from anything, so a wielded weapon beats a spell: no cast delay, no runes, no 5-tick cap.
     melee = melee_ready()
     log((f'meleeing the junior with the {melee_weapon_name()}' if melee else f'no melee weapon wielded — casting Wind {tier} at the junior'))
-    _result6 = yield from fight_loop(Record({
+    _result7 = yield from fight_loop(Record({
         'what': 'dagannoth junior',
         'target': junior,
         'melee': lambda *_args: melee,
@@ -250,7 +301,7 @@ def fight_junior(log):
         'handover': 'missiles',
         'guard': 3000,
     }), log)
-    return _result6
+    return _result7
 
 
 def _mother_won():
@@ -274,7 +325,7 @@ def fight_mother(log):
         if not form and not (npc.id in IMMUNE_FORMS):
             log(f'unexpected dagannoth form {npc.id}')
         return (f'{form} {tier}' if form else None)
-    _result7 = yield from fight_loop(Record({
+    _result8 = yield from fight_loop(Record({
         'what': 'Dagannoth mother',
         'target': mother,
         'melee': lambda npc: melee and npc.id == MELEE_FORM,
@@ -284,4 +335,4 @@ def fight_mother(log):
         'protect': 'missiles',
         'guard': 6000,
     }), log)
-    return _result7
+    return _result8

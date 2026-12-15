@@ -2,16 +2,18 @@
 
 from rs2004 import execution
 from rs2004.catalogs.record import Record
+from rs2004.dialogue import chat_dialog
 from rs2004.game import game
 from rs2004.items import inventory
 from rs2004.messages import game_messages
 from rs2004.quests.defs.fremenniktrials.areas import FT_ID, FT_LOC, FT_TILE, MANNI, in_longhall
 from rs2004.quests.defs.fremenniktrials.supplies import gather_coins, gather_tinderbox, held_id, talk_until, walk_to
 from rs2004.quests.engine.types import has_flag
+from rs2004.quests.exec.primitives import drive_dialog
 from rs2004.quests.exec.prompts import drive_until, settle_scene
 from rs2004.reach import reach
 
-__all__ = ['reveller_step']
+__all__ = ['manni_caught_swap', 'reveller_step']
 
 KEG_PRICE = 250
 BEER_PRICE = 100
@@ -20,6 +22,17 @@ CONTEST_WON = "completed the Revellers' trial"
 
 def holding(id):
     return inventory.count_by_id(id) > 0
+
+
+# Why: the firecracker in the pipe is the `viking_firecracker_placed` bit, which the client never sees, so once it leaves the pack this latch is the only record of it.
+# Why: the latch is process state; a fresh session draws another Beer and firecracker, which costs a trip and nothing else.
+firecracker_placed = False
+
+
+# Why: `[opheldu,viking_low_alcahol_beerkeg]` refuses a swap with this line only when the bit is clear; a swap that did not take for any other reason leaves the firecracker in the pipe.
+def manni_caught_swap(texts):
+    """Whether the chat on screen is Manni catching a swap with no distraction placed."""
+    return any([('cheating my test' in text.lower()) for text in texts])
 
 
 # Why: the contest is unwinnable straight, `viking_reveller_drinkcontest` only concedes when the `keg_lowalc` bit is set.
@@ -38,7 +51,7 @@ def reveller_step(snap):
         _v1 = gather_coins(snap, KEG_PRICE)
         return (_v1 if _v1 is not None else Record({'kind': 'custom', 'name': 'buy a low alcohol keg (250gp)', 'run': buy_low_alcohol_keg}))
     # Why: this order follows the road: the keg and beer in the Forester's Arms, then Catherby, then the workman on the bridge north of it, then Rellekka.
-    cracker = held_id(snap, FT_ID.FIRECRACKER) > 0 or held_id(snap, FT_ID.FIRECRACKER_LIT) > 0
+    cracker = firecracker_placed or held_id(snap, FT_ID.FIRECRACKER) > 0 or held_id(snap, FT_ID.FIRECRACKER_LIT) > 0
     if not cracker and not ('beer' in snap.inv):
         _v2 = gather_coins(snap, BEER_PRICE)
         return (_v2 if _v2 is not None else Record({'kind': 'custom', 'name': "buy a beer at the Forester's Arms", 'run': buy_beer}))
@@ -70,6 +83,7 @@ def buy_beer(log):
 
 
 def swap_keg(log):
+    global firecracker_placed
     if not holding(FT_ID.FIRECRACKER_LIT) and holding(FT_ID.FIRECRACKER):
         _w3 = yield from walk_to(FT_TILE.PIPE_STAND, 1, log)
         if not (_w3):
@@ -90,6 +104,7 @@ def swap_keg(log):
         if status != 'done':
             return False
         yield from drive_until(lambda: not holding(FT_ID.FIRECRACKER_LIT), [], log, 10000)
+        firecracker_placed = not holding(FT_ID.FIRECRACKER_LIT)
     _w5 = yield from walk_to(FT_TILE.LONGHALL, 2, log)
     if not (_w5):
         return False
@@ -101,12 +116,22 @@ def swap_keg(log):
     low_alcohol = ([i for i in inventory.items() if i.id == FT_ID.LOW_ALCOHOL_KEG] or [None])[0]
     if not keg or not low_alcohol:
         return False
+    # Why: the pipe ends on the player's own chat line, and a dialogue left open swallows the keg's use.
+    if chat_dialog.is_open():
+        yield from drive_dialog([], log)
     if not (keg.use_on(low_alcohol)):
         return False
-    swapped = yield from execution.delay_until(lambda: not holding(FT_ID.LOW_ALCOHOL_KEG), 8000)
-    if not swapped:
-        log('Manni refused the swap — the firecracker never reached the pipe')
-    return swapped
+    _w6 = yield from execution.delay_until(lambda: not holding(FT_ID.LOW_ALCOHOL_KEG) or manni_caught_swap(chat_dialog.texts()), 8000)
+    swapped = _w6 and not holding(FT_ID.LOW_ALCOHOL_KEG)
+    if swapped:
+        return True
+    if manni_caught_swap(chat_dialog.texts()):
+        log('Manni caught the swap — the firecracker is not in the pipe')
+        firecracker_placed = False
+    else:
+        log('the keg swap did not take and Manni said nothing — the firecracker stays placed, swapping again')
+    yield from drive_dialog([], log)
+    return False
 
 
 # Why: the contest is a chain of `p_delay`s with the chat shut between beats, which outlasts driveDialog's own gap.

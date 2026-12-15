@@ -149,6 +149,31 @@ def talk_in_cell(log):
     return _result9
 
 
+def take_dusty_key_from_floor(log):
+    """A dusty key an earlier talk dropped on the cell floor, taken up."""
+    key = ground_items.query().where(lambda g: g.id == SC_ID.DUSTY_KEY).within(4).nearest()
+    if not key or not (key.interact('Take')):
+        return False
+    log('scorpcatcher: taking the dusty key off the cell floor')
+    _result10 = yield from execution.delay_until(lambda: held_id(SC_ID.DUSTY_KEY) > 0, DOOR_MS)
+    return _result10
+
+
+# Why: Velrak's `inv_add` on a full pack drops the key under the account, and the next talk, seeing none held, drops another.
+# Why: the jail key is spent once inside, since the cell opens from within with a plain Open.
+def make_key_room(log):
+    """One free slot for Velrak's key (or one he dropped): the jail key dropped, else a food eaten."""
+    if inventory.free() > 0:
+        return True
+    jail_key = ([item for item in inventory.items() if item.id == SC_ID.JAIL_KEY] or [None])[0]
+    spare = (jail_key if jail_key is not None else ([item for item in inventory.items() if ('Eat' in item.actions())] or [None])[0])
+    if not spare or not (spare.interact(('Drop' if jail_key else 'Eat'))):
+        log("scorpcatcher: no free slot for Velrak's dusty key, and no jail key or food to make one")
+        return False
+    _result11 = yield from execution.delay_until(lambda: inventory.free() > 0, DOOR_MS)
+    return _result11
+
+
 def fetch_dusty_key(log):
     """Velrak's cell: kill the Jailer for his key, unlock the door, and take the dusty key off him."""
     if held_id(SC_ID.DUSTY_KEY) > 0:
@@ -157,11 +182,11 @@ def fetch_dusty_key(log):
         _w10 = yield from walk_to(SC_TILE.JAIL_DOOR, 1, log)
         if not (_w10):
             return False
-        _c11 = held_id(SC_ID.JAIL_KEY) == 0
-        if _c11:
+        _c13 = held_id(SC_ID.JAIL_KEY) == 0
+        if _c13:
             _w12 = yield from kill_jailer(log)
-            _c11 = not (_w12)
-        if _c11:
+            _c13 = not (_w12)
+        if _c13:
             return False
         _w13 = yield from walk_to(SC_TILE.JAIL_DOOR, 0, log)
         if not (_w13):
@@ -171,10 +196,22 @@ def fetch_dusty_key(log):
         if not (_w14):
             return False
         yield from settle_scene()
-    _w15 = yield from talk_in_cell(log)
-    if not (_w15):
+    _w17 = yield from make_key_room(log)
+    if not (_w17):
         return False
-    got = yield from execution.delay_until(lambda: held_id(SC_ID.DUSTY_KEY) > 0, DOOR_MS)
+    _w19 = yield from take_dusty_key_from_floor(log)
+    _c18 = not (_w19)
+    if _c18:
+        _w20 = yield from talk_in_cell(log)
+        _c18 = not (_w20)
+    if _c18:
+        return False
+    _w22 = yield from execution.delay_until(lambda: held_id(SC_ID.DUSTY_KEY) > 0, DOOR_MS)
+    _c21 = _w22
+    if not _c21:
+        _w23 = yield from take_dusty_key_from_floor(log)
+        _c21 = _w23
+    got = _c21
     if not got:
         log('scorpcatcher: Velrak handed over no dusty key')
         return False
@@ -235,8 +272,8 @@ def enter_deep_dungeon(log):
         return False
     yield from dragon_guard(True, log)
     log('scorpcatcher: unlocking the deep dungeon gate')
-    _result20 = yield from unlock_with_key(SC_ID.DUSTY_KEY, SC_ID.DEEP_GATE, in_deep_dungeon, 'deep dungeon gate', log)
-    return _result20
+    _result28 = yield from unlock_with_key(SC_ID.DUSTY_KEY, SC_ID.DEEP_GATE, in_deep_dungeon, 'deep dungeon gate', log)
+    return _result28
 
 
 # Why: the walker would path back out through this gate on its own, but one refused Open blacklists it for the session, and the way out is then gone.

@@ -9,12 +9,13 @@ from rs2004.traversal import traversal
 from rs2004.quests.engine.types import banked_id, held_id
 from rs2004.quests.exec.garlic import GARLIC, take_garlic
 from rs2004.quests.exec.prompts import held_id as live_held_id, settle_scene
+from rs2004.quests.food import quest_food
 from rs2004.quests.defs.fishingcontest.areas import FC_ID, FC_TILE, HARRY_SHOP, nearest_spade, RED_VINE_LOCS
 from rs2004.quests.defs.fishingcontest.contest import claim_pass
 from rs2004.quests.engine.types import QuestModule, QuestProgress
 from rs2004.quests.data import quest_record
 
-__all__ = ['ITEM', 'ENTRY_FEE', 'WORM_TARGET', 'source_pass', 'source_garlic', 'source_rod', 'source_spade', 'source_fee', 'source_worms']
+__all__ = ['ITEM', 'ENTRY_FEE', 'WORM_TARGET', 'TOOLS', 'room_for_one', 'source_pass', 'source_garlic', 'source_rod', 'source_spade', 'source_fee', 'source_worms']
 
 ITEM = Record({
     'PASS': 'Fishing pass',
@@ -30,6 +31,25 @@ WORM_TARGET = 5
 ROD_GP = 60
 COIN_TRIP = 200
 DIG_MS = 10000
+TOOLS = [
+    'fishing pass',
+    'garlic',
+    'fishing rod',
+    'spade',
+    'red vine worm',
+    'fishing trophy',
+    'raw giant carp',
+    'coins',
+]
+
+
+# Why: the dwarf's `inv_add` of a pass, start or spare, ignores a full pack, so the talk said "there you go" and nothing arrived.
+def room_for_one(snap):
+    """One free slot before a giver, banked down to the quest's tools and the food float; null when one is free."""
+    if ((snap.free_slots if snap.free_slots is not None else 28)) > 0:
+        return None
+    food = (quest_food.name.lower() if quest_food.name is not None else None)
+    return Record({'kind': 'deposit', 'keep': list(TOOLS) + list((([food] if food else [])))})
 
 
 def from_bank(snap, id, name, qty):
@@ -43,6 +63,7 @@ def source_pass(snap):
     if held_id(snap, FC_ID.PASS) > 0:
         return None
     _v1 = from_bank(snap, FC_ID.PASS, ITEM.PASS, 1)
+    _v2 = (_v1 if _v1 is not None else room_for_one(snap))
     return (_v1 if _v1 is not None else Record({'kind': 'custom', 'name': 'ask the dwarf for another competition pass', 'run': claim_pass}))
 
 
@@ -83,8 +104,10 @@ def source_worms(snap, need):
     banked = from_bank(snap, FC_ID.RED_VINE_WORM, ITEM.WORM, WORM_TARGET - held)
     if banked:
         return banked
+    # Why: `dig_red_vine` adds a worm only into a free slot or onto a held stack; a refused dig would read as an unreachable vine.
     _v6 = source_spade(snap)
-    return (_v6 if _v6 is not None else Record({
+    _v8 = (_v6 if _v6 is not None else ((room_for_one(snap) if held == 0 else None)))
+    return (_v8 if _v8 is not None else Record({
         'kind': 'custom',
         'name': f'dig {WORM_TARGET - held} red vine worm(s)',
         'run': lambda log: dig_worms(WORM_TARGET, log),

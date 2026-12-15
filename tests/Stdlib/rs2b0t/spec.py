@@ -503,7 +503,8 @@ class Scene:
         return True
         yield
 
-    def _walk(self, dest, radius=0, attempts=0, timeout_ms=0, log=None, avoid_zones=None):
+    def _walk(self, dest, radius=2, attempts=None, timeout_ms=None, scene_radius=None, max_budget=None,
+              use_teleport_catalog=None, policy=None, bank_item_counts=None, avoid_zones=None, log=None):
         self.walks.append(dest)
         if not self.walk_ok or dest in self.no_walk:
             return False

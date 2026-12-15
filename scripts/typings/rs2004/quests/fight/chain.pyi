@@ -1,0 +1,3 @@
+from typing import Any
+
+def fight_chain(foes: Any, fighter: Any, hp: int, max_hp: int, bites: Any, first_foe_hp: Any = None, casts: Any = None, melee_after_casts: Any = None, eat_line: Any = None, extra: Any = None, protect_extra: Any = None, prayer: Any = None) -> Any: ...

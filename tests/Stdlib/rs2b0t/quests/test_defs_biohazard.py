@@ -254,8 +254,8 @@ def _fn29():
     test('with room in the pack the distillator is handed over', _fn39)
 
     def _fn40():
-        expect(name(decide(snapshot({'stage': BIO_STAGE.FOUND_DISTILLATOR, 'tile': HQ})))).to_be("search the crate for Elena's distillator")
-    test('a lost distillator is looked for in the crate again', _fn40)
+        expect(name(decide(snapshot({'stage': BIO_STAGE.FOUND_DISTILLATOR, 'tile': HQ})))).to_be("search the nurse's cupboard for a doctors' gown")
+    test('a lost distillator needs the disguise before searching the crate', _fn40)
 
 
 describe('biohazard decide — West Ardougne', _fn29)

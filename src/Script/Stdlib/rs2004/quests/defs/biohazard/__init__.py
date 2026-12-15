@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/biohazard/index.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.quests.engine.types import quest_step
 from rs2004.catalogs.record import Record
 from rs2004.quests.data import quest_record
 from rs2004.quests.engine.types import QuestModule
@@ -55,7 +56,7 @@ def pigeon_step(snap):
     return (_v3 if _v3 is not None else custom("take a pigeon cage from behind Jerico's house", take_pigeons))
 
 
-def distillator_step(snap, area):
+def distillator_step(snap, area, stage):
     """Everything the mourner headquarters leg needs, in the order the building demands it."""
     if owned(snap, BIO_ITEM.DOCTOR_GOWN) == 0:
         return in_west(area, custom("search the nurse's cupboard for a doctors' gown", take_doctor_gown))
@@ -65,15 +66,19 @@ def distillator_step(snap, area):
         return (on_mainland(area, gown) if gown else Record({'kind': 'wait', 'reason': "the doctors' gown is nowhere the bot can reach"}))
     if held(snap, BIO_ITEM.MOURNER_KEY) == 0:
         key = reclaim(snap, BIO_ITEM.MOURNER_KEY)
-        return (on_mainland(area, key) if key else in_west(area, custom('take the key off the sick mourner', take_mourner_key)))
+        if key:
+            return on_mainland(area, key)
+        # Why: mourner.rs2 only lets the sick mourner talk, and so drop his key, at stage 6, so a later key is one the pack or bank already holds.
+        return (in_west(area, custom('take the key off the sick mourner', take_mourner_key)) if stage == BIO_STAGE.POISONED_STEW else quest_step('wait', reason='the gate key is in neither the pack nor the bank, and the sick mourner gives none after stage 6'))
     return in_west(area, custom("search the crate for Elena's distillator", search_the_crate))
 
 
 # Why: Elena returns four items individually under `inv_freespace > 1`, requiring five free slots for all of them.
-def return_distillator_step(snap, area):
+# Why: the crate gives a second distillator at stage 7 while `~obj_gettotal(distillator)` is 0, but behind the same gown-locked door and keyed gate as the first, so a lost one runs the whole headquarters leg again.
+def return_distillator_step(snap, area, stage):
     if held(snap, BIO_ITEM.DISTILLATOR) == 0:
-        banked = reclaim(snap, BIO_ITEM.DISTILLATOR)
-        return (banked if banked is not None else in_west(area, custom("search the crate for Elena's distillator", search_the_crate)))
+        _v4 = reclaim(snap, BIO_ITEM.DISTILLATOR)
+        return (_v4 if _v4 is not None else distillator_step(snap, area, stage))
     _v4 = tidy(snap, HANDBACK_SLOTS)
     return on_mainland(area, (_v4 if _v4 is not None else custom('hand Elena her distillator', hand_over_distillator)))
 
@@ -110,11 +115,11 @@ def outside(name, errand):
 
     def _fn7(log):
         _w9 = yield from leave_quarter(log)
-        _c8 = (_w9)
-        if not (_c8):
-            return _c8
-        _result10 = yield from errand(log)
-        return _result10
+        _c9 = (_w9)
+        if not (_c9):
+            return _c9
+        _result11 = yield from errand(log)
+        return _result11
     return custom(name, _fn7)
 
 
@@ -156,9 +161,9 @@ def stage_step(snap, area, stage):
             return in_west(area, custom('take the rotten apples in West Ardougne', take_rotten_apples))
         return in_west(area, custom("poison the mourners' stew", poison_the_stew))
     elif stage == BIO_STAGE.POISONED_STEW:
-        return distillator_step(snap, area)
+        return distillator_step(snap, area, stage)
     elif stage == BIO_STAGE.FOUND_DISTILLATOR:
-        return return_distillator_step(snap, area)
+        return return_distillator_step(snap, area, stage)
     elif stage == BIO_STAGE.GIVEN_DISTILLATOR:
         _v13 = reagent_step(snap, area)
         return (_v13 if _v13 is not None else on_mainland(area, custom('ask the chemist for touch paper', get_touch_paper)))

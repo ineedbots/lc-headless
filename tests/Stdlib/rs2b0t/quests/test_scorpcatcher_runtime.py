@@ -105,6 +105,7 @@ class Taverley:
         spy_on(chat_dialog, 'texts', impl=lambda: self.texts)
         spy_on(game, 'tile', impl=lambda: self.at)
         spy_on(inventory, 'items', impl=lambda: self.pack)
+        spy_on(inventory, 'free', impl=lambda: 28 - len(self.pack))
         spy_on(inventory, 'count', impl=lambda name: sum([item.count for item in self.pack if item.name == name]))
         spy_on(locs, 'query', impl=querying(lambda: self.locs))
         spy_on(npcs, 'query', impl=querying(lambda: self.npcs))

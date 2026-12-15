@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/fishingcontest/index.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.quests.defs.fishingcontest.supplies import room_for_one, TOOLS
 from rs2004.catalogs.record import Record
 from rs2004.quests.data import QUESTS
 from rs2004.quests.engine.types import banked_id, held_id
@@ -31,6 +32,7 @@ def decide(snap):
     if stage == FC_STAGE.NOT_STARTED:
         _v1 = source_garlic(snap)
         _v2 = (_v1 if _v1 is not None else source_spade(snap))
+        _v3 = (_v2 if _v2 is not None else room_for_one(snap))
         return (_v2 if _v2 is not None else Record({'kind': 'custom', 'name': 'ask the Mountain Dwarf for the competition pass', 'run': start_quest}))
     elif stage == FC_STAGE.STARTED:
         _v3 = source_pass(snap)
@@ -67,16 +69,7 @@ fishingcontest = QuestModule(**{
     'resume_at': in_compound,
     'bank': 'nearest',
     'food': 8,
-    'tools': [
-    'fishing pass',
-    'garlic',
-    'fishing rod',
-    'spade',
-    'red vine worm',
-    'fishing trophy',
-    'raw giant carp',
-    'coins',
-],
+    'tools': TOOLS,
     'sustain': Record({'foods': ['Lobster', 'Swordfish', 'Tuna'], 'eat_below_hp': 0.5}),
     'read_stage': read_fishing_contest_stage,
     'warn_readiness': lambda: 'Fishing Contest walks over White Wolf Mountain — its level 64 and 73 wolves stay aggressive below 146 combat',

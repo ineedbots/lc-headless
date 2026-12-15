@@ -210,6 +210,13 @@ def _withdraw(step, log):
     if not opened:
         return False
     ok = True
+    if step.room:
+        from rs2004.quests.exec.room import room_for_withdraw
+        result = yield from room_for_withdraw(step, log)
+        if not result.ok:
+            if not step.leave_open:
+                yield from modals.close()
+            return False
     for it in step.items:
         id = it.get('id')
         if id is None:
@@ -234,6 +241,8 @@ def _deposit(step, log):
     exact = step.exact_keep
 
     def unkept(name, id):
+        if step.shed and id in step.shed:
+            return True
         if id in keep_ids:
             return False
         n = name.lower()
@@ -262,6 +271,10 @@ def _deposit(step, log):
             ok = yield from execution.delay_until(lambda: side_count(cap.id) < before, 3000)
             if ok:
                 ok = yield from bank.backpack_ready(log=log)
+    if ok and step.room and step.room_keep:
+        from rs2004.quests.exec.room import deposit_for_room
+        result = yield from deposit_for_room(step.room, step.room_keep, log)
+        ok = result.ok
     if not ok:
         log('deposit: backpack contents did not confirm the deposit')
     if not step.leave_open:
@@ -333,6 +346,10 @@ def _mine_rock(step, log):
 def execute_step(step, hops, log):
     """Runs the step, walking across hops where a walk needs them. True when it worked. Use with yield from."""
     kind = step.kind
+    if kind == 'fight':
+        from rs2004.quests.exec.fight import run_fight_step
+        won = yield from run_fight_step(step, log)
+        return won
     if kind == 'talk':
         reached = yield from goto_npc(step.stop, hops, log)
         if not reached:

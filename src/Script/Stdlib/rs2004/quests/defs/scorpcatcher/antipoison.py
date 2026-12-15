@@ -23,7 +23,7 @@ def poison_mark():
     return game_messages.mark()
 
 
-# Why: best-effort; the quest has always finished without a cure, so an empty shop or short purse runs the corridor uncured.
+# Why: a fallback for a run restarted underground; above ground `taverleySupplies` has already put a dose in the pack.
 def stock_antipoison(log):
     """Cross to Musa Point for a dose before the dungeon."""
     if held_dose() is not None:

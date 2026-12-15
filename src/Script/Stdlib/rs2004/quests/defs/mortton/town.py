@@ -9,9 +9,9 @@ from rs2004.catalogs.record import Record
 from rs2004.dialogue import chat_dialog, modals
 from rs2004.entities import ground_items, npcs
 from rs2004.execution import event_signal
-from rs2004.game import reader
+from rs2004.game import game, reader
 from rs2004.items import inventory
-from rs2004.quests.defs.mortton.areas import SM_ID, SM_LOC, SM_LOC_ID, SM_NAME, SM_NPC, SM_TILE
+from rs2004.quests.defs.mortton.areas import SM_HOUSE, SM_ID, SM_LOC, SM_LOC_ID, SM_NAME, SM_NPC, SM_TILE, in_house
 from rs2004.quests.defs.mortton.supplies import perm_serum_vial_id, serum_vial_id
 from rs2004.quests.exec.prompts import prompt_loc, settle_scene
 from rs2004.reach import reach
@@ -71,6 +71,21 @@ def drive_once(script, log):
     return not chat_dialog.is_open()
 
 
+HOUSE_OF = {SM_NPC.RAZMIRE: SM_HOUSE.RAZMIRE, SM_NPC.ULSQUIRE: SM_HOUSE.ULSQUIRE}
+
+
+def enter_house(house, log):
+    """Walk onto the floor inside a villager's walls, through his door; false when the walk ended outside."""
+    if in_house(house, game.tile()):
+        return True
+    yield from traversal.walk_resilient(house.inside, radius=0, attempts=3, timeout_ms=180000, log=log)
+    here = game.tile()
+    if in_house(house, here):
+        return True
+    log(f"the house behind ({house.inside.x},{house.inside.z}) was not entered from {(f'({here.x},{here.z})' if here else 'nowhere')}")
+    return False
+
+
 def villager(cured, afflicted):
     """Either face of a villager: afflicted, or cured for a couple of minutes by a dose of serum."""
     return npcs.query().where(lambda n: n.name == cured or n.name == afflicted).within(12).nearest()
@@ -81,8 +96,15 @@ def villager(cured, afflicted):
 def talk_villager(cured, afflicted, anchor, script, log):
     """Talk to a villager, spending a dose of serum first only if he has gone back to gibberish."""
     yield from modals.close_if_open()
-    _w1 = yield from traversal.walk_resilient(anchor, radius=2, attempts=3, timeout_ms=180000, log=log)
-    if not (_w1):
+    house = HOUSE_OF.get(cured)
+    if house:
+        _w5 = yield from enter_house(house, log)
+        _c4 = _w5
+    else:
+        _w6 = yield from traversal.walk_resilient(anchor, radius=2, attempts=3, timeout_ms=180000, log=log)
+        _c4 = _w6
+    arrived = _c4
+    if not arrived:
         return False
     yield from settle_scene()
     if npcs.query().name(cured).within(12).nearest():
@@ -294,8 +316,8 @@ def shop_at_razmire(order):
             log(f'no room for the order — {inventory.free()} free, {slots_wanted(order)} wanted')
             return False
         yield from modals.close_if_open()
-        _w16 = yield from traversal.walk_resilient(SM_TILE.RAZMIRE, radius=2, attempts=3, timeout_ms=180000, log=log)
-        if not (_w16):
+        _w21 = yield from enter_house(SM_HOUSE.RAZMIRE, log)
+        if not (_w21):
             return False
         scene_value = order
         def find_target():

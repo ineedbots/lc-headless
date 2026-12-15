@@ -156,6 +156,16 @@ const write = (name: string, value: unknown) => {
 if (!fs.existsSync(outDir)) {
     fs.mkdirSync(outDir, { recursive: true });
 }
+// rs2b0t 9db30740. Both Castle Wars waiting rooms exit through the portal to the lobby.
+for (const [locId, x, z] of [[4389, 2374, 9486], [4390, 2424, 9529]]) {
+    if (!edges.some(edge => (edge as { locId?: number }).locId === locId && (edge as { action?: string }).action === 'Exit')) {
+        edges.push({
+            kind: 'portal', from: { x, z: z - 1, level: 0 }, to: { x: 2441, z: 3090, level: 0 },
+            cost: edgeCostForKind('portal'), locName: 'Portal', action: 'Exit', locX: x, locZ: z, locId,
+            toTile: { x: 2441, z: 3090 }, acceptAnyLanding: true
+        });
+    }
+}
 write('edges.json', edges);
 write('teleports.json', [...SPELL_TELEPORTS, ...JEWELLERY_TELEPORTS]);
 // Crossings rs2b0t's table lacks, found live on the 289 engine.

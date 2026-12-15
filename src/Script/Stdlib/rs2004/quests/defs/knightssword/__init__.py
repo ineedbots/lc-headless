@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/knightssword/index.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.quests.engine.types import quest_step
 from rs2004.catalogs.record import Record
 from rs2004.game import skills
 from rs2004.quests.food import FOOD_FLOAT, quest_food
@@ -33,6 +34,18 @@ def sword_step(snap):
             'items': [{'name': KS_NAME.BLURITE_SWORD, 'qty': 1, 'id': KS_ID.BLURITE_SWORD}],
         })
     return None
+
+
+# Why: `search_cupboard` gives nothing while the bank holds a portrait, so a banked one has to come out first; one account searched 60 times without it.
+def portrait_step(snap):
+    """Thurgo with a held portrait, a banked one withdrawn, else Sir Vyvin's cupboard."""
+    if held_id(snap, KS_ID.PORTRAIT) > 0:
+        return talk(THURGO)
+    if not snap.bank_known:
+        return Record({'kind': 'scan_bank'})
+    if banked_id(snap, KS_ID.PORTRAIT) > 0:
+        return Record({'kind': 'withdraw', 'items': [Record({'name': KS_NAME.PORTRAIT, 'qty': 1, 'id': KS_ID.PORTRAIT})]})
+    return quest_step('custom', name='take the portrait', run=fetch_portrait)
 
 
 def materials(snap, mining_level, smithing_level):
@@ -92,7 +105,7 @@ def decide_at(snap, mining_level, smithing_level):
     elif stage == KS_STAGE.SPOKEN_THURGO:
         return talk(SQUIRE)
     elif stage == KS_STAGE.LOOKING_PORTRAIT:
-        return (talk(THURGO) if held_id(snap, KS_ID.PORTRAIT) > 0 else Record({'kind': 'custom', 'name': 'take the portrait', 'run': fetch_portrait}))
+        return portrait_step(snap)
     elif stage == KS_STAGE.LOOKING_BLURITE:
         return materials(snap, mining_level, smithing_level)
     else:

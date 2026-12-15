@@ -13,7 +13,7 @@ from rs2004.quests.food import quest_food
 from rs2004.quests.prayer import PRAYER_POTION
 from rs2004.quests.weapons import best_held, best_banked, MELEE_WEAPONS
 from rs2004.quests.armour import armour_choice
-from rs2004.quests.exec.primitives import goto_npc, open_dialogue, talk_through
+from rs2004.quests.exec.primitives import goto_npc, open_dialogue, talk_through, talk_strict
 from rs2004.quests.defs.dragonslayer.areas import DS_ID, DS_ITEM, DS_LOC, DS_NPC, SHIP_PRICE, SHIP_REPAIR, WORMBRAIN_PRICE
 from rs2004.quests.defs.dragonslayer.journal import DRAGON_STAGE, describe_journal, read_dragon_progress
 from rs2004.quests.defs.dragonslayer.maze import MazeRun, held_by_id, in_maze, leave_maze, loot_chest, maze_scene_loaded
@@ -65,6 +65,7 @@ NED_HIRE = Record({
 ],
 })
 NED_ABOARD = Record({'npc': 'Ned', 'anchor': DS_NPC.NED_ABOARD, 'leash': 8, 'prefer': ['Yep lets go!']})
+NED_AGAIN = Record({'npc': 'Ned', 'anchor': DS_NPC.NED, 'leash': 6, 'prefer': ['Can you take me to Crandor again?']})
 ORACLE_DOOR_ITEMS = [DS_ID.MIND_BOMB, DS_ID.UNFIRED_BOWL, DS_ID.LOBSTER_POT, DS_ID.SILK]
 # Why: oziach.rs2 lines 100/107/124/131/138 each move the quest on: the rune-plate chain sets %dragonquest = spoken_to_oziach, the first piece hands over melzarkey, the second sets %dragon_oracle, the third %dragon_goblin, the shield %dragon_shield.
 # Why: none of those varps are client-readable and the journal can't be read with a dialogue open, so goals are judged on what he says, which is distinct per branch.
@@ -384,8 +385,9 @@ def in_crandor_dungeon(t):
     return not not t and t.x >= 2810 and t.x <= 2880 and t.z >= 9600 and t.z <= 9670
 
 
+# Why: the north shore runs past z 3300 (a skeleton spawns at 2834,3305), and a box ending there sent an account standing at 2827,3301 off to the Karamja wall.
 def on_crandor_surface(t):
-    return not not t and t.x >= 2810 and t.x <= 2880 and t.z >= 3225 and t.z <= 3300
+    return not not t and t.x >= 2810 and t.x <= 2880 and t.z >= 3225 and t.z <= 3320
 
 
 def on_crandor(t):
@@ -393,6 +395,7 @@ def on_crandor(t):
 
 
 shortcut_opened = False
+ned_rehired = False
 
 
 # Why: one loc on the Crandor row serves both directions, matched by tile since every other wall down here is called "Wall" too.
@@ -476,6 +479,9 @@ def unlock_shortcut(log):
     """Open the Karamja wall from the Crandor side and come straight back."""
     wall = DS_LOC.CRANDOR_SECRET_DOOR
     here = game.tile()
+    # Why: the sail that landed us here cleared %dragon_ned_hired (dragonslayer_ned.rs2), so a later voyage hires him again.
+    global ned_rehired
+    ned_rehired = False
     # Already through: walking back proves the shortcut is open, and it's the same walk a death makes later.
     if here and here.z >= 9000 and not in_crandor_dungeon(here):
         shortcut_opened = yield from cross_secret_wall(log)
@@ -495,7 +501,10 @@ def unlock_shortcut(log):
     if not (_w49):
         return False
     # Landing on the Karamja row proves %dragon_wall took. The next pass walks back in.
-    yield from execution.delay_until(lambda: (((game.tile().z if game.tile() is not None else None) if (game.tile().z if game.tile() is not None else None) is not None else 9999)) < wall.z, 8000)
+    # Why: noted here too, so a lagging journal read cannot send the bot from the Karamja row back to the ship.
+    _w52 = yield from execution.delay_until(lambda: (((game.tile().z if game.tile() is not None else None) if (game.tile().z if game.tile() is not None else None) is not None else 9999)) < wall.z, 8000)
+    if _w52:
+        shortcut_opened = True
     return False
 
 
@@ -608,6 +617,80 @@ def leave_crandor(log):
 
 def custom(name, run):
     return (Record({'kind': 'custom', 'name': name, 'run': run}))
+
+
+def rehire_ned(log):
+    """Ask Ned in Draynor for a second voyage; true once he agreed."""
+    _w69 = yield from goto_npc(NED_AGAIN, [], log)
+    if not (_w69):
+        return False
+    # Why: talkStrict fails on a menu without the voyage option, so true means "Can you take me to Crandor again?" was picked.
+    global ned_rehired
+    ned_rehired = yield from talk_strict(NED_AGAIN.npc, NED_AGAIN.prefer, log)
+    return ned_rehired
+
+
+# Why: lady_lumbridge.rs2 dragonshipladdertop leads to Ned's deck (level 3) only with the hull patched and Ned hired, and to the mended hold (level 2) otherwise.
+def climb_to_ned_deck(log):
+    """Down the deck ladder to Ned; landing in a hold instead means he is not hired."""
+    here = game.tile()
+    if here and here.level >= 3:
+        return True
+    if in_ship_hold(here):
+        # From the hold, leaveShip only climbs the ladder up to the deck.
+        _w70 = yield from leave_ship(log)
+        if not (_w70):
+            return False
+    _w71 = yield from go_below_decks(log)
+    if not (_w71):
+        return False
+    here = game.tile()
+    if not here or here.level < 3:
+        log('the ladder led to the hold, not to Ned: he is not hired for this voyage')
+        global ned_rehired
+        ned_rehired = False
+        return False
+    return True
+
+
+# Why: the first voyage sets %dragonquestvar back to 0 (dragonslayer_ned.rs2), so the hull wants patching again, and the journal's "repaired" line tracks it.
+def sail_again_leg(tile, patched, kit_held, rehired):
+    """The next leg of a second voyage, for stage 9 off Crandor with the secret wall still shut. `patched` is the journal's repaired-hull line, `kitHeld` whether the pack holds planks, nails and hammer, `rehired` whether Ned agreed again."""
+    if aboard(tile):
+        if tile.level >= 3:
+            return 'sail'
+        if not patched:
+            return ('patch' if kit_held else 'ashore')
+        return ('ned-deck' if rehired else 'ashore')
+    if not rehired:
+        return 'rehire'
+    if not patched:
+        return ('patch' if kit_held else 'hull')
+    return 'ned-deck'
+
+
+# Why: crandor.rs2 opens the Karamja side of the wall only once %dragon_wall is set from Crandor, so without it the ship is the only way back.
+def sail_again(snap, tile):
+    """The step for the second voyage."""
+    errand = hull_errand(snap)
+    leg = sail_again_leg(tile, has_flag(snap.progress, 'ship-repaired'), errand is None, ned_rehired)
+    # Crandor is one-way, so the shield and food go aboard with the bot.
+    if not aboard(tile) and (leg == 'patch' or leg == 'ned-deck'):
+        gear = gear_up(snap)
+        if gear:
+            return gear
+    if leg == 'sail':
+        return Record({'kind': 'talk', 'stop': NED_ABOARD})
+    elif leg == 'patch':
+        return custom('patch the Lady Lumbridge again: the voyage opened the hull', repair_ship)
+    elif leg == 'hull':
+        return (errand if errand is not None else custom('patch the Lady Lumbridge again: the voyage opened the hull', repair_ship))
+    elif leg == 'ashore':
+        return custom('go ashore', leave_ship)
+    elif leg == 'rehire':
+        return custom('hire Ned again: the secret wall opens only from Crandor', rehire_ned)
+    elif leg == 'ned-deck':
+        return custom("down to Ned's deck for Crandor again", climb_to_ned_deck)
 
 
 def where(snap, id):
@@ -748,6 +831,64 @@ def stock(snap, wants):
     return short[0].source(snap, short[0].need)
 
 
+def map_pieces(snap):
+    if not anywhere(snap, DS_ID.MAP_MELZAR):
+        melee = combat_gear(snap, not in_maze(snap.tile))
+        if melee:
+            return melee
+        if not in_maze(snap.tile):
+            potions = combat_potions(snap)
+            if potions:
+                return potions
+        food = quest_food.name
+        if food and not in_maze(snap.tile):
+            held = snap.inv.get(food.lower(), 0)
+            banked = (snap.bank or {}).get(food.lower(), 0)
+            space = snap.free_slots if snap.free_slots is not None else 28
+            draw = min(MAZE_FOOD - held, banked, space)
+            if draw > 0:
+                return Record({'kind': 'withdraw', 'items': [{'name': food, 'qty': draw}]})
+        return custom("Melzar's Maze", lambda log: maze.step(log))
+    if not anywhere(snap, DS_ID.MAP_ORACLE):
+        # Why: asking her sets dragon_oracle to 2, which is what prints the rhyme, and going through her door sets it to 3, which stops printing it.
+        # Why: the journal flag therefore goes out again the moment the door is used and cannot gate this on its own.
+        # Why: holding all four charms is the honest test, as the door eats them, and standing past it is the one place their absence proves nothing.
+        if not in_oracle_chest_room(snap.tile):
+            charms = stock(snap, ORACLE_CHARMS)
+            if charms:
+                return charms
+            if not has_flag(snap.progress, 'asked-oracle'):
+                return Record({'kind': 'talk', 'stop': ORACLE})
+        return custom('the chest under Ice Mountain', oracle_chest)
+    if not anywhere(snap, DS_ID.MAP_WORMBRAIN):
+        short = coins_short(snap, WORMBRAIN_PRICE)
+        if short:
+            return short
+        return custom('buy the map piece from Wormbrain', buy_map_from_wormbrain)
+    return custom('join the map pieces', combine_map)
+
+
+def gather_map_again(snap):
+    """The map legs run again for a map lost after stage 2; the bank is known by the time this is asked."""
+    if in_oracle_chest_room(snap.tile) and held_id(snap, DS_ID.MAP_ORACLE) > 0:
+        return custom('leave the oracle chest room', lambda log: open_oracle_magic_door(log, False))
+    if in_maze(snap.tile) and anywhere(snap, DS_ID.MAP_MELZAR):
+        return custom("walk out of Melzar's Maze", leave_maze)
+    if not anywhere(snap, DS_ID.MAP_MELZAR):
+        key = where(snap, DS_ID.MAZE_KEY)
+        if key == 'banked':
+            return Record({
+                'kind': 'withdraw',
+                'items': [Record({'name': DS_ITEM.MAZE_KEY, 'qty': 1, 'id': DS_ID.MAZE_KEY})],
+            })
+        if key == 'nowhere':
+            return custom(f'Oziach for another maze key — {describe_journal()}', talk_oziach)
+    banked = banked_pieces(snap)
+    if len(banked) > 0:
+        return Record({'kind': 'withdraw', 'items': banked})
+    return map_pieces(snap)
+
+
 def hire_ned(snap):
     if aboard(snap.tile):
         return custom('go ashore', leave_ship)
@@ -756,6 +897,8 @@ def hire_ned(snap):
             return Record({'kind': 'scan_bank'})
         if banked_id(snap, DS_ID.MAP) > 0:
             return Record({'kind': 'withdraw', 'items': [{'name': DS_ITEM.MAP, 'id': DS_ID.MAP, 'qty': 1}]})
+        if not anywhere(snap, DS_ID.MAP):
+            return gather_map_again(snap)
     return Record({'kind': 'talk', 'stop': NED_HIRE})
 
 
@@ -853,40 +996,7 @@ def decide(snap):
         if len(banked) > 0 and not held_by_id(DS_ID.MAP):
             return Record({'kind': 'withdraw', 'items': banked})
         if not anywhere(snap, DS_ID.MAP):
-            if not anywhere(snap, DS_ID.MAP_MELZAR):
-                melee = combat_gear(snap, not in_maze(snap.tile))
-                if melee:
-                    return melee
-                if not in_maze(snap.tile):
-                    potions = combat_potions(snap)
-                    if potions:
-                        return potions
-                food = quest_food.name
-                if food and not in_maze(snap.tile):
-                    held = snap.inv.get(food.lower(), 0)
-                    banked = (snap.bank or {}).get(food.lower(), 0)
-                    space = snap.free_slots if snap.free_slots is not None else 28
-                    draw = min(MAZE_FOOD - held, banked, space)
-                    if draw > 0:
-                        return Record({'kind': 'withdraw', 'items': [{'name': food, 'qty': draw}]})
-                return custom("Melzar's Maze", lambda log: maze.step(log))
-            if not anywhere(snap, DS_ID.MAP_ORACLE):
-                # Why: asking her sets dragon_oracle to 2, which is what prints the rhyme, and going through her door sets it to 3, which stops printing it.
-                # Why: the journal flag therefore goes out again the moment the door is used and cannot gate this on its own.
-                # Why: holding all four charms is the honest test, as the door eats them, and standing past it is the one place their absence proves nothing.
-                if not in_oracle_chest_room(snap.tile):
-                    charms = stock(snap, ORACLE_CHARMS)
-                    if charms:
-                        return charms
-                    if not has_flag(snap.progress, 'asked-oracle'):
-                        return Record({'kind': 'talk', 'stop': ORACLE})
-                return custom('the chest under Ice Mountain', oracle_chest)
-            if not anywhere(snap, DS_ID.MAP_WORMBRAIN):
-                short = coins_short(snap, WORMBRAIN_PRICE)
-                if short:
-                    return short
-                return custom('buy the map piece from Wormbrain', buy_map_from_wormbrain)
-            return custom('join the map pieces', combine_map)
+            return map_pieces(snap)
         # Then the shield, on the way past Lumbridge to the docks.
         if not has_flag(snap.progress, 'has-shield') and not anywhere(snap, DS_ID.SHIELD):
             return Record({'kind': 'talk', 'stop': DUKE})
@@ -915,6 +1025,10 @@ def decide(snap):
             if fare:
                 return fare
         return custom('board the Lady Lumbridge', board_for_crandor)
+    # Why: off the island with the wall never opened from Crandor, the passage leg could only walk to the shut Karamja side, so the ship sails again.
+    passage_open = has_flag(snap.progress, 'secret-passage') or shortcut_opened
+    if snap.tile and not on_crandor(snap.tile) and not passage_open:
+        return sail_again(snap, snap.tile)
     # Why: off the island at this stage means she killed us; the re-stock includes boat fare since the navigator prunes Pay-fare crossings it can't afford.
     if not on_crandor(snap.tile):
         gear = gear_up(snap)
@@ -924,7 +1038,7 @@ def decide(snap):
         if fare:
             return fare
     # Without the way back in, a death against Elvarg ends the run.
-    if not has_flag(snap.progress, 'secret-passage') and not shortcut_opened:
+    if not passage_open:
         return custom('open the secret passage out of Crandor', unlock_shortcut)
     return custom('kill Elvarg', kill_elvarg)
 
