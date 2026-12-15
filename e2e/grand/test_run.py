@@ -1,10 +1,13 @@
 """Grand orchestration must gate execution and fail closed on partial evidence."""
 
+import ast
+from collections import Counter
 import contextlib
 import importlib.util
 import io
 import json
 from pathlib import Path
+import runpy
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -16,6 +19,27 @@ spec.loader.exec_module(grand)
 
 
 class GrandRunTests(unittest.TestCase):
+    def test_every_aioquester_quest_has_a_grand_case(self):
+        registry = grand.REPO / 'src/Script/Stdlib/rs2004/quests/defs/__init__.py'
+        assignments = {node.targets[0].id: node.value for node in ast.parse(registry.read_text(encoding='utf-8')).body
+                       if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)}
+        order = ast.literal_eval(assignments['ORDER'])
+        ported = {ast.literal_eval(key): ast.literal_eval(value.elts[0])
+                  for key, value in zip(assignments['_PORTED'].keys, assignments['_PORTED'].values)}
+        supported = {ported[name] for name in order if name in ported}
+        cases = Counter()
+        for phase in grand.PHASES:
+            entry = grand.REPO / ('e2e/phase' + phase) / ('individual.py' if phase == '16' else 'run.py')
+            with patch.object(grand.sys, 'path', list(grand.sys.path)):
+                suite = runpy.run_path(str(entry))['SUITE']
+            cases.update(suite['cases'].values())
+        self.assertEqual(set(cases), supported,
+                         'Keep grand.PHASES and the individual E2E cases aligned with AIOQuester QUEST_DEFS.')
+        expected = Counter({quest: 1 for quest in supported})
+        for quest in ['blackarmgang', 'hero']:
+            expected[quest] += 1
+        self.assertEqual(cases, expected, 'Only Arrav and Hero require two cases for their opposite gangs.')
+
     def arguments(self, root):
         binary = root / 'source-client'
         binary.write_bytes(b'fake binary')
