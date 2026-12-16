@@ -248,6 +248,8 @@ the dusty-key gate. Later catch legs and recovery use this exit even when a late
 cage update advances the quest before the Taverley leg finishes.
 The secret-room check includes its north-east recess at `z=9799` while keeping
 the outside wall stand separate.
+If the monastery catch fails beside its open upstairs door, it closes that
+specific door, waits for the scene update, then repositions and retries once.
 
 The phase-17c modules are registered too:
 

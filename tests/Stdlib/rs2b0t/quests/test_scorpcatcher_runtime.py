@@ -678,6 +678,58 @@ def cages():
 test('a scorpion is caged by id, and the cage id changing proves the catch', cages)
 
 
+def monastery_door_recovery():
+    world = Taverley(Tile(3058, 3487, 1))
+    world.hold(CAGE_ID.AB)
+    world.npcs = [scorpion(world, 'c', Tile(3058, 3486, 1), 1)]
+    attempts = []
+
+    def catch(target):
+        attempts.append(target)
+        if not world.locs:
+            world.pack = [Fake(id=CAGE_ID.FULL)]
+        return True
+
+    world.pack[0]._fields['use_on'] = catch
+
+    def close(op):
+        expect(op).to_be('Close')
+        world.locs = []
+        return True
+
+    leaf = Fake(id=1531, tile=lambda: Tile(3058, 3486, 1), actions=lambda: ['Close'], distance=lambda: 1, interact=close)
+    world.locs = [leaf]
+    expect(run_wait(legs.cage_scorpion('c', world.log))).to_be(True)
+    expect(len(attempts)).to_be(2)
+    expect(len(world.walks)).to_be(2)
+    expect(world.logged('closing the monastery door')).to_be(True)
+
+
+test('a blocked monastery catch closes its open door and walks again before retrying', monastery_door_recovery)
+
+
+def monastery_door_failure():
+    world = Taverley(Tile(3058, 3487, 1))
+    world.hold(CAGE_ID.AB)
+    world.npcs = [scorpion(world, 'c', Tile(3058, 3486, 1), 1)]
+    leaf = Fake(id=1531, tile=lambda: Tile(3059, 3486, 1), actions=lambda: ['Close'], distance=lambda: 1, interact=lambda op: False)
+    world.locs = [leaf]
+    expect(run_wait(legs.cage_scorpion('c', world.log))).to_be(False)
+    expect(world.logged('closing the monastery door')).to_be(False)
+    leaf._fields['tile'] = lambda: Tile(3058, 3486, 1)
+    expect(run_wait(legs.cage_scorpion('c', world.log))).to_be(False)
+    leaf._fields['interact'] = lambda op: True
+    expect(run_wait(legs.cage_scorpion('c', world.log))).to_be(False)
+    # An acknowledged close permits only one further catch, even if it fails.
+    leaf._fields['interact'] = lambda op: world.locs.clear() is None
+    before = len(world.walks)
+    expect(run_wait(legs.cage_scorpion('c', world.log))).to_be(False)
+    expect(len(world.walks) - before).to_be(2)
+
+
+test('monastery recovery ignores other doors and stops on refused or unacknowledged closure', monastery_door_failure)
+
+
 def outpost():
     world = Taverley()
     left = spy_on(legs, 'leave_deep_dungeon', impl=lambda log: result(False))

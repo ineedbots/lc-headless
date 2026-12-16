@@ -7,6 +7,7 @@ from rs2004 import execution
 from rs2004.dialogue import chat_dialog
 from rs2004.entities import locs, npcs
 from rs2004.game import game
+from rs2004.geometry import Tile
 from rs2004.items import inventory
 from rs2004.quests.barcrawl.run_barcrawl import ensure_barcrawl
 from rs2004.quests.defs.scorpcatcher.antipoison import cure_poison, poison_mark, stock_antipoison
@@ -72,6 +73,31 @@ def held_cage_id():
 
 # Why: all 3 scorpions render "Kharid Scorpion" and the cage's own name never changes, so both sides of the use are addressed by id.
 def cage_scorpion(key, log):
+    caught = yield from cage_once(key, log)
+    if caught or key != 'c':
+        return caught
+
+    # The open leaf blocks the narrow strip beside the upstairs monastery door.
+    # Restrict recovery to this leaf; closing unrelated doors can trap us outside.
+    def open_leaf():
+        return locs.query().where(lambda loc: loc.id == 1531 and loc.tile() == Tile(3058, 3486, 1)).action('Close').within(3).nearest()
+
+    leaf = open_leaf()
+    if not leaf:
+        return False
+    log('scorpcatcher: closing the monastery door to free the scorpion')
+    if not leaf.interact('Close'):
+        return False
+    closed = yield from execution.delay_until(lambda: open_leaf() is None, 4000)
+    if not closed:
+        return False
+    yield from settle_scene()
+    # Re-query and walk again: both the door and the scorpion can have moved.
+    caught = yield from cage_once(key, log)
+    return caught
+
+
+def cage_once(key, log):
     cage_id = held_cage_id()
     if cage_id is None:
         log('scorpcatcher: no scorpion cage in the pack to catch with')
