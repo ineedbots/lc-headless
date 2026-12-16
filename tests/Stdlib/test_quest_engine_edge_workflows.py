@@ -1,6 +1,5 @@
 """Quest orchestration handles modal cleanup, provisioning, death and safe completion."""
 
-import rs2004.quests.engine.quest_engine as engine
 from rs2004.quests.engine.types import QuestModule, QuestSnapshot, QuestPrayer, quest_step
 from rs2004.quests.types import QuestRecord, QuestItem
 from helpers import FakeModule
@@ -27,6 +26,8 @@ class EngineWorld(QuestWorld):
             picked_ids=lambda: self.picked, note_state=lambda *a: self.states.append(a), finish=self.finishes.append)
 
     def __enter__(self):
+        # Keep the quest registry import out of the fixture module's loading watchdog window.
+        import rs2004.quests.engine.quest_engine as engine
         QuestWorld.__enter__(self)
         self.install(engine)
         self.patch(engine, 'QUESTS', [self.record])
@@ -69,6 +70,7 @@ def test_engine_cleans_leftover_modal_and_yields_to_events_and_open_bank():
 
 
 def test_engine_drained_queue_and_missing_definition_report_a_concrete_reason():
+    import rs2004.quests.engine.quest_engine as engine
     with EngineWorld() as w:
         w.picked = set()
         w.run(w.bot.execute())
@@ -96,6 +98,7 @@ def test_engine_announces_readiness_observes_failed_step_and_reuses_verbose_subl
 
 
 def test_engine_finished_quest_retreats_before_clearing_its_latches():
+    import rs2004.quests.engine.quest_engine as engine
     with EngineWorld() as w:
         w.status = 'complete'
         w.bot.running_id = 'test'
@@ -113,6 +116,7 @@ def test_engine_finished_quest_retreats_before_clearing_its_latches():
 
 
 def test_engine_freshens_new_quest_pack_and_bounded_failed_bank_trips():
+    import rs2004.quests.engine.quest_engine as engine
     for success in [True, False]:
         with EngineWorld() as w:
             w.status = 'not_started'
@@ -127,6 +131,7 @@ def test_engine_freshens_new_quest_pack_and_bounded_failed_bank_trips():
 
 
 def test_engine_provision_draws_food_and_prayer_once_and_blocks_missing_gatherer():
+    import rs2004.quests.engine.quest_engine as engine
     with EngineWorld() as w:
         w.bot._bank_known = True
         w.bot._last_bank_counts = {'lobster': 20, engine.PRAYER_POTION.lower(): 4}
@@ -146,6 +151,7 @@ def test_engine_provision_draws_food_and_prayer_once_and_blocks_missing_gatherer
 
 
 def test_engine_death_without_active_step_and_with_observer_clears_provisioning():
+    import rs2004.quests.engine.quest_engine as engine
     with EngineWorld() as w:
         w.death = True
         assert w.run(w.bot._recover_death_if_pending())
@@ -159,6 +165,7 @@ def test_engine_death_without_active_step_and_with_observer_clears_provisioning(
 
 
 def test_engine_step_descriptions_include_targets_and_quantities():
+    import rs2004.quests.engine.quest_engine as engine
     cases = [(quest_step('talk', stop=FakeModule(npc='Doric')), 'Doric'),
         (quest_step('grab_ground', item='Egg'), 'Egg'), (quest_step('pick_loc', op='Pick', loc='Onion'), 'Onion'),
         (quest_step('use_on', item='Key', target='Door'), 'Door'), (quest_step('equip', item='Sword'), 'Sword'),
