@@ -246,6 +246,8 @@ before collecting the jail key, so delayed loot does not restart the dungeon leg
 Its dungeon exit leaves Velrak's cell or searches the secret wall before approaching
 the dusty-key gate. Later catch legs and recovery use this exit even when a late
 cage update advances the quest before the Taverley leg finishes.
+The secret-room check includes its north-east recess at `z=9799` while keeping
+the outside wall stand separate.
 
 The phase-17c modules are registered too:
 
@@ -351,7 +353,7 @@ Each keeps rs2b0t's package. Elemental Workshop, Digsite Quest, Family Crest and
 The live run added these departures from rs2b0t:
 
 - **Elemental Workshop** approaches the keyed wall from its south face and requires the exact inside stand south of the stairs before climbing. A visible staircase after a failed approach does not trigger a climb. Supply searches target the three quest crate ids and approach each crate before waiting for its reward; cramped packs leave to bank junk before collecting more materials.
-- **Family Crest** runs food and prayer upkeep every tick while waiting for perfect gold, and uses melee protection against attackers along the mine route. It kills whatever else is hitting the account before it casts at Chronozon, since the lair is single-way and the server refuses the cast otherwise.
+- **Family Crest** runs food and prayer upkeep every tick while waiting for perfect gold, and uses melee protection against attackers along the mine route. It kills whatever else is hitting the account before it casts at Chronozon, since the lair is single-way and the server refuses the cast otherwise. If Chronozon is not visible, it approaches his chamber before waiting for a respawn; that bounded wait runs upkeep and yields to events or displacement.
 - **Horror from the Deep**
     - Its fights own protection prayer: melee for the junior, missiles for the mother. Shared quest upkeep does not replace that protection.
     - A failed or empty food check does not suppress attacks for the rest of the fight.

@@ -299,7 +299,10 @@ def leave_deep_dungeon(log):
 
 def in_secret_room():
     at = here()
-    return at is not None and at.level == 0 and at.x >= 2874 and at.x <= 2880 and at.z >= 9793 and at.z <= 9798
+    if at is None or at.level != 0 or at.x < 2874 or at.x > 2880 or at.z < 9793:
+        return False
+    # The north-east recess reaches z=9799; the wall's outside stand at (2875,9799) does not.
+    return at.z <= 9798 or (at.z == 9799 and at.x >= 2876)
 
 
 # Why: the wall teleports and `check_axis` reads which side we're on, so the same Search works both ways.

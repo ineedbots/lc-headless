@@ -453,7 +453,11 @@ def resumed_secret_room_exit():
     from rs2004.quests.defs.scorpcatcher.areas import SC_STAGE
     from rs2004.quests.engine.stranded import pocket_at
     from rs2004.quests.engine.types import QuestProgress, QuestSnapshot
-    world = Taverley(SECRET)
+    world = Taverley(Tile(2880, 9799, 0))
+    expect(dungeon.in_secret_room()).to_be(True)
+    world.at = SC_TILE.SECRET_WALL
+    expect(dungeon.in_secret_room()).to_be(False)
+    world.at = Tile(2880, 9799, 0)
     # The cage update arrives after the catch timed out, so selection advances while still inside.
     world.hold(CAGE_ID.AB)
     snap = QuestSnapshot(journal='in_progress', inv_ids={CAGE_ID.AB: 1},

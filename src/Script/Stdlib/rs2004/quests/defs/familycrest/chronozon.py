@@ -152,7 +152,8 @@ def walk_to_chronozon(log):
     """Walk to Chronozon's chamber, waiting out a respawn."""
     if in_chronozon_lair(game.tile()) and chronozon():
         return True
-    _c1 = not in_chronozon_lair(game.tile())
+    at = game.tile()
+    _c1 = at is None or at.level != FC_NPC.CHRONOZON.level or at.distance_to(FC_NPC.CHRONOZON) > 4
     if _c1:
         _w2 = yield from traversal.walk_resilient(FC_NPC.CHRONOZON, radius=4, attempts=5, timeout_ms=300000, log=log)
         _c1 = not (_w2)
@@ -162,8 +163,15 @@ def walk_to_chronozon(log):
     if chronozon():
         return True
     log('Chronozon is not in the scene — waiting for the respawn')
-    _result3 = yield from execution.delay_until(lambda: chronozon() is not None, 60000)
-    return _result3
+    deadline = _core.step_time() + 60000
+    while _core.step_time() < deadline:
+        if event_signal.pending() or not in_chronozon_lair(game.tile()):
+            return False
+        yield from sustain.run()
+        if chronozon():
+            return True
+        yield from execution.delay_ticks(1)
+    return False
 
 
 # Why: killing it before all 4 blasts land is harmless, `ai_queue3` heals it to full and sets it back on you, so the loop never guards its damage output.
