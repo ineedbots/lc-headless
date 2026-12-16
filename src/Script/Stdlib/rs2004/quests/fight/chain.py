@@ -28,7 +28,8 @@ def fight_chain(foes, fighter, hp, max_hp, bites, first_foe_hp=None, casts=None,
     bites = list(bites)
     pack_bites = len(bites)
     _v1 = (casts.runes if casts is not None else None)
-    runes = {k: v for k, v in _v1.items()} if _v1 else {}
+    stock = _v1._fields if isinstance(_v1, Record) else _v1
+    runes = {k: v for k, v in stock.items()} if stock else {}
     for i, foe in enumerate(foes):
         def fits():
             return ([_i for _i, heal in enumerate(bites) if hp + heal <= max_hp] or [-1])[0]

@@ -61,9 +61,9 @@ def decision_key(step):
     elif step.kind == 'scan_bank':
         return 'scan_bank'
     elif step.kind == 'withdraw':
-        return f"withdraw|{','.join([f'{(item.id if item.id is not None else item.name)}x{item.qty}' for item in step.items])}"
+        return 'withdraw|' + ','.join([str(item.get('id') or item.get('name')) + 'x' + str(item.get('qty')) for item in step.items])
     elif step.kind == 'deposit':
-        return f"deposit|{','.join(step.keep)}|{','.join(((step.keep_ids if step.keep_ids is not None else [])))}"
+        return f"deposit|{','.join(step.keep)}|{','.join([str(id) for id in (step.keep_ids or [])])}"
     elif step.kind == 'mine_rock':
         return f'mine|{step.rock}|{step.item}|{step.qty}'
     elif step.kind == 'buy':

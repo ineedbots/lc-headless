@@ -119,6 +119,49 @@ def world():
     return scene, host, runner, module, reset
 
 
+def resumed_draws_and_losses():
+    from rs2004.quests.exec import fight
+    scene, host, runner, module, reset = world()
+    spy_on(host, 'food_item', returns='Lobster')
+    runner._bank_known = True
+    runner._last_bank_counts = {'lobster': 10}
+    runner._food_drawn.add('cook')
+    module.food = 8
+    module.food_again = lambda snap: True
+    snap = QuestSnapshot(inv={'lobster': 2}, inv_ids={}, bank_ids={}, bank_known=True, free_slots=2)
+    step = runner._prepare_draw(module, 'cook', snap, quest_step('wait', reason='hungry'))
+    expect(step.items[0]['qty']).to_be(6)
+    runner._note_draw('cook', step, True, snap)
+    expect('cook' in runner._food_redrawn).to_be(True)
+    module.food_again = None
+    module.tool_ids = [12]
+    draw = Record({'kind': 'withdraw', 'kit': engine.BANKED_DRAW_KIT, 'items': [Record({'id': 12, 'qty': 1})]})
+    spy_on(engine, 'draw_banked_quest_items', returns=draw)
+    step = runner._prepare_draw(module, 'cook', snap, quest_step('wait', reason='key'))
+    expect(step.bank).to_be(engine.PROVISION_BANK)
+    runner._note_draw('cook', step, True, snap)
+    expect(runner._banked_draws['cook'][12]).to_be(1)
+    runner._note_draw('cook', step, False, snap)
+    expect('cook' in runner._failed_draws).to_be(True)
+    deposit = quest_step('deposit', room=28, reason='room')
+    scene.item(1, 'Key')
+    runner._note_draw('cook', deposit, True, snap)
+    again = runner._prepare_draw(module, 'cook', snap.with_fields({'inv_ids': {1: 1}}), deposit)
+    expect(again.kind).to_be('wait')
+    module.tool_ids = []
+    spy_on(engine, 'escape_draw', returns=draw)
+    step = runner._prepare_draw(module, 'cook', snap, quest_step('fight', npc='Man', escape='always'))
+    expect(step).to_be(draw)
+    expect(runner._escape_draws['cook']).to_be(1)
+    spy_on(fight, 'take_lost_fight', returns='teleported away')
+    expect(runner._fight_ended('cook', module, 'fight', False)).to_be(False)
+    expect(runner._fight_ended('cook', module, 'fight', True)).to_be(True)
+    expect(runner.running_id).to_be_null()
+
+
+test('resumed quests cap supply redraws, remember unhelpful deposits and cool down repeated lost fights', resumed_draws_and_losses)
+
+
 def preparation_cycle():
     scene, host, runner, module, reset = world()
     runner._preparation = Record({'id': 'cook', 'request': Record({}), 'reset': reset, 'phase': 'bank', 'tries': 0})
