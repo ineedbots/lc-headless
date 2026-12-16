@@ -14,7 +14,7 @@ from rs2004.quests.defs.elementalworkshop.areas import PICKAXES
 from rs2004.quests.defs.horror.areas import ARCHERY_SHOP, GENERAL_SHOP, HD_ID, HD_ITEM, HD_LOC, HD_TILE, RUNE_SHOP, SWORD_SHOP
 from rs2004.quests.defs.horror.prayer import MAX_FIGHT_DOSES, count_doses, dose_draw, doses_for, fight_prayer_need
 from rs2004.quests.exec.prompts import use_on_loc
-from rs2004.quests.food import FOOD_FLOAT, quest_food
+from rs2004.quests.food import quest_food
 from rs2004.quests.gear import quest_loadout
 from rs2004.quests.prayer import PRAYER_POTION_IDS
 from rs2004.quests.weapons import banked_pickaxe, live_best_weapon
@@ -25,9 +25,10 @@ __all__ = ['PLANKS_NEEDED', 'NAILS_NEEDED', 'held_id', 'banked_id', 'food_want',
 COIN_FLOAT = 20000
 COIN_LOW = 2000
 SHOP_GP = 1500
-# Why: the dungeon load is 15 slots before food (coins, hammer, pickaxe, key, tinderbox, dagger, arrows, 6 rune stacks, tar, glass) and the quest ends by pushing a casket into the pack, so leave the last slot free.
-FOOD_TARGET = FOOD_FLOAT
-FOOD_LOW = 4
+# Bank the spent bridge tools before loading ten food and four potion bottles.
+# This leaves a slot for the casket even before the lighthouse supplies are used.
+FOOD_TARGET = 10
+FOOD_LOW = FOOD_TARGET
 TRAVEL_FOOD = 4
 PLANKS_NEEDED = 2
 NAILS_NEEDED = 8
@@ -45,7 +46,7 @@ RUNES = [
 # Why: bank-only, since the Magic Guild (66 magic) and the Mage Arena are the only shops that stock it; a bank without law falls back to walking.
 LAW_RUNES = 60
 LAW_LOW = math.ceil(LAW_RUNES / 3)
-PRAYER_DOSES = 3
+PRAYER_DOSES = 4
 PRAYER_POTION_NAMES = {2434: 'Prayer potion(4)', 139: 'Prayer potion(3)', 141: 'Prayer potion(2)', 143: 'Prayer potion(1)'}
 
 
@@ -112,8 +113,9 @@ def _kept(name, keep):
 
 # Why: the nails leg leaves ore and gems behind, and a queue resumed after another quest carries that quest's pack; rs2b0t asks the bank for what a full pack can't take, until the quest parks.
 def make_room(snap, stage):
-    """With a full pack, bank what this stage has no use for; null with room, or when everything carried is wanted."""
-    if (snap.free_slots if snap.free_slots is not None else 28) > 0 or not snap.bank_known:
+    """Bank spent bridge supplies before the dungeon load, or clear a full pack."""
+    spent_bridge = stage >= 2 and any([_kept(name, PAST_THE_BRIDGE) for name in snap.inv.keys()])
+    if ((snap.free_slots if snap.free_slots is not None else 28) > 0 and not spent_bridge) or not snap.bank_known:
         return None
     keep = list(HORROR_TOOLS) if stage < 2 else [name for name in HORROR_TOOLS if name not in PAST_THE_BRIDGE]
     keep += ['prayer potion', 'law rune']

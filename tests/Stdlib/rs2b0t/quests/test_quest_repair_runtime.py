@@ -53,6 +53,33 @@ def horror_prayer():
 test('Horror calculates both fights and draws partial prayer flasks before full ones without hiding a shortfall', horror_prayer)
 
 
+def horror_combat_supplies():
+    from rs2004.quests.defs.horror import supplies
+    from rs2004.quests.food import quest_food
+    stub(quest_food, name='Lobster')
+    snap = snapshot(inv={'lobster': 4}, inv_ids={supplies.HD_ID.COINS: 20000}, free_slots=10)
+    food = supplies.food_want(snap, 2)
+    expect(supplies.kit(snap, food).items).to_equal([{'name': 'Lobster', 'qty': 6}])
+    snap.inv['lobster'] = 10
+    expect(supplies.kit(snap, supplies.food_want(snap, 2))).to_be_null()
+    snap.inv = {'lobster': 4, 'bronze pickaxe': 1, 'hammer': 1}
+    step = supplies.make_room(snap, 2)
+    expect(step.kind).to_be('deposit')
+    expect('hammer' in step.keep).to_be(False)
+    expect('pickaxe' in step.keep).to_be(False)
+    expect('lobster' in step.keep).to_be(True)
+    expect('prayer potion' in step.keep).to_be(True)
+    expect(supplies.make_room(snap, 1)).to_be_null()
+    snap.inv_ids[139] = 3
+    snap.bank_ids = {139: 100}
+    expect(supplies.prayer_potions(snap).items).to_equal([{'name': 'Prayer potion(3)', 'qty': 1, 'id': 139}])
+    snap.inv_ids[139] = 4
+    expect(supplies.prayer_potions(snap)).to_be_null()
+
+
+test('Horror replaces four travel lobsters with ten and banks spent tools for four prayer bottles', horror_combat_supplies)
+
+
 def horror_upkeep_target():
     from rs2004.quests.defs.horror import fight
     state = fight.quest_prayer_state

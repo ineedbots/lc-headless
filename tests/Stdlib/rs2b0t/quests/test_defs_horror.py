@@ -463,7 +463,7 @@ def _food_fits_the_pack():
     expect(make_room(carrying.with_fields({'inv': {'iron ore': 5, 'lobster': 3}}), HD_STAGE.STARTED)).to_be_null()
     nothing_spare = carrying.with_fields({'inv': {'air rune': 300, 'lobster': 3}})
     expect(make_room(nothing_spare, HD_STAGE.ENTERED_LIGHTHOUSE)).to_be_null()
-    expect(make_room(carrying.with_fields({'free_slots': 1}), HD_STAGE.ENTERED_LIGHTHOUSE)).to_be_null()
+    expect(make_room(carrying.with_fields({'free_slots': 1}), HD_STAGE.ENTERED_LIGHTHOUSE).kind).to_be('deposit')
 
 
 test('a full pack banks its leftovers for food and never asks for more than fits', _food_fits_the_pack)
@@ -473,8 +473,8 @@ def _draws_prayer_doses():
     banked = snap().with_fields({'bank_ids': {2434: 10}, 'bank_known': True})
     step = prayer_potions(banked)
     expect(step.items[0]['id']).to_be(2434)
-    expect(step.items[0]['qty']).to_be(3)
-    held = banked.with_fields({'inv_ids': {2434: 3}})
+    expect(step.items[0]['qty']).to_be(4)
+    held = banked.with_fields({'inv_ids': {2434: 4}})
     expect(prayer_potions(held)).to_be_null()
     expect(prayer_potions(snap().with_fields({'bank_ids': {}, 'bank_known': True}))).to_be_null()
 
