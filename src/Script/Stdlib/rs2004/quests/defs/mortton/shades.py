@@ -58,13 +58,20 @@ def hunt_shade(log):
         return True
     shade = target()
     if not shade:
-        _w3 = yield from traversal.walk_resilient(SM_TILE.TOWN, radius=4, attempts=3, timeout_ms=180000, log=log)
-        if not (_w3):
-            return False
-        yield from settle_scene()
-        shade = target()
+        # Shades can gather at the temple, beyond the town centre's loaded NPC range.
+        for anchor in [SM_TILE.TOWN, SM_TILE.TEMPLE_DOOR]:
+            if event_signal.pending():
+                return False
+            yield from sustain.run()
+            walked = yield from traversal.walk_resilient(anchor, radius=3, attempts=3, timeout_ms=180000, log=log)
+            if not walked:
+                return False
+            yield from settle_scene()
+            shade = target()
+            if shade:
+                break
         if not shade:
-            log('no Loar Shadow in the streets yet — they respawn on their own timer')
+            log('no Loar Shadow in the streets yet or by the temple — waiting for a respawn')
             yield from execution.delay_ticks(4)
             return False
     game.set_auto_retaliate(True)

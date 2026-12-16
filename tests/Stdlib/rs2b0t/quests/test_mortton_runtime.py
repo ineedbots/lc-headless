@@ -815,6 +815,53 @@ def hunts_a_shade():
 test('a Loar Shadow is fought until it sinks and its remains are pocketed in the same step', hunts_a_shade)
 
 
+def hunts_at_the_temple():
+    place = Town(SM_TILE.TOWN)
+    spy_on(shades.reachability, 'can_reach', returns=True)
+    original_walk = place.walk
+
+    def attack(op):
+        place.npcs = []
+        place.item(SM_ID.REMAINS)
+        return True
+
+    def walk(tile, **kwargs):
+        walked = yield from original_walk(tile, **kwargs)
+        if tile == SM_TILE.TEMPLE_DOOR and walked:
+            shade = place.npc(SM_NPC.SHADE, ['Attack'], SM_NPC_ID.SHADE, 10)
+            shade._fields['interact'] = attack
+        return walked
+
+    spy_on(traversal, 'walk_resilient', impl=walk)
+    expect(run_wait(shades.hunt_shade(place.log))).to_be(True)
+    expect(place.walks).to_equal([SM_TILE.TOWN, SM_TILE.TEMPLE_DOOR])
+    expect(place.count(SM_ID.REMAINS)).to_be(1)
+
+
+test('the shade hunt finds and kills shades gathered at the temple outside the town centre scene', hunts_at_the_temple)
+
+
+def shade_search_stops_safely():
+    place = Town(SM_TILE.TOWN)
+    place.pending = True
+    expect(run_wait(shades.hunt_shade(place.log))).to_be(False)
+    expect(place.walks).to_equal([])
+    place.pending = False
+    original_walk = place.walk
+
+    def walk(tile, **kwargs):
+        place.walk_ok = tile != SM_TILE.TEMPLE_DOOR
+        walked = yield from original_walk(tile, **kwargs)
+        return walked
+
+    spy_on(traversal, 'walk_resilient', impl=walk)
+    expect(run_wait(shades.hunt_shade(place.log))).to_be(False)
+    expect(place.walks).to_equal([SM_TILE.TOWN, SM_TILE.TEMPLE_DOOR])
+
+
+test('a shade search yields to events and stops when the temple approach fails', shade_search_stops_safely)
+
+
 def runs_the_altar_and_pyre_legs():
     place = Town(SM_TILE.TEMPLE_INSIDE)
     state = {'repaired': 50, 'sanctity': 30, 'perm': None, 'lit': None}
