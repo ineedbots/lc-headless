@@ -448,6 +448,59 @@ def secret_wall():
 test('the old wall is searched both ways, with the prayer down only inside the secret room', secret_wall)
 
 
+def resumed_secret_room_exit():
+    from rs2004.quests.defs.scorpcatcher import decide, scorpcatcher
+    from rs2004.quests.defs.scorpcatcher.areas import SC_STAGE
+    from rs2004.quests.engine.stranded import pocket_at
+    from rs2004.quests.engine.types import QuestProgress, QuestSnapshot
+    world = Taverley(SECRET)
+    # The cage update arrives after the catch timed out, so selection advances while still inside.
+    world.hold(CAGE_ID.AB)
+    snap = QuestSnapshot(journal='in_progress', inv_ids={CAGE_ID.AB: 1},
+                         progress=QuestProgress(SC_STAGE.FIRST_HINT), tile=SECRET)
+    step = decide(snap)
+    expect(step.run).to_be(legs.catch_monastery_scorpion)
+    crossed = []
+
+    def wall(op):
+        crossed.append(op)
+        world.at = SC_TILE.SECRET_WALL
+        return True
+
+    world.locs = [world.loc(SC_ID.SECRET_WALL, ['Search'], interact=wall),
+                  world.loc(SC_ID.DEEP_GATE, ['Open'], interact=world.moves(SC_TILE.DEEP_GATE))]
+    original_walk = world.walk
+
+    def reachable_walk(tile, **kwargs):
+        if dungeon.in_secret_room() and tile == SC_TILE.DEEP_DUNGEON:
+            return False
+        walked = yield from original_walk(tile, **kwargs)
+        return walked
+
+    spy_on(traversal, 'walk_resilient', impl=reachable_walk)
+    spy_on(legs, 'join_the_order', impl=lambda log: result(False))
+    expect(run_wait(step.run(world.log))).to_be(False)
+    expect(crossed).to_equal(['Search'])
+    expect(world.at).to_equal(SC_TILE.DEEP_GATE)
+    expect(world.praying).to_equal([])
+    world.at = SECRET
+    pocket = pocket_at([scorpcatcher], SECRET)
+    expect(pocket.contains(SECRET)).to_be(True)
+    expect(run_wait(pocket.leave(world.log))).to_be(True)
+    expect(dungeon.locked_in(world.at)).to_be(False)
+    world.at = SECRET
+    world.locs = []
+    expect(run_wait(scorpcatcher.exit(world.log))).to_be(False)
+    expect(world.at).to_equal(SC_TILE.SECRET_ROOM)
+    world.at = CELL
+    world.locs = [world.loc(SC_ID.JAIL_DOOR, ['Open'], interact=world.moves(CORRIDOR))]
+    expect(run_wait(scorpcatcher.exit(world.log))).to_be(True)
+    expect(dungeon.locked_in(world.at)).to_be(False)
+
+
+test('a late Taverley catch exits the secret wall before the next leg, and recovery can leave every quest room', resumed_secret_room_exit)
+
+
 class Store:
     def __init__(self, world, opens=True, stocked=True):
         self.world = world

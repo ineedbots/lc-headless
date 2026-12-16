@@ -243,6 +243,9 @@ Observatory Quest's goblin guard is fought with Troll Stronghold's `combat.fight
 
 Scorpion Catcher waits for the Jailer's ground-item update after the NPC disappears
 before collecting the jail key, so delayed loot does not restart the dungeon leg.
+Its dungeon exit leaves Velrak's cell or searches the secret wall before approaching
+the dusty-key gate. Later catch legs and recovery use this exit even when a late
+cage update advances the quest before the Taverley leg finishes.
 
 The phase-17c modules are registered too:
 

@@ -279,6 +279,13 @@ def enter_deep_dungeon(log):
 # Why: the walker would path back out through this gate on its own, but one refused Open blacklists it for the session, and the way out is then gone.
 def leave_deep_dungeon(log):
     """Back through the gate, so the next leg starts on a route the walker owns."""
+    left_cell = yield from leave_cell(log)
+    if not left_cell:
+        return False
+    if in_secret_room():
+        crossed = yield from cross_secret_wall(False, log)
+        if not crossed:
+            return False
     if not in_deep_dungeon():
         return True
     _w21 = yield from walk_to(SC_TILE.DEEP_DUNGEON, 0, log)
