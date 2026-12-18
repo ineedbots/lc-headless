@@ -1,10 +1,12 @@
 /build/
 client*.jsonc
 .vscode/
-accounts/*.jsonc
+accounts*/*.jsonc
 /progress/
 /profiles/
 /data/cache/
 /data/fleet.sqlite*
 *.log
 __pycache__/
+/tools/accounts/accounts.txt
+/tools/accounts/account.jsonc
