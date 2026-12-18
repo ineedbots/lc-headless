@@ -1,6 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/watchtower/tribes.ts (MIT, see thirdparty/rs2b0t)."""
 
 import _core
+from rs2004.catalogs.record import Record
 from rs2004 import execution
 from rs2004.catalogs.tasks import sustain
 from rs2004.dialogue import chat_dialog
@@ -19,7 +20,7 @@ from rs2004.quests.prayer import prayer_upkeep
 from rs2004.reach import reach
 from rs2004.traversal import traversal
 
-__all__ = ['JANGERBERRY_TARGET', 'talk_to_og', 'leave_toban_camp', 'open_toban_chest', 'talk_to_toban', 'leave_grew_island', 'talk_to_grew', 'pick_jangerberries', 'kill_gorad']
+__all__ = ['JANGERBERRY_TARGET', 'talk_to_og', 'leave_toban_camp', 'open_toban_chest', 'talk_to_toban', 'leave_grew_island', 'talk_to_grew', 'pick_jangerberries', 'kill_gorad', 'gorad_swing']
 
 JANGERBERRY_TARGET = 2
 
@@ -367,17 +368,42 @@ def kill_gorad(log):
     return _result25
 
 
-# Why: once Grew has asked for the tooth, the talk ends in Gorad's npc_retaliate, so an account without
-# auto-retaliate stands still under his hits; and sustain is call-driven, so a bare wait never eats (live: died at 99).
+# Why: Toban's camp is single-way combat, and a camp Ogre (huntrange 2) stands three tiles from Gorad's pocket; once one is on the account,
+# Why: Gorad's ~npc_retaliate cannot reach it and an attack on him is refused "I'm already under attack!" (player_in_combat_check), so the fight stalls.
+def gorad_swing(npcs, facing, in_combat):
+    """The npc index to swing at next, or null to let the current fight run: the npc pinning the account first, then Gorad."""
+    pinning = ([npc for npc in npcs if npc.on_us and npc.name != WT_NPC.GORAD] or [None])[0]
+    if pinning:
+        return (None if facing == pinning.index else pinning.index)
+    # Why: nothing on the account and Gorad not hitting it, so the talk's ~npc_retaliate did not take; the account opens on him itself.
+    gorad = ([npc for npc in npcs if npc.name == WT_NPC.GORAD] or [None])[0]
+    return (gorad.index if gorad and not in_combat else None)
+
+
+GORAD_FIGHT_TICKS = 400
+RESWING_TICKS = 8
+
+
 def fight_gorad(log):
-    """Swing at Gorad and eat until his tooth lands, for up to four minutes."""
-    for i in range(400):
-        if held_id(WT_ITEM.OGRE_TOOTH.id) > 0:
+    swung = -1
+    swung_at = -RESWING_TICKS
+    for tick in range(GORAD_FIGHT_TICKS):
+        if inventory.count_by_id(WT_ITEM.OGRE_TOOTH.id) > 0:
             return True
+        if event_signal.pending():
+            return False
         yield from sustain.run()
-        gorad = npcs.query().name(WT_NPC.GORAD).action('Attack').within(10).nearest()
-        if gorad and game.facing() != ('npc', gorad.index) and gorad.interact('Attack'):
-            yield from execution.delay_ticks(2)
+        face = game.facing()
+        facing = face[1] if face and face[0] == 'npc' else -1
+        nearby = npcs.query().action('Attack').within(12).results()
+        pick = gorad_swing([(Record({'index': npc.index, 'name': (npc.name if npc.name is not None else ''), 'on_us': npc.targets_me()})) for npc in nearby], facing, game.in_combat())
+        target = (None if pick is None else ([npc for npc in nearby if npc.index == pick] or [None])[0])
+        if target and (pick != swung or tick - swung_at >= RESWING_TICKS):
+            if pick != swung and target.name != WT_NPC.GORAD:
+                log(f'a camp {target.name} is on us and the camp is single-way: fighting it before Gorad')
+            if target.interact('Attack'):
+                swung = target.index
+                swung_at = tick
         yield from execution.delay_ticks(1)
-    log('Gorad outlasted his fight window')
-    return held_id(WT_ITEM.OGRE_TOOTH.id) > 0
+    log('no Ogre tooth from Gorad in time')
+    return inventory.count_by_id(WT_ITEM.OGRE_TOOTH.id) > 0

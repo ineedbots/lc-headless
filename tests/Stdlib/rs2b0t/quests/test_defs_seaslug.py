@@ -229,8 +229,9 @@ def _fn10():
 
     def _fn34():
         step = decide(snap(Obj({'stage': SS_STAGE.NEED_KENNITH_PATH, 'tile': ON_DECK})))
-        expect(step.kind).to_be('wait')
-    test('stops rather than looping when stage 10 has no torch to climb with', _fn34)
+        expect(step.kind).to_be('custom')
+        expect(step.name).to_be('sail ashore for a torch Bailey no longer hands over')
+    test('sails ashore for a replacement torch at stage 10', _fn34)
 
     def _fn35():
         step = decide(snap(Obj({'stage': SS_STAGE.SAVED_KENNITH, 'tile': ON_DECK, 'inv_ids': [SS_OBJ.TORCH_LIT]})))

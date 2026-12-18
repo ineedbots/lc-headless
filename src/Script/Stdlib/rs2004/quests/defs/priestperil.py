@@ -20,7 +20,7 @@ from rs2004.quests.data import QUESTS
 from rs2004.quests.engine.types import QuestModule, QuestProgress
 from rs2004.quests.data import quest_record
 
-__all__ = ['decide', 'priestperil']
+__all__ = ['essence_mine_open', 'decide', 'priestperil']
 
 GOLDEN_KEY_ID = 2944
 IRON_KEY_ID = 2945
@@ -42,6 +42,7 @@ COFFIN = Tile(3413, 3486, 2)
 AUBURY_TILE = Tile(3253, 3402, 0)
 VARROCK_EAST_BANK = Tile(3253, 3420, 0)
 VARROCK_GENERAL = Record({'npc': 'Shop keeper', 'anchor': Tile(3218, 3414, 0)})
+BOB = Record({'npc': 'Bob', 'anchor': Tile(3232, 3203, 0)})
 MONUMENTS = [
     Tile(3428, 9890, 0),
     Tile(3416, 9890, 0),
@@ -460,9 +461,18 @@ def essence_leg(log):
     if _w61:
         if inventory.count('Rune essence') > 0:
             return False
+    # Why: Aubury's essence teleport refuses anyone short of `^runemysteries_complete`, so a dry bank waits on that quest.
+    if not essence_mine_open(quests.status(quest_record('runemysteries').name)):
+        log('priestperil: essence — bank dry and Aubury only teleports after Rune Mysteries; finish it or bank the essence')
+        return False
     log('priestperil: essence — bank dry, mining the shortfall via Aubury')
     _result62 = yield from mine_essence(log)
     return _result62
+
+
+def essence_mine_open(rune_mysteries):
+    """Whether Aubury will teleport to the essence mine; an unread quest log doesn't hold the leg back."""
+    return rune_mysteries not in ['not_started', 'in_progress']
 
 
 def mine_essence(log):
@@ -475,8 +485,12 @@ def mine_essence(log):
                 yield from execute_step(Record({'kind': 'withdraw', 'items': [{'name': pick, 'qty': 1}], 'bank': VARROCK_EAST_BANK}), HOPS, log)
                 if any([('pickaxe' in (i.name if i.name is not None else '').lower()) for i in inventory.items()]):
                     break
+            # Why: Bob's Axes stocks 5 bronze pickaxes in Lumbridge, so an empty bank costs a short walk instead of the essence round.
             if not any([('pickaxe' in (i.name if i.name is not None else '').lower()) for i in inventory.items()]):
-                log('priestperil: no pickaxe held or banked — cannot mine essence (park)')
+                log('priestperil: no pickaxe held or banked — buying a Bronze pickaxe from Bob')
+                yield from execute_step(Record({'kind': 'buy', 'item': 'Bronze pickaxe', 'qty': 1, 'shop': BOB, 'est_gp': 10}), HOPS, log)
+            if not any([('pickaxe' in (i.name if i.name is not None else '').lower()) for i in inventory.items()]):
+                log('priestperil: Bob sold no pickaxe — cannot mine essence yet')
                 return False
         _w63 = yield from walk_to(AUBURY_TILE, 4, log)
         if not (_w63):

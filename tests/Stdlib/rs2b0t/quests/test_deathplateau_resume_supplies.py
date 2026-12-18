@@ -44,7 +44,7 @@ def recover_papers():
         expect(step.kind).to_be('withdraw')
         expect(step.items).to_equal([{'id': item.id, 'name': item.name, 'qty': 1}])
         state.free_slots = 0
-        expect(dp.decide(state).kind).to_be('deposit')
+        expect(dp.decide(state).kind).to_be('wait')
     state = snapshot([dp.DP_FLAG.SCOUTED])
     state.bank_ids[dp.DEATH_ITEM.SECRET_MAP.id] = 1
     expect(dp.decide(state).kind).to_be('withdraw')

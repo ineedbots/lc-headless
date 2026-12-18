@@ -105,6 +105,7 @@ class Taverley:
         spy_on(chat_dialog, 'texts', impl=lambda: self.texts)
         spy_on(game, 'tile', impl=lambda: self.at)
         spy_on(inventory, 'items', impl=lambda: self.pack)
+        spy_on(inventory, 'free', impl=lambda: 28 - len(self.pack))
         spy_on(inventory, 'count', impl=lambda name: sum([item.count for item in self.pack if item.name == name]))
         spy_on(locs, 'query', impl=querying(lambda: self.locs))
         spy_on(npcs, 'query', impl=querying(lambda: self.npcs))
@@ -447,6 +448,63 @@ def secret_wall():
 test('the old wall is searched both ways, with the prayer down only inside the secret room', secret_wall)
 
 
+def resumed_secret_room_exit():
+    from rs2004.quests.defs.scorpcatcher import decide, scorpcatcher
+    from rs2004.quests.defs.scorpcatcher.areas import SC_STAGE
+    from rs2004.quests.engine.stranded import pocket_at
+    from rs2004.quests.engine.types import QuestProgress, QuestSnapshot
+    world = Taverley(Tile(2880, 9799, 0))
+    expect(dungeon.in_secret_room()).to_be(True)
+    world.at = SC_TILE.SECRET_WALL
+    expect(dungeon.in_secret_room()).to_be(False)
+    world.at = Tile(2880, 9799, 0)
+    # The cage update arrives after the catch timed out, so selection advances while still inside.
+    world.hold(CAGE_ID.AB)
+    snap = QuestSnapshot(journal='in_progress', inv_ids={CAGE_ID.AB: 1},
+                         progress=QuestProgress(SC_STAGE.FIRST_HINT), tile=SECRET)
+    step = decide(snap)
+    expect(step.run).to_be(legs.catch_monastery_scorpion)
+    crossed = []
+
+    def wall(op):
+        crossed.append(op)
+        world.at = SC_TILE.SECRET_WALL
+        return True
+
+    world.locs = [world.loc(SC_ID.SECRET_WALL, ['Search'], interact=wall),
+                  world.loc(SC_ID.DEEP_GATE, ['Open'], interact=world.moves(SC_TILE.DEEP_GATE))]
+    original_walk = world.walk
+
+    def reachable_walk(tile, **kwargs):
+        if dungeon.in_secret_room() and tile == SC_TILE.DEEP_DUNGEON:
+            return False
+        walked = yield from original_walk(tile, **kwargs)
+        return walked
+
+    spy_on(traversal, 'walk_resilient', impl=reachable_walk)
+    spy_on(legs, 'join_the_order', impl=lambda log: result(False))
+    expect(run_wait(step.run(world.log))).to_be(False)
+    expect(crossed).to_equal(['Search'])
+    expect(world.at).to_equal(SC_TILE.DEEP_GATE)
+    expect(world.praying).to_equal([])
+    world.at = SECRET
+    pocket = pocket_at([scorpcatcher], SECRET)
+    expect(pocket.contains(SECRET)).to_be(True)
+    expect(run_wait(pocket.leave(world.log))).to_be(True)
+    expect(dungeon.locked_in(world.at)).to_be(False)
+    world.at = SECRET
+    world.locs = []
+    expect(run_wait(scorpcatcher.exit(world.log))).to_be(False)
+    expect(world.at).to_equal(SC_TILE.SECRET_ROOM)
+    world.at = CELL
+    world.locs = [world.loc(SC_ID.JAIL_DOOR, ['Open'], interact=world.moves(CORRIDOR))]
+    expect(run_wait(scorpcatcher.exit(world.log))).to_be(True)
+    expect(dungeon.locked_in(world.at)).to_be(False)
+
+
+test('a late Taverley catch exits the secret wall before the next leg, and recovery can leave every quest room', resumed_secret_room_exit)
+
+
 class Store:
     def __init__(self, world, opens=True, stocked=True):
         self.world = world
@@ -485,11 +543,51 @@ def stocks(opens, stocked, coins, walks, said):
     return run
 
 
-test('the antipoison is bought at Musa Point', stocks(True, True, 1000, True, 'bought an Antipoison(3)'))
+test('the antipoison is bought from Jiminua', stocks(True, True, 1000, True, 'bought an Antipoison(3)'))
 test('a short purse runs the spiders uncured', stocks(True, True, 100, True, 'will not cover the 600'))
-test('an unreachable store runs the spiders uncured', stocks(True, True, 1000, False, 'could not reach the Karamja'))
+test('an unreachable store runs the spiders uncured', stocks(True, True, 1000, False, 'could not reach Jiminua'))
 test('a store that will not open runs the spiders uncured', stocks(False, True, 1000, True, 'would not open'))
 test('an empty store runs the spiders uncured', stocks(True, False, 1000, True, 'is out of antipoison'))
+
+
+def stocked_antipoison_source():
+    from rs2004.catalogs._shops import SHOP_DB
+    from rs2004.quests.defs.scorpcatcher.supplies import taverley_supplies
+    from rs2004.quests.engine.types import QuestSnapshot
+    from rs2004.quests.exec.steps import execute_step
+
+    scene = Scene(Tile(2902, 3146, 0))
+    scene.item(995, 'Coins', 1000)
+    scene.item(379, 'Lobster', 9)
+    snap = QuestSnapshot(tile=scene.at, inv={'coins': 1000, 'lobster': 9}, bank={}, bank_known=True)
+    step = taverley_supplies(snap, ['Lobster'])
+    scene.store = None
+
+    def open_store(npc):
+        scene.store = ([row for row in SHOP_DB.values() if npc in row['keepers']] or [None])[0]
+        return scene.store is not None
+        yield
+
+    def buy(name, qty):
+        stock = [row for row in scene.store['items'] if row['name'] == name and row['baseline'] >= qty]
+        if not stock:
+            return 0
+        scene.item(175, name, qty)
+        return qty
+        yield
+
+    spy_on(antipoison.shop, 'open', impl=open_store)
+    spy_on(antipoison.shop, 'buy', impl=buy)
+    spy_on(antipoison.shop, 'close', impl=lambda: result(True))
+    expect(run_wait(execute_step(step, [], scene.log))).to_be(True)
+    expect(scene.has(175)).to_be(True)
+    expect(scene.at).to_equal(Tile(2767, 3122, 0))
+    scene.take(175)
+    run_wait(antipoison.stock_antipoison(scene.log))
+    expect(scene.has(175)).to_be(True)
+
+
+test('both antipoison acquisition paths visit a shop whose catalog stocks the dose', stocked_antipoison_source)
 
 
 def cures():
@@ -578,6 +676,58 @@ def cages():
 
 
 test('a scorpion is caged by id, and the cage id changing proves the catch', cages)
+
+
+def monastery_door_recovery():
+    world = Taverley(Tile(3058, 3487, 1))
+    world.hold(CAGE_ID.AB)
+    world.npcs = [scorpion(world, 'c', Tile(3058, 3486, 1), 1)]
+    attempts = []
+
+    def catch(target):
+        attempts.append(target)
+        if not world.locs:
+            world.pack = [Fake(id=CAGE_ID.FULL)]
+        return True
+
+    world.pack[0]._fields['use_on'] = catch
+
+    def close(op):
+        expect(op).to_be('Close')
+        world.locs = []
+        return True
+
+    leaf = Fake(id=1531, tile=lambda: Tile(3058, 3486, 1), actions=lambda: ['Close'], distance=lambda: 1, interact=close)
+    world.locs = [leaf]
+    expect(run_wait(legs.cage_scorpion('c', world.log))).to_be(True)
+    expect(len(attempts)).to_be(2)
+    expect(len(world.walks)).to_be(2)
+    expect(world.logged('closing the monastery door')).to_be(True)
+
+
+test('a blocked monastery catch closes its open door and walks again before retrying', monastery_door_recovery)
+
+
+def monastery_door_failure():
+    world = Taverley(Tile(3058, 3487, 1))
+    world.hold(CAGE_ID.AB)
+    world.npcs = [scorpion(world, 'c', Tile(3058, 3486, 1), 1)]
+    leaf = Fake(id=1531, tile=lambda: Tile(3059, 3486, 1), actions=lambda: ['Close'], distance=lambda: 1, interact=lambda op: False)
+    world.locs = [leaf]
+    expect(run_wait(legs.cage_scorpion('c', world.log))).to_be(False)
+    expect(world.logged('closing the monastery door')).to_be(False)
+    leaf._fields['tile'] = lambda: Tile(3058, 3486, 1)
+    expect(run_wait(legs.cage_scorpion('c', world.log))).to_be(False)
+    leaf._fields['interact'] = lambda op: True
+    expect(run_wait(legs.cage_scorpion('c', world.log))).to_be(False)
+    # An acknowledged close permits only one further catch, even if it fails.
+    leaf._fields['interact'] = lambda op: world.locs.clear() is None
+    before = len(world.walks)
+    expect(run_wait(legs.cage_scorpion('c', world.log))).to_be(False)
+    expect(len(world.walks) - before).to_be(2)
+
+
+test('monastery recovery ignores other doors and stops on refused or unacknowledged closure', monastery_door_failure)
 
 
 def outpost():

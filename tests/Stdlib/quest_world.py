@@ -82,7 +82,7 @@ class QuestWorld(PatchWorld):
                                     first=self.first, is_full=lambda: len(self.pack) >= 28,
                                     free=lambda: 28 - len(self.pack), used=lambda: len(self.pack))
         self.entities = FakeModule(query=self.query, all=lambda: self.scene)
-        self.game = FakeModule(tile=lambda: self.position, in_combat=lambda: self.fighting)
+        self.game = FakeModule(tile=lambda: self.position, in_combat=lambda: self.fighting, combat_level=lambda: self.level)
         self.traversal = FakeModule(walk_resilient=self.walk)
 
     def __enter__(self):

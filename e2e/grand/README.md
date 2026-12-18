@@ -6,6 +6,12 @@ phase 16's individual suite and phases 17a–i: **65 fresh accounts**, with both
 Arrav and Hero gang partners kept together. Optional phase 16 full queues are a
 separate scenario.
 
+The 65 cases cover all 63 quests currently supported by AIOQuester. Shield of
+Arrav and Hero's Quest each have two cases for their opposite gangs. The host
+tests compare the quest registry with the cases in every included phase and
+flag missing quests, unexpected duplicates and unsupported targets. Add a case
+to an included phase, or add its new phase to `PHASES`, when extending AIOQuester.
+
 Use the build/server prerequisites in [the E2E guide](../README.md) and the linked
 phase guides. Start the local members-enabled 289 server yourself at normal
 600 ms ticks. The orchestrator leaves server code, settings and speed unchanged;

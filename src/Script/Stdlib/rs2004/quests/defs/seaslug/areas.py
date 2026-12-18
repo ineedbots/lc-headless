@@ -5,7 +5,7 @@ from rs2004.geometry import Tile
 from rs2004.quests.engine.types import QuestModule, QuestProgress
 from rs2004.quests.data import quest_record
 
-__all__ = ['SS_OBJ', 'SS_ITEM', 'SS_LOC', 'SS_TILE', 'KHAZARD_SHOP', 'CAROLINE', 'HOLGART_LAND', 'HOLGART_PLATFORM', 'HOLGART_ISLAND', 'BAILEY', 'KENT', 'on_platform', 'on_island']
+__all__ = ['SS_OBJ', 'SS_ITEM', 'SS_LOC', 'SS_TILE', 'KHAZARD_SHOP', 'JIMINUA_SHOP', 'CAROLINE', 'HOLGART_LAND', 'HOLGART_PLATFORM', 'HOLGART_ISLAND', 'BAILEY', 'KENT', 'on_platform', 'on_island']
 
 SS_OBJ = Record({
     'TORCH_LIT': 594,
@@ -43,6 +43,7 @@ SS_TILE = Record({
     'HOLGART_ISLAND': Tile(2798, 3321, 0),
 })
 KHAZARD_SHOP = Record({'npc': 'Shop keeper', 'anchor': SS_TILE.KHAZARD_SHOP})
+JIMINUA_SHOP = Record({'npc': 'Jiminua', 'anchor': Tile(2767, 3122, 0)})
 CAROLINE = Record({'npc': 'Caroline', 'anchor': SS_TILE.CAROLINE, 'leash': 6, 'prefer': ['I suppose so, how do I get there?']})
 HOLGART_LAND = Record({
     'npc': 'Holgart',

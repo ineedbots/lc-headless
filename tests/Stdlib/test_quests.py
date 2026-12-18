@@ -6,6 +6,15 @@ from rs2004.quests.exec import LadderHop, LineRule, NpcStop, goto_npc, drive_dia
 from rs2004.quests.exec import pick_by_line, pick_preferred, talk_op
 from rs2004.quests.prayer import PRAYER_FLOOR, PROTECTION_NAME, prayer_upkeep_action
 
+from rs2004.catalogs.record import Record
+from rs2004.quests.engine.near_deaths import NearDeathLedger, NEAR_DEATH_HOLD_MS
+from rs2004.quests.engine.provisioning import food_redraw_plan
+from rs2004.quests.defs.ernest.escape import all_lever_states, next_escape_move, observe_lever, exit_distance
+from rs2004.quests.fight.melee import foe_by_npc, worn_bonuses, fighter_vs
+from rs2004.quests.fight.chain import fight_chain
+from rs2004.quests.fight.decide import FightWatch
+
+
 TICK_MS = 600
 
 
@@ -111,6 +120,12 @@ def test_prayer_upkeep_raises_protection_in_a_fight_and_drops_it_after():
     assert upkeep(in_combat=False, protect_active=True) == 'drop'
     assert upkeep(in_combat=False) == 'none'
     assert upkeep(in_combat=False, points=0) == 'none'
+
+
+def test_held_protection_survives_a_pause():
+    assert prayer_upkeep_action(False, True, True, 70, 1, True) == 'none'
+    assert prayer_upkeep_action(False, False, True, 70, 1, True) == 'protect'
+    assert prayer_upkeep_action(False, True, True, 0, 1, True) == 'drink'
 
 
 def test_prayer_upkeep_drinks_at_the_floor_while_it_has_doses():
@@ -312,3 +327,129 @@ def test_a_failed_walk_to_the_hop_never_climbs():
         assert not drive(goto_npc(SEDRIDOR, WIZARD_HOPS, lambda m: None))
         patched.restore()
         assert world.ops == []
+
+
+def test_escape_observations():
+    states = all_lever_states()
+    assert len(observe_lever(states, 'A', True)) == 32
+    assert next_escape_move('entry', states).kind == 'climb'
+    assert exit_distance('r9', 32) == 1
+    assert next_escape_move('r9', states).kind == 'door'
+
+
+def test_near_death_holds_are_per_step():
+    ledger = NearDeathLedger()
+    assert ledger.note('a', 'first', 0).until is None
+    assert ledger.note('a', 'second', 1).until is None
+    assert ledger.note('a', 'first', 2).until == NEAR_DEATH_HOLD_MS + 2
+    assert ledger.held('a', 3)
+    assert not ledger.held('a', NEAR_DEATH_HOLD_MS + 2)
+    assert ledger.note('b', 'first', 10, 1).until == NEAR_DEATH_HOLD_MS + 10
+
+
+def test_redraw():
+    assert food_redraw_plan(1, 4, 10, True, False, True) == 4
+    assert food_redraw_plan(1, 4, 10, True, True, True) == 0
+
+
+def test_fight_chain():
+    foe = foe_by_npc(1)
+    assert foe.name == 'Man'
+    assert foe_by_npc(999999) is None
+    worn = worn_bonuses([35, 999999])
+    assert worn.attack.slash == 29
+    fighter = fighter_vs(Record({'attack': 60, 'strength': 60, 'defence': 60, 'magic': 60}), worn, foe)
+    odds = fight_chain([foe, foe], fighter, 60, 60, [12, 12])
+    assert odds.ok and len(odds.sims) == 2
+    watch = FightWatch(1, 0)
+    watch.clicked(0)
+
+def test_quest_kit_and_room():
+    from rs2004.quests.engine.types import QuestSnapshot
+    from rs2004.quests.engine.kit import kit_step, kit_slots
+    from rs2004.quests.engine.room import plan_room_trims, pack_holdings, pack_holders, withdraw_slots
+    from rs2004.quests.exec.room import deposit_for_room
+    snap = QuestSnapshot(bank_known=True, bank_ids={3: 4})
+    lines = [Record({'name': 'tool', 'id': 2, 'qty': 1, 'alts': [Record({'name': 'other', 'id': 3})]})]
+    assert kit_slots(lines) == 1
+    step = kit_step('tools', lines, snap)
+    assert step.items[0]['id'] == 3
+    assert withdraw_slots(step.items, {}) == 1
+    pack = pack_holdings([Record({'id': 1, 'count': 1}) for i in range(8)])
+    trims = plan_room_trims(pack, 5, Record({'foods': [1]}))
+    assert trims[0].keep == 5
+    assert pack_holders({'iron': 2, 'coal': 3}) == '3 coal, 2 iron'
+
+
+def test_quest_banked_draw():
+    from rs2004.quests.engine.types import QuestSnapshot, QuestModule, quest_step
+    from rs2004.quests.engine.banked_draw import draw_banked_quest_items
+    snap = QuestSnapshot(bank_known=True, bank_ids={1: 1}, bank={'key': 1})
+    step = quest_step('custom', name='unlock', need_ids=[1])
+    module = QuestModule(tool_ids=[1], decide=lambda s: step)
+    draw = draw_banked_quest_items(module, snap, step, names=lambda id: 'Key')
+    assert draw.items[0].id == 1
+    assert snap.bank_ids[1] == 1
+
+
+def test_quest_recovery():
+    from rs2004.quests.exec.walkout import bank_route
+    from rs2004.quests.exec.fight import fight_loop, take_lost_fight
+    from rs2004.quests.engine.stranded import bank_route_verdict, StrandLedger
+    from rs2004.quests.fight.escape import best_escape_jewellery, escape_teleports
+    from rs2004.geometry import Tile
+    assert best_escape_jewellery({2552: 1}).id == 2552
+    assert bank_route_verdict([Record({'ok': False, 'reason': 'timeout'})]) == 'unknown'
+    assert bank_route_verdict([Record({'ok': False, 'reason': 'unreachable'})]) == 'stranded'
+    tile = Tile(3200, 3200, 0)
+    pack = Record({'from_': tile, 'items': {'ring of dueling(8)': 1}, 'magic': 1})
+    import rs2004.routeplan as routes
+    saved = routes._teleports
+    routes._teleports = [{'family': 'jewellery', 'itemNameMatch': ['Ring of dueling'], 'label': 'Duel Arena',
+                          'teleportId': 'dueling_arena', 'to': {'x': 3315, 'z': 3235, 'level': 0}}]
+    ways = escape_teleports(pack)
+    routes._teleports = saved
+    assert len(ways) == 1
+    assert take_lost_fight() is None
+
+
+def test_new_quest_decisions():
+    from rs2004.quests.defs.familycrest.chronozon import magic_penalty
+    from rs2004.quests.defs.princeali.supplies import ned_on_voyage, is_ned_voyage_menu
+    assert magic_penalty('Rune platebody (g)') == 30
+    assert magic_penalty('Dragonhide body') == 15
+    assert is_ned_voyage_menu(['So are you going to take me to Crandor?'])
+    assert ned_on_voyage(0, 100, 'in_progress')
+    assert not ned_on_voyage(0, 100, 'complete')
+
+
+def test_fight_loop_confirms_disappearance_and_refuses_low_hp():
+    from rs2004.quests.exec.fight import fight_loop
+    ticks = [0]
+    view = Record({'hp': 40, 'max_hp': 40, 'food': 0, 'food_heal': 0, 'npc_id': 1, 'total': 7,
+                   'health': 7, 'alive': True, 'in_combat': True})
+
+    def tick():
+        yield
+        ticks[0] += 1
+        if ticks[0] > 1:
+            view.alive = False
+        return True
+
+    def success():
+        yield
+        return True
+
+    def idle():
+        yield
+        return False
+
+    env = Record({'look': lambda: view, 'attack': success, 'upkeep': idle, 'protect': success,
+                  'tick': tick, 'now': lambda: ticks[0] * 600})
+    opts = Record({'peak_hit': 4, 'budget_ms': 10000, 'priced': 2, 'label': 'test', 'log': lambda text: None})
+    result = drive(fight_loop(env, opts))
+    assert result.outcome == 'won' and ticks[0] == 4
+    view.hp = 1
+    view.alive = True
+    result = drive(fight_loop(env, opts))
+    assert result.outcome == 'refused'

@@ -62,7 +62,7 @@ def poison_the_stew(log):
 
 def take_doctor_gown(log):
     """The nurse's cupboard. It hands nothing over while a gown is already banked or worn."""
-    _w5 = yield from walk_to(BIO_TILE.NURSE_CUPBOARD, 1, log)
+    _w5 = yield from walk_to(BIO_TILE.NURSE_CUPBOARD, 0, log)
     if not (_w5):
         return False
     yield from settle_scene()

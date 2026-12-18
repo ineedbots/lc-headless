@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/fremenniktrials/bard.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.quests.engine.types import quest_step
 from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
@@ -14,9 +15,11 @@ from rs2004.quests.exec.primitives import drive_dialog, talk_through
 from rs2004.quests.exec.prompts import settle_scene, use_on_loc
 from rs2004.reach import reach
 
-__all__ = ['reset_bard_latch', 'bard_step']
+__all__ = ['reset_bard_latch', 'bard_step', 'stew_room_need', 'stew_room_step']
 
 TRIAL_WON = "completed the Bard's Trial"
+TINDERBOX = 590
+AXE_IDS = [1349, 1351, 1353, 1355, 1357, 1359, 1361]
 # Why: Askeladden only parts with a pet rock once Lalli has named him, and no journal line separates those 2 states.
 # Why: the latch is process state; a fresh session re-asks Lalli, which the content treats as a no-op.
 lalli_asked = False
@@ -59,6 +62,9 @@ def bard_step(snap):
 
 # Why: Lalli only trades the fleece for a bowl of stone soup, and the stone is Askeladden's pet rock.
 def fleece_step(snap):
+    room = stew_room_step(snap)
+    if room:
+        return room
     if held_id(snap, FT_ID.PET_ROCK) == 0:
         if not lalli_asked:
             return Record({'kind': 'custom', 'name': 'ask Lalli who traded him the wool', 'run': ask_lalli})
@@ -67,6 +73,27 @@ def fleece_step(snap):
         if not (crop.name.lower() in snap.inv):
             return Record({'kind': 'pick_loc', 'loc': crop.name, 'op': 'Pick', 'item': crop.name, 'anchor': crop.patch})
     return Record({'kind': 'custom', 'name': 'cook stone soup and take the golden fleece', 'run': stone_soup})
+
+
+def stew_room_need(snap):
+    """Free slots Lalli's stew still wants: one per stone-soup part not yet held, and one for the fleece."""
+    return 1 + len([id for id in [FT_ID.PET_ROCK, FT_ID.CABBAGE, FT_ID.POTATO, FT_ID.ONION] if held_id(snap, id) == 0])
+
+
+STEW_KEEP_IDS = list(FT_ID._fields.values()) + [TINDERBOX] + list(AXE_IDS)
+
+
+# Why: `pickables.rs2` answers a full pack "You don't have room for this potato." and picks nothing, so a full pack picked the same crop until the run parked.
+def stew_room_step(snap):
+    """A Seers bank deposit that makes room for the stew; a wait when nothing in the pack may go. Null when the room is there."""
+    need = stew_room_need(snap)
+    if snap.free_slots is None or snap.free_slots >= need:
+        return None
+    _v4 = (list(snap.inv_ids.keys()) if snap.inv_ids is not None else None)
+    spare = any([not (id in STEW_KEEP_IDS) for id in list(((_v4 if _v4 is not None else [])))])
+    if not spare:
+        return quest_step('wait', reason=f'Lalli\'s stew wants {need} free slots and the pack holds only the quest\'s own items')
+    return Record({'kind': 'deposit', 'keep': [], 'keep_ids': STEW_KEEP_IDS, 'bank': FT_TILE.SEERS_BANK})
 
 
 def ask_lalli(log):
@@ -106,8 +133,8 @@ def stone_soup(log):
         if not dropped:
             log(f'the cauldron would not take the {part.name}')
             return False
-    _result6 = yield from talk_until('Lalli', FT_TILE.TROLL_CAULDRON, [], lambda: inventory.count_by_id(FT_ID.GOLDEN_FLEECE) > 0, log, 45000)
-    return _result6
+    _result7 = yield from talk_until('Lalli', FT_TILE.TROLL_CAULDRON, [], lambda: inventory.count_by_id(FT_ID.GOLDEN_FLEECE) > 0, log, 45000)
+    return _result7
 
 
 # Why: Rellekka's own wheel refuses anyone who isn't a Fremennik yet, so the fleece is spun in Seers' Village.
@@ -122,13 +149,13 @@ def spin_fleece(log):
         return False
     if not (fleece.use_on(wheel)):
         return False
-    _result8 = yield from execution.delay_until(lambda: inventory.count_by_id(FT_ID.GOLDEN_WOOL) > 0, 10000)
-    return _result8
+    _result9 = yield from execution.delay_until(lambda: inventory.count_by_id(FT_ID.GOLDEN_WOOL) > 0, 10000)
+    return _result9
 
 
 def offer_shark(log):
-    _result9 = yield from use_on_loc(FT_ID.RAW_SHARK, Record({'name': 'Strange altar', 'near': FT_TILE.LAKE_ALTAR, 'id': FT_LOC.LAKE_ALTAR}), [], lambda: inventory.count_by_id(FT_ID.ENCHANTED_LYRE) > 0, log)
-    return _result9
+    _result10 = yield from use_on_loc(FT_ID.RAW_SHARK, Record({'name': 'Strange altar', 'near': FT_TILE.LAKE_ALTAR, 'id': FT_LOC.LAKE_ALTAR}), [], lambda: inventory.count_by_id(FT_ID.ENCHANTED_LYRE) > 0, log)
+    return _result10
 
 
 # Why: the door tile is the loc's own tile, so the approach stops beside it and the first Open lands before the walk has settled.
@@ -162,5 +189,5 @@ def perform(log):
     if not (lyre.interact('Play')):
         return False
     # Why: the performance is 4 verses of `say` with 3-tick gaps, and the vote lands only on the last one.
-    _result12 = yield from execution.delay_until(lambda: game_messages.saw_since(mark, TRIAL_WON), 60000)
-    return _result12
+    _result13 = yield from execution.delay_until(lambda: game_messages.saw_since(mark, TRIAL_WON), 60000)
+    return _result13

@@ -24,7 +24,7 @@ from rs2004.quests.food import quest_food
 WATERSKINS = ['Waterskin(4)', 'Waterskin(3)', 'Waterskin(2)', 'Waterskin(1)', 'Waterskin(0)']
 from rs2004.quests.journal_text import normalize_journal as journal_text
 from rs2004.tabs import quests
-from rs2004.traversal import traversal
+from rs2004.traversal import NAV_PURE_WALK, traversal
 
 __all__ = ['TOURIST_TRAP_STAGE', 'parse_tourist_trap_journal', 'tourist_trap_area', 'strict_tourist_trap_choice', 'waterskin_doses', 'forge_bar_wasted_since', 'run_surface_rescue_checkpoint', 'observe_tourist_trap', 'decide', 'touristtrap']
 
@@ -103,7 +103,18 @@ def parse_tourist_trap_journal(lines):
     return None
 
 
+last_read_stage = None
+
+
 def read_tourist_trap_stage():
+    global last_read_stage
+    stage = yield from read_journal_stage()
+    if stage is not None:
+        last_read_stage = stage
+    return stage
+
+
+def read_journal_stage():
     # The 2004 journal calls it "Tourist Trap"; some quest-list revisions add "The".
     names = ['The Tourist Trap', 'Tourist Trap']
     statuses = [(Record({'name': name, 'status': quests.status(name)})) for name in names]
@@ -122,6 +133,27 @@ def read_tourist_trap_stage():
     return stage
 
 
+JAIL_ROCK_TILES = set(['3280,3038', '3278,3039', '3276,3040', '3274,3039'])
+
+
+# Why: every climb starts with `agility_force_move` onto the rock's own tile, so a read mid-climb lands there; the camp's box holds them, and the camp's way out (the gate) is unreachable from the rocks.
+def on_jail_rock_tile(tile):
+    """True on one of the escape rocks' own tiles, where the account stands mid-climb."""
+    return not not tile and tile.level == 0 and (f'{tile.x},{tile.z}' in JAIL_ROCK_TILES)
+
+
+def wait_off_jail_rock(tile):
+    """On a rock's own tile, wait out the climb in progress; true when it carried the account off, false to climb on from here."""
+    if not on_jail_rock_tile(tile):
+        return False
+
+    def _fn2():
+        now = game.tile()
+        return now is not None and (now.x != tile.x or now.z != tile.z)
+    _result1 = yield from execution.delay_until(_fn2, 5000)
+    return _result1
+
+
 def tourist_trap_area(tile):
     if not tile:
         return 'unknown'
@@ -129,7 +161,7 @@ def tourist_trap_area(tile):
     in_surface_cell = tile.level == 0 and tile.x >= 3284 and tile.x <= 3286 and tile.z >= 3032 and tile.z <= 3036
     escape_tiles = set(['3283,3032', '3282,3037', '3279,3038', '3277,3039', '3275,3040'])
     on_surface_escape_rocks = tile.level == 0 and (f'{tile.x},{tile.z}' in escape_tiles)
-    if in_surface_cell or on_surface_escape_rocks:
+    if in_surface_cell or on_surface_escape_rocks or on_jail_rock_tile(tile):
         return 'surfaceJail'
     if tile.x >= 3274 and tile.x <= 3306 and tile.z >= 3011 and tile.z <= 3043:
         return ('campUpper' if tile.level == 1 else 'campSurface')
@@ -371,8 +403,8 @@ def drain_interaction_dialog(prefer, log, until=None):
         return (until() if until else len(prefer) == 0)
     if not chat_dialog.is_open() and not chat_dialog.can_continue():
         return (until() if until is not None else None) == True
-    _result4 = yield from drive_strict_dialog(prefer, log, until)
-    return _result4
+    _result6 = yield from drive_strict_dialog(prefer, log, until)
+    return _result6
 
 
 def dialog_matches(pattern):
@@ -399,8 +431,10 @@ def walk(anchor, radius, log):
     here = game.tile()
     if here and here.level == anchor.level and anchor.distance_to(here) <= radius:
         return True
-    _result6 = yield from traversal.walk_resilient(anchor, radius=radius, attempts=4, timeout_ms=180000, log=log)
-    return _result6
+    # Why: a teleport deletes Ana's barrel (`tele_checks` in teleport.rs2), so a walk carrying her never takes a teleport edge.
+    options = NAV_PURE_WALK if inventory.contains(ITEM.ANA_BARREL) else {}
+    arrived = yield from traversal.walk_resilient(anchor, radius=radius, attempts=4, timeout_ms=180000, log=log, **options)
+    return arrived
 
 
 def talk_strict(npc_id, anchor, prefer, log, leash=8, until=None):
@@ -418,8 +452,8 @@ def talk_strict(npc_id, anchor, prefer, log, leash=8, until=None):
         _w8 = yield from execution.delay_until(lambda: chat_dialog.is_open() or chat_dialog.can_continue(), 8000)
         if not (_w8):
             return False
-    _result9 = yield from drive_strict_dialog(prefer, log, until)
-    return _result9
+    _result12 = yield from drive_strict_dialog(prefer, log, until)
+    return _result12
 
 
 def loc_at(ids, op, anchor, radius=8):
@@ -441,8 +475,8 @@ def interact_loc(ids, op, anchor, log, prefer=None, until=None):
         return False
     if not (loc.interact(op)):
         return False
-    _result11 = yield from drain_interaction_dialog(prefer, log, until)
-    return _result11
+    _result14 = yield from drain_interaction_dialog(prefer, log, until)
+    return _result14
 
 
 def use_item_on_loc(item_name, ids, anchor, log, prefer=None, until=None):
@@ -458,8 +492,8 @@ def use_item_on_loc(item_name, ids, anchor, log, prefer=None, until=None):
         return False
     if not (item.use_on(loc)):
         return False
-    _result13 = yield from drain_interaction_dialog(prefer, log, until)
-    return _result13
+    _result16 = yield from drain_interaction_dialog(prefer, log, until)
+    return _result16
 
 
 def use_item_on_npc(item_name, npc_id, anchor, log, prefer=None, until=None):
@@ -474,8 +508,8 @@ def use_item_on_npc(item_name, npc_id, anchor, log, prefer=None, until=None):
         return False
     if not (item.use_on(npc)):
         return False
-    _result15 = yield from drain_interaction_dialog(prefer, log, until)
-    return _result15
+    _result18 = yield from drain_interaction_dialog(prefer, log, until)
+    return _result18
 
 
 def lower(name):
@@ -754,44 +788,44 @@ def preparation_step(snap):
 def ensure_equipment(required, allowed, log):
     # Equip first: a same-slot swap is atomic and needs no spare pack slot for the old garment.
     for item in required:
-        _c23 = not equipment.contains(item)
-        if _c23:
+        _c26 = not equipment.contains(item)
+        if _c26:
             _w24 = yield from equipment.equip(item)
-            _c23 = not (_w24)
-        if _c23:
+            _c26 = not (_w24)
+        if _c26:
             log(f'could not equip required Tourist Trap item \'{item}\'')
             return False
     permitted = set([lower(_x) for _x in allowed])
     for item in equipment.items():
-        _c25 = item.name and not (lower(item.name) in permitted)
-        if _c25:
+        _c28 = item.name and not (lower(item.name) in permitted)
+        if _c28:
             _w26 = yield from equipment.unequip(item.name)
-            _c25 = not (_w26)
-        if _c25:
+            _c28 = not (_w26)
+        if _c28:
             log(f'could not safely remove \'{item.name}\' inside the mining camp')
             return False
     return all([equipment.contains(item) for item in required])
 
 
 def wear_desert_loadout(log):
-    _result27 = yield from ensure_equipment(list(DESERT_OUTFIT) + [ITEM.PICKAXE], list(DESERT_OUTFIT) + [ITEM.PICKAXE], log)
-    return _result27
+    _result30 = yield from ensure_equipment(list(DESERT_OUTFIT) + [ITEM.PICKAXE], list(DESERT_OUTFIT) + [ITEM.PICKAXE], log)
+    return _result30
 
 
 def wear_desert_outfit_for_space(log):
-    _result28 = yield from ensure_equipment(DESERT_OUTFIT, list(DESERT_OUTFIT) + [ITEM.PICKAXE], log)
-    return _result28
+    _result31 = yield from ensure_equipment(DESERT_OUTFIT, list(DESERT_OUTFIT) + [ITEM.PICKAXE], log)
+    return _result31
 
 
 def wear_slave_loadout(log):
     # A pickaxe is the one weapon the camp equipment search allows.
-    _result29 = yield from ensure_equipment(list(SLAVE_OUTFIT) + [ITEM.PICKAXE], list(SLAVE_OUTFIT) + [ITEM.PICKAXE], log)
-    return _result29
+    _result32 = yield from ensure_equipment(list(SLAVE_OUTFIT) + [ITEM.PICKAXE], list(SLAVE_OUTFIT) + [ITEM.PICKAXE], log)
+    return _result32
 
 
 def wear_slave_disguise_only(log):
-    _result30 = yield from ensure_equipment(SLAVE_OUTFIT, list(SLAVE_OUTFIT) + [ITEM.PICKAXE], log)
-    return _result30
+    _result33 = yield from ensure_equipment(SLAVE_OUTFIT, list(SLAVE_OUTFIT) + [ITEM.PICKAXE], log)
+    return _result33
 
 
 def wait_out_combat(timeout_ms):
@@ -819,8 +853,8 @@ def cross_shantay_pass(log):
     def _fn34():
         tile = game.tile()
         return tile is not None and tile.z < 3117
-    _result33 = yield from execution.delay_until(_fn34, 10000)
-    return _result33
+    _result36 = yield from execution.delay_until(_fn34, 10000)
+    return _result36
 
 
 def cross_shantay_pass_north(log):
@@ -837,33 +871,33 @@ def cross_shantay_pass_north(log):
     def _fn38():
         tile = game.tile()
         return tile is not None and tile.z >= 3117
-    _result37 = yield from execution.delay_until(_fn38, 10000)
-    return _result37
+    _result40 = yield from execution.delay_until(_fn38, 10000)
+    return _result40
 
 
 def start_with_irena(log):
-    _result39 = yield from talk_strict(NPC.IRENA, IRENA, IRENA_START, log)
-    return _result39
+    _result42 = yield from talk_strict(NPC.IRENA, IRENA, IRENA_START, log)
+    return _result42
 
 
 def challenge_captain(log):
-    _result40 = yield from talk_strict(NPC.CAPTAIN, CAPTAIN, CAPTAIN_DUEL, log, 10)
-    return _result40
+    _result43 = yield from talk_strict(NPC.CAPTAIN, CAPTAIN, CAPTAIN_DUEL, log, 10)
+    return _result43
 
 
 def provoke_and_defeat_captain(log):
     # Stage 3 can resume after a restart before combat; the captain refuses a cold Attack and guards may join, so replay the taunt.
-    _c41 = not game.in_combat()
-    if _c41:
+    _c44 = not game.in_combat()
+    if _c44:
         _w42 = yield from challenge_captain(log)
-        _c41 = not (_w42)
-    if _c41:
+        _c44 = not (_w42)
+    if _c44:
         return False
     yield from execution.delay_until(lambda: game.in_combat(), 5000)
     if game.in_combat():
         yield from wait_out_combat(180000)
-        _result43 = yield from execution.delay_until(lambda: inventory.contains(ITEM.METAL_KEY), 8000)
-        return _result43
+        _result46 = yield from execution.delay_until(lambda: inventory.contains(ITEM.METAL_KEY), 8000)
+        return _result46
     log('the Mercenary Captain did not enter the guaranteed duel; retrying the strict provocation')
     return False
 
@@ -876,8 +910,8 @@ def enter_camp(log):
     def _fn46():
         area = tourist_trap_area(game.tile())
         return area == 'campSurface' or area == 'campUpper'
-    _result45 = yield from execution.delay_until(_fn46, 10000)
-    return _result45
+    _result48 = yield from execution.delay_until(_fn46, 10000)
+    return _result48
 
 
 def leave_camp(log):
@@ -890,8 +924,8 @@ def leave_camp(log):
     _w50 = yield from interact_loc(LOC.CAMP_GATE, 'Open', CAMP_GATE, log, [], lambda: tourist_trap_area(game.tile()) == 'desert')
     if not (_w50):
         return False
-    _result51 = yield from execution.delay_until(lambda: tourist_trap_area(game.tile()) == 'desert', 10000)
-    return _result51
+    _result54 = yield from execution.delay_until(lambda: tourist_trap_area(game.tile()) == 'desert', 10000)
+    return _result54
 
 
 def enter_mine(log):
@@ -906,19 +940,19 @@ def enter_mine(log):
     def _fn55():
         area = tourist_trap_area(game.tile())
         return area == 'mineEntrance'
-    _result54 = yield from execution.delay_until(_fn55, 12000)
-    return _result54
+    _result57 = yield from execution.delay_until(_fn55, 12000)
+    return _result57
 
 
 def leave_mine(log):
     _w56 = yield from wear_slave_disguise_only(log)
     if not (_w56):
         return False
-    _c57 = tourist_trap_area(game.tile()) == 'mineLower'
-    if _c57:
+    _c60 = tourist_trap_area(game.tile()) == 'mineLower'
+    if _c60:
         _w58 = yield from cross_mine_cave(False, log)
-        _c57 = not (_w58)
-    if _c57:
+        _c60 = not (_w58)
+    if _c60:
         return False
     if tourist_trap_area(game.tile()) != 'mineEntrance':
         return False
@@ -931,14 +965,14 @@ def leave_mine(log):
     if not door:
         log('underground mine exit did not expose its Open action from the inside stand')
         return False
-    _c60 = not (door.interact('Open'))
-    if not _c60:
+    _c63 = not (door.interact('Open'))
+    if not _c63:
         _w61 = yield from drain_interaction_dialog([], log)
-        _c60 = not (_w61)
-    if _c60:
+        _c63 = not (_w61)
+    if _c63:
         return False
-    _result62 = yield from execution.delay_until(lambda: tourist_trap_area(game.tile()) == 'campSurface', 12000)
-    return _result62
+    _result65 = yield from execution.delay_until(lambda: tourist_trap_area(game.tile()) == 'campSurface', 12000)
+    return _result65
 
 
 def climb_camp_ladder(up, log):
@@ -948,14 +982,14 @@ def climb_camp_ladder(up, log):
     _w63 = yield from interact_loc([id], op, anchor, log)
     if not (_w63):
         return False
-    _result64 = yield from execution.delay_until(lambda: (game.tile().level if game.tile() is not None else None) == ((1 if up else 0)), 8000)
-    return _result64
+    _result67 = yield from execution.delay_until(lambda: (game.tile().level if game.tile() is not None else None) == ((1 if up else 0)), 8000)
+    return _result67
 
 
 def slave_unlock_and_trade(log):
     # Success, retry and the trade are one bounded interaction, so a random lockpick result can't leave a choice menu open between ticks.
-    _result65 = yield from talk_strict([NPC.SLAVE, NPC.ESCAPED_SLAVE], SLAVE, list(SLAVE_INTRO) + list(SLAVE_LOCK) + list(SLAVE_TRADE), log, 10)
-    return _result65
+    _result68 = yield from talk_strict([NPC.SLAVE, NPC.ESCAPED_SLAVE], SLAVE, list(SLAVE_INTRO) + list(SLAVE_LOCK) + list(SLAVE_TRADE), log, 10)
+    return _result68
 
 
 def replace_lost_slave_outfit(log):
@@ -1002,8 +1036,8 @@ def ask_cave_guard(log):
     _w72 = yield from execution.delay_until(lambda: chat_dialog.is_open() or chat_dialog.can_continue(), 8000)
     if not (_w72):
         return False
-    _result73 = yield from drive_strict_dialog(CAVE_GUARD_DIALOG, log)
-    return _result73
+    _result76 = yield from drive_strict_dialog(CAVE_GUARD_DIALOG, log)
+    return _result76
 
 
 def give_pineapple(log):
@@ -1014,8 +1048,8 @@ def give_pineapple(log):
     pineapple = inventory.first(ITEM.PINEAPPLE)
     if not guard or not pineapple or not (pineapple.use_on(guard)):
         return False
-    _result75 = yield from drain_interaction_dialog([], log)
-    return _result75
+    _result78 = yield from drain_interaction_dialog([], log)
+    return _result78
 
 
 def cross_mine_cave(to_inner_mine, log):
@@ -1031,11 +1065,11 @@ def cross_mine_cave(to_inner_mine, log):
         if event_signal.pending():
             return False
         _w77 = yield from interact_loc(LOC.MINE_CAVE, 'Walk through', anchor, log, [], at_landing)
-        _c76 = _w77
-        if _c76:
+        _c79 = _w77
+        if _c79:
             _w78 = yield from execution.delay_until(at_landing, 10000)
-            _c76 = _w78
-        if _c76:
+            _c79 = _w78
+        if _c79:
             return True
         if attempt < 3:
             log(f'mine cave transit attempt {attempt}/3 was interrupted before the exact landing; retrying')
@@ -1044,6 +1078,44 @@ def cross_mine_cave(to_inner_mine, log):
     # The mine regions overlap the approach tiles, so only the source landing proves the delayed transport ran.
     log(f'mine cave transit did not reach ({landing.x},{landing.z}) after 3 attempts')
     return False
+
+
+ROCK_FALL = 7
+CART_FALL = 2
+FALL_MARGIN = 3
+FALL_REST_MS = 8 * 60000
+
+
+def fall_floor(damage, max_hp):
+    """Hitpoints to stand at before a try that can fall for `damage`; full hitpoints when the pool is too small for the margin."""
+    return min(damage + FALL_MARGIN + 1, max_hp)
+
+
+# Why: both falls are a plain `~damage_self` on an Agility roll, which kills at a low enough count, so each try starts with room for the fall.
+def steady_for_fall(damage, log):
+    """Eat, then rest up to 8 minutes, until a fall of `damage` would leave hitpoints to spare; false when it never got there."""
+
+    def floor():
+        return fall_floor(damage, skills.level('hitpoints'))
+
+    def ready():
+        return skills.level('hitpoints') <= 0 or skills.effective('hitpoints') >= floor()
+
+    for name in list(configured_food_forms()) + [ITEM.KEBAB]:
+        food = inventory.first(name)
+        while food and not ready():
+            before = inventory.count(name)
+            if not (food.interact('Eat')):
+                break
+            yield from execution.delay_until_ticks(lambda: inventory.count(name) < before, 3)
+            food = inventory.first(name)
+    if ready():
+        return True
+    log(f'resting to {floor()} hitpoints before a try that can fall for {damage}')
+    yield from execution.delay_until(lambda: ready() or event_signal.pending(), FALL_REST_MS)
+    if not ready():
+        log(f"still at {skills.effective('hitpoints')} hitpoints, below the {floor()} a fall for {damage} wants")
+    return ready()
 
 
 def search_cell_window(log):
@@ -1070,8 +1142,14 @@ def escape_surface_jail(log):
             return True
         if not tile:
             return False
+        _w84 = yield from wait_off_jail_rock(tile)
+        if _w84:
+            continue
         rock = locs.query().where(lambda loc: (loc.id in [2694, 2695, 2696]) and loc.tile().x < tile.x).action('Climb-to').within(12).nearest()
         if rock:
+            _w85 = yield from steady_for_fall(ROCK_FALL, log)
+            if not (_w85):
+                return False
             if not (rock.interact('Climb-to')):
                 return False
             preference = (["Yes, I'll give it a try."] if rock.id == 2694 else [])
@@ -1082,7 +1160,13 @@ def escape_surface_jail(log):
             continue
         # The 4th, westernmost rock is a one-way Climb down.
         descent = locs.query().where(lambda loc: loc.id == 2697 and loc.tile().x < tile.x).action('Climb down').within(12).nearest()
-        if not descent or not (descent.interact('Climb down')):
+        if not descent:
+            log('no next outbound surface-jail rock is reachable')
+            return False
+        _w87 = yield from steady_for_fall(ROCK_FALL, log)
+        if not (_w87):
+            return False
+        if not (descent.interact('Climb down')):
             log('no next outbound surface-jail rock is reachable')
             return False
         _w82 = yield from drain_interaction_dialog([], log)
@@ -1131,18 +1215,18 @@ def recover_slave_outfit_from_rowdy(log):
         return True
     # Why: the live Rowdy-slave death script checks the backpack only, so every surviving worn piece goes into the pack first or its shirt, robe, boots sequence repeats a piece.
     required_slots = len([item for item in SLAVE_OUTFIT if not inventory.contains(item)])
-    _c84 = inventory.free() < required_slots
-    if _c84:
+    _c90 = inventory.free() < required_slots
+    if _c90:
         _w85 = yield from drop_punishment_junk_until(required_slots, log)
-        _c84 = not (_w85)
-    if _c84:
+        _c90 = not (_w85)
+    if _c90:
         return False
     for item in SLAVE_OUTFIT:
-        _c86 = equipment.contains(item)
-        if _c86:
+        _c92 = equipment.contains(item)
+        if _c92:
             _w87 = yield from equipment.unequip(item)
-            _c86 = not (_w87)
-        if _c86:
+            _c92 = not (_w87)
+        if _c92:
             log(f'could not move \'{item}\' into the backpack for Rowdy-slave recovery')
             return False
     game.set_combat_style('strength')
@@ -1184,11 +1268,11 @@ def recover_slave_outfit_from_rowdy(log):
 def free_punishment_rock_slots(log):
     rock_slots = max(0, 15 - punishment_rock_count())
     if not equipment.contains(ITEM.PICKAXE) and not inventory.contains(ITEM.PICKAXE):
-        _c90 = inventory.free() < 1
-        if _c90:
+        _c96 = inventory.free() < 1
+        if _c96:
             _w91 = yield from drop_punishment_junk_until(1, log)
-            _c90 = not (_w91)
-        if _c90:
+            _c96 = not (_w91)
+        if _c96:
             return False
         spawn = ground_items.query().name(ITEM.PICKAXE).within(20).nearest()
         if not spawn or not (spawn.interact('Take')):
@@ -1197,26 +1281,26 @@ def free_punishment_rock_slots(log):
         _w92 = yield from execution.delay_until(lambda: inventory.contains(ITEM.PICKAXE), 8000)
         if not (_w92):
             return False
-    _c93 = not equipment.contains(ITEM.PICKAXE)
-    if _c93:
+    _c99 = not equipment.contains(ITEM.PICKAXE)
+    if _c99:
         _w94 = yield from equipment.equip(ITEM.PICKAXE)
-        _c93 = not (_w94)
-    if _c93:
+        _c99 = not (_w94)
+    if _c99:
         log('could not wield the punishment-mine Bronze pickaxe')
         return False
-    _c95 = inventory.free() >= rock_slots
-    if _c95:
-        return _c95
-    _result96 = yield from drop_punishment_junk_until(rock_slots, log)
-    return _result96
+    _c101 = inventory.free() >= rock_slots
+    if _c101:
+        return _c101
+    _result102 = yield from drop_punishment_junk_until(rock_slots, log)
+    return _result102
 
 
 def escape_underground_jail(log):
-    _c97 = not live_has_slave_outfit()
-    if _c97:
+    _c103 = not live_has_slave_outfit()
+    if _c103:
         _w98 = yield from recover_slave_outfit_from_rowdy(log)
-        _c97 = not (_w98)
-    if _c97:
+        _c103 = not (_w98)
+    if _c103:
         return False
     if not equipment.contains(ITEM.PICKAXE) or (punishment_rock_count() < 15 and inventory.free() < 15 - punishment_rock_count()):
         _w99 = yield from free_punishment_rock_slots(log)
@@ -1243,44 +1327,44 @@ def escape_underground_jail(log):
     _w102 = yield from drain_interaction_dialog([], log)
     if not (_w102):
         return False
-    _result103 = yield from execution.delay_until(lambda: tourist_trap_area(game.tile()) != 'undergroundJail', 10000)
-    return _result103
+    _result109 = yield from execution.delay_until(lambda: tourist_trap_area(game.tile()) != 'undergroundJail', 10000)
+    return _result109
 
 
 def ask_al_for_pineapple_deal(log):
-    _result104 = yield from talk_strict(NPC.AL_SHABIM, AL_SHABIM, AL_PINEAPPLE, log, 10, lambda: inventory.contains(ITEM.BEDABIN_KEY))
-    return _result104
+    _result110 = yield from talk_strict(NPC.AL_SHABIM, AL_SHABIM, AL_PINEAPPLE, log, 10, lambda: inventory.contains(ITEM.BEDABIN_KEY))
+    return _result110
 
 
 def ask_al_for_lost_key(log):
-    _result105 = yield from talk_strict(NPC.AL_SHABIM, AL_SHABIM, ["I've lost the key!"], log, 10, lambda: inventory.contains(ITEM.BEDABIN_KEY))
-    return _result105
+    _result111 = yield from talk_strict(NPC.AL_SHABIM, AL_SHABIM, ["I've lost the key!"], log, 10, lambda: inventory.contains(ITEM.BEDABIN_KEY))
+    return _result111
 
 
 def ask_al_for_lost_key_and_plans(log):
-    _result106 = yield from talk_strict(NPC.AL_SHABIM, AL_SHABIM, ["I've lost the key and the plans!"], log, 10, lambda: inventory.contains(ITEM.BEDABIN_KEY))
-    return _result106
+    _result112 = yield from talk_strict(NPC.AL_SHABIM, AL_SHABIM, ["I've lost the key and the plans!"], log, 10, lambda: inventory.contains(ITEM.BEDABIN_KEY))
+    return _result112
 
 
 def ask_al_for_lost_plans_and_tip(log):
     # At stage 14 this is still the menu label; the plans/tips wording only appears in the player chat after picking it.
-    _result107 = yield from talk_strict(NPC.AL_SHABIM, AL_SHABIM, ["I've lost the key and the plans!"], log, 10, lambda: inventory.contains(ITEM.BEDABIN_KEY))
-    return _result107
+    _result113 = yield from talk_strict(NPC.AL_SHABIM, AL_SHABIM, ["I've lost the key and the plans!"], log, 10, lambda: inventory.contains(ITEM.BEDABIN_KEY))
+    return _result113
 
 
 def recover_pineapple_from_al(log):
-    _result108 = yield from talk_strict(NPC.AL_SHABIM, AL_SHABIM, ['I am looking for a pineapple.'], log, 10, lambda: inventory.contains(ITEM.PINEAPPLE))
-    return _result108
+    _result114 = yield from talk_strict(NPC.AL_SHABIM, AL_SHABIM, ['I am looking for a pineapple.'], log, 10, lambda: inventory.contains(ITEM.PINEAPPLE))
+    return _result114
 
 
 def steal_technical_plans(log):
     if inventory.contains(ITEM.PLANS):
         return True
-    _c109 = (game.tile().level if game.tile() is not None else None) != 1
-    if _c109:
+    _c115 = (game.tile().level if game.tile() is not None else None) != 1
+    if _c115:
         _w110 = yield from climb_camp_ladder(True, log)
-        _c109 = not (_w110)
-    if _c109:
+        _c115 = not (_w110)
+    if _c115:
         return False
     _w111 = yield from interact_loc([LOC.BOOKCASE], 'Search', SIAD_BOOKCASE, log)
     if not (_w111):
@@ -1299,24 +1383,24 @@ def steal_technical_plans(log):
     _w114 = yield from drain_interaction_dialog([], log)
     if not (_w114):
         return False
-    _result115 = yield from execution.delay_until(lambda: inventory.contains(ITEM.PLANS), 8000)
-    return _result115
+    _result121 = yield from execution.delay_until(lambda: inventory.contains(ITEM.PLANS), 8000)
+    return _result121
 
 
 def recover_mining_camp_keys(log):
     if inventory.contains(ITEM.METAL_KEY):
         return True
-    _c116 = (game.tile().level if game.tile() is not None else None) != 1
-    if _c116:
+    _c122 = (game.tile().level if game.tile() is not None else None) != 1
+    if _c122:
         _w117 = yield from climb_camp_ladder(True, log)
-        _c116 = not (_w117)
-    if _c116:
+        _c122 = not (_w117)
+    if _c122:
         return False
     _w118 = yield from interact_loc([LOC.SIAD_DESK], 'Search', SIAD_DESK, log)
     if not (_w118):
         return False
-    _result119 = yield from execution.delay_until(lambda: inventory.contains(ITEM.METAL_KEY), 8000)
-    return _result119
+    _result125 = yield from execution.delay_until(lambda: inventory.contains(ITEM.METAL_KEY), 8000)
+    return _result125
 
 
 def show_plans_to_al(log):
@@ -1327,8 +1411,8 @@ def show_plans_to_al(log):
     al = npcs.query().where(lambda npc: npc.id == NPC.AL_SHABIM).within(10).nearest()
     if not plans or not al or not (plans.use_on(al)):
         return False
-    _result121 = yield from drain_interaction_dialog(AL_PLANS, log)
-    return _result121
+    _result127 = yield from drain_interaction_dialog(AL_PLANS, log)
+    return _result127
 
 
 def enter_prototype_tent(log):
@@ -1344,8 +1428,8 @@ def enter_prototype_tent(log):
     _w123 = yield from drain_interaction_dialog([], log)
     if not (_w123):
         return False
-    _result124 = yield from execution.delay_until(lambda: tourist_trap_area(game.tile()) == 'bedabinTent', 8000)
-    return _result124
+    _result130 = yield from execution.delay_until(lambda: tourist_trap_area(game.tile()) == 'bedabinTent', 8000)
+    return _result130
 
 
 def exit_prototype_tent(log):
@@ -1354,8 +1438,8 @@ def exit_prototype_tent(log):
     _w125 = yield from interact_loc([LOC.BEDABIN_TENT_DOOR], 'Walk-through', BEDABIN_TENT_APPROACH, log)
     if not (_w125):
         return False
-    _result126 = yield from execution.delay_until(lambda: tourist_trap_area(game.tile()) == 'bedabin', 8000)
-    return _result126
+    _result132 = yield from execution.delay_until(lambda: tourist_trap_area(game.tile()) == 'bedabin', 8000)
+    return _result132
 
 
 def forge_bar_wasted_since(mark):
@@ -1404,8 +1488,8 @@ def fletch_prototype_dart(log):
     if not (_w130):
         return False
     # A failed attempt eats the feathers with no dart, so only the dart proves success; the next pass can buy 10 more.
-    _result131 = yield from execution.delay_until(lambda: inventory.contains(ITEM.DART), 12000)
-    return _result131
+    _result137 = yield from execution.delay_until(lambda: inventory.contains(ITEM.DART), 12000)
+    return _result137
 
 
 def give_prototype_to_al(log):
@@ -1422,16 +1506,16 @@ def give_prototype_to_al(log):
     _w134 = yield from execution.delay_until(lambda: chat_dialog.is_open() or chat_dialog.can_continue() or inventory.contains(ITEM.PINEAPPLE), 8000)
     if not (_w134):
         return False
-    _result135 = yield from drive_strict_dialog([], log, lambda: inventory.contains(ITEM.PINEAPPLE))
-    return _result135
+    _result141 = yield from drive_strict_dialog([], log, lambda: inventory.contains(ITEM.PINEAPPLE))
+    return _result141
 
 
 def return_from_deep_mine(log):
     _w136 = yield from interact_loc([LOC.MINE_CART], 'Search', DEEP_CART, log, ['Yes, of course.'])
     if not (_w136):
         return False
-    _result137 = yield from execution.delay_until(lambda: tourist_trap_area(game.tile()) == 'mineLower', 10000)
-    return _result137
+    _result143 = yield from execution.delay_until(lambda: tourist_trap_area(game.tile()) == 'mineLower', 10000)
+    return _result143
 
 
 def return_to_punishment_mine_for_outfit(log):
@@ -1469,8 +1553,8 @@ def return_to_punishment_mine_for_outfit(log):
     def _fn145():
         destination = tourist_trap_area(game.tile())
         return destination == 'surfaceJail' or destination == 'undergroundJail'
-    _result144 = yield from execution.delay_until(_fn145, 15000)
-    return _result144
+    _result150 = yield from execution.delay_until(_fn145, 15000)
+    return _result150
 
 
 def safe_recovery_route(area):
@@ -1673,6 +1757,9 @@ def ride_mine_cart(anchor, log):
     yield from sustain.run()
     if event_signal.pending():
         return False
+    _w157 = yield from steady_for_fall(CART_FALL, log)
+    if not (_w157):
+        return False
     from_lower = anchor.distance_to(LOWER_CART) <= 1
     origin = ('lower mine' if from_lower else 'deep mine')
     destination = ('deep mine' if from_lower else 'lower mine')
@@ -1722,11 +1809,11 @@ def reach_and_catch_ana(log):
             return False
         area = tourist_trap_area(game.tile())
     if area == 'mineLower':
-        _c155 = not inventory.contains(ITEM.BARREL)
-        if _c155:
+        _c162 = not inventory.contains(ITEM.BARREL)
+        if _c162:
             _w156 = yield from search_lower_barrel(True, log)
-            _c155 = not (_w156)
-        if _c155:
+            _c162 = not (_w156)
+        if _c162:
             return False
         if inventory.contains(ITEM.ANA_BARREL):
             log('deep-mine recapture: recovered Ana directly from the lower transport barrel')
@@ -1799,11 +1886,11 @@ def retrieve_from_surface_lift(log):
         _w166 = yield from drive_strict_dialog([], log, lambda: dialog_matches(ana_winch_followup))
         if not (_w166):
             return False
-    _c167 = inventory.free() < 1
-    if _c167:
+    _c174 = inventory.free() < 1
+    if _c174:
         _w168 = yield from free_one_rescue_slot(log)
-        _c167 = not (_w168)
-    if _c167:
+        _c174 = not (_w168)
+    if _c174:
         return False
     recovered = yield from search_surface_barrel(log)
     log(('lift checkpoint: recovered Ana from the top barrel' if recovered else 'lift checkpoint: top barrel did not contain Ana'))
@@ -1860,8 +1947,8 @@ def lower_rescue_checkpoint(log):
     # A failed lower-cart Agility roll leaves this state. Retry beside the cart; the lift/surface route would throw away a ready barrel and loop for minutes.
     if inventory.contains(ITEM.BARREL):
         log('lower checkpoint: empty barrel ready after a failed cart roll; retrying the cart in place')
-        _result175 = yield from ride_mine_cart(LOWER_CART, log)
-        return _result175
+        _result182 = yield from ride_mine_cart(LOWER_CART, log)
+        return _result182
     if not inventory.contains(ITEM.ANA_BARREL):
         _w176 = yield from search_lower_barrel(False, log)
         if not (_w176):
@@ -1869,8 +1956,8 @@ def lower_rescue_checkpoint(log):
         if inventory.contains(ITEM.ANA_BARREL):
             return True
     # An ordinary-barrel probe with no item means hidden stage 22.
-    _result177 = yield from retrieve_from_surface_lift(log)
-    return _result177
+    _result184 = yield from retrieve_from_surface_lift(log)
+    return _result184
 
 
 def run_surface_rescue_checkpoint(operations, log):
@@ -1919,7 +2006,7 @@ def run_surface_rescue_checkpoint(operations, log):
 def surface_rescue_checkpoint(log):
     slave_outfit_ready = all([inventory.contains(item) or equipment.contains(item) for item in SLAVE_OUTFIT])
     log(f"rescue checkpoint: area={tourist_trap_area(game.tile())}; empty barrel={('yes' if inventory.contains(ITEM.BARREL) else 'no')}; " + f"Ana barrel={('yes' if inventory.contains(ITEM.ANA_BARREL) else 'no')}; slave outfit={('ready' if slave_outfit_ready else 'missing')}; " + f"free slots={inventory.free()}; coins>=100={('yes' if inventory.count(ITEM.COINS) >= 100 else 'no')}")
-    _result180 = yield from run_surface_rescue_checkpoint(Record({
+    _result187 = yield from run_surface_rescue_checkpoint(Record({
         'has_ana_barrel': lambda: inventory.contains(ITEM.ANA_BARREL),
         'retrieve_lift': retrieve_from_surface_lift,
         'escape_by_cart': bribe_driver_and_escape,
@@ -1928,7 +2015,7 @@ def surface_rescue_checkpoint(log):
         'maintain_survival': lambda: sustain.run(),
         'wait_between_attempts': lambda: execution.delay_ticks(1),
     }), log)
-    return _result180
+    return _result187
 
 
 def return_ana_to_irena(log):
@@ -1936,14 +2023,14 @@ def return_ana_to_irena(log):
     _w181 = yield from talk_strict(NPC.IRENA, IRENA, ['Agility.'], log)
     if not (_w181):
         return False
-    _result182 = yield from execution.delay_until(lambda: not inventory.contains(ITEM.ANA_BARREL), 8000)
-    return _result182
+    _result189 = yield from execution.delay_until(lambda: not inventory.contains(ITEM.ANA_BARREL), 8000)
+    return _result189
 
 
 def claim_reward(log):
     # The same skill can be picked at both menus; the driver picks it twice and drains the quest-complete dialogue.
-    _result183 = yield from talk_strict(NPC.IRENA, IRENA, ['Agility.'], log)
-    return _result183
+    _result190 = yield from talk_strict(NPC.IRENA, IRENA, ['Agility.'], log)
+    return _result190
 
 
 def custom(name, run):
@@ -2049,10 +2136,29 @@ def survival_step(snap):
     return None
 
 
+# Why: past the captain the camp gate wants the Metal key, and he gives no second while one is banked, so a crossing without the banked key turns back for it.
+def metal_key_before_crossing(snap):
+    """The banked Metal key drawn before a crossing south once the captain is dead and Ana is not yet home; null when none is due."""
+    stage = (snap.stage if snap.stage is not None else 0)
+    if stage <= TOURIST_TRAP_STAGE.KILLED_CAPTAIN or stage >= TOURIST_TRAP_STAGE.REWARD:
+        return None
+    if held(snap, ITEM.METAL_KEY) or held(snap, ITEM.ANA_BARREL):
+        return None
+    if not snap.bank_known:
+        return scan_bank()
+    if banked(snap, ITEM.METAL_KEY) <= 0:
+        return None
+    _v191 = make_preparation_space(snap, 1)
+    return (_v191 if _v191 is not None else bank_step([Record({'name': ITEM.METAL_KEY, 'qty': 1})]))
+
+
 def route_south(snap):
     area = tourist_trap_area(snap.tile)
     if area != 'mainland' and area != 'shantayNorth':
         return None
+    key = metal_key_before_crossing(snap)
+    if key:
+        return key
     if not held(snap, ITEM.PASS):
         if not snap.bank_known:
             return scan_bank()
@@ -2561,7 +2667,8 @@ def decide(snap):
             return custom('resolve the surface winch/cart checkpoint', surface_rescue_checkpoint)
         if area == 'campUpper':
             return custom('climb down to the surface rescue machinery', lambda log: climb_camp_ladder(False, log))
-        if (area == 'desert' or area == 'irena') and held(snap, ITEM.ANA_BARREL):
+        # Why: the camp route below can send a held barrel north through the Shantay pass, which runs Ana's rescue instead of the crossing, so she walks straight to Irena.
+        if (area == 'desert' or area == 'irena' or area == 'bedabin') and held(snap, ITEM.ANA_BARREL):
             return custom('return Ana to Irena', return_ana_to_irena)
         if area == 'desert' or area == 'irena' or area == 'bedabin':
             camp = ensure_camp_surface(snap)
@@ -2576,6 +2683,14 @@ def decide(snap):
         south = route_south(snap)
         return (south if south is not None else custom('claim both Tourist Trap skill rewards', claim_reward))
     return Record({'kind': 'wait', 'reason': f'unrecognized Tourist Trap journal stage {stage}'})
+
+
+# Why: the journal reads stage 19 from the cart ride to Irena, with Ana in the pack, the deep cart, the lower barrels or on the lift; another quest's bank walk or a bank restart mid-leg walks her to the Shantay pass or teleports her away.
+def tourist_trap_rescue_holds_run(stage, ana_held, area):
+    """True while Ana's rescue holds the run south of the Shantay pass: Ana in the pack, or the journal at the rescue (hidden stages 19-26)."""
+    if area == 'mainland' or area == 'shantayNorth' or area == 'unknown':
+        return False
+    return stage == TOURIST_TRAP_STAGE.RESCUE or ana_held()
 
 
 # Why: the cells, the walled camp, the guarded mine and the experimental tent are left only by the quest's own legs, so a
@@ -2593,6 +2708,7 @@ touristtrap = QuestModule(**{
     'grind': ['Mercenary Captain'],
     'tools': ['bronze pickaxe'],
     'owns_inventory': True,
+    'resume_at': lambda tile: tourist_trap_rescue_holds_run(last_read_stage, lambda: inventory.contains(ITEM.ANA_BARREL), tourist_trap_area(tile)),
     'sustain': Record({'foods': [ITEM.KEBAB], 'eat_below_hp': 0.5}),
     'read_stage': read_tourist_trap_stage,
     'observe': observe_tourist_trap,

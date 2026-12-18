@@ -88,7 +88,14 @@ def _fn2():
     test('an empty cage after the first hint catches the outpost scorpion first', _fn12)
 
     def _fn13():
-        step = decide(snap(Record({'inv_ids': [CAGE_ID.B]})))
+        state = snap(Record({'inv_ids': [CAGE_ID.B]}))
+        state.bank_known = False
+        expect(decide(state).kind).to_be('scan_bank')
+        state.bank_known = True
+        state.bank = {'lobster': 12}
+        expect(decide(state).kind).to_be('withdraw')
+        state.inv = {'lobster': 10, 'antipoison(3)': 1}
+        step = decide(state)
         expect(step.kind == 'custom' and step.name).to_contain('Taverley')
     test('a cage holding the outpost scorpion moves on to Taverley', _fn13)
 

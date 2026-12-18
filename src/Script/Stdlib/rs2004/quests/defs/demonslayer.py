@@ -9,6 +9,7 @@ from rs2004.entities import ground_items, locs, npcs
 from rs2004.game import game
 from rs2004.geometry import Tile
 from rs2004.items import equipment, inventory
+from rs2004.messages import game_messages
 from rs2004.quests.data import QUESTS
 from rs2004.quests.engine.provisioning import gp_short
 from rs2004.quests.engine.types import QuestModule
@@ -20,7 +21,7 @@ from rs2004.tabs import quests
 from rs2004.traversal import traversal
 
 
-__all__ = ['decide', 'demonslayer']
+__all__ = ['demon_hunt_shortfall', 'decide', 'demonslayer']
 
 TRAIBORN_KEY_ID = 2399
 ROVIN_KEY_ID = 2400
@@ -79,6 +80,11 @@ GOBLIN_ANCHOR = Tile(3144, 3231, 0)
 WIZ_L1_STAND = Tile(3105, 3160, 1)
 VARROCK_GENERAL = Record({'npc': 'Shop keeper', 'anchor': Tile(3218, 3414, 0)})
 INCANTATION = 'Aber Camerinthum Purchai Gabindo'
+# Why: the stone circle is single-way combat and both bearded dark wizards (level 20) hunt combat 40 and under from every tile beside Delrith; while one casts, `player_in_combat_check` refuses the attack.
+# Why: 42 leaves a point for a combat level read one off the server's.
+DEMON_MIN_COMBAT = 42
+UNDER_ATTACK = "I'm already under attack"
+UNDER_ATTACK_LIMIT = 2
 BONES_NEEDED = 25
 BONES_ID = 526
 GOBLIN_ID = 100
@@ -312,11 +318,18 @@ def key_hunt(log):
     return False
 
 
+def demon_hunt_shortfall(snap):
+    """Why the dark wizards would keep this account from Delrith; null when they skip it or the level is unread."""
+    level = (snap.combat_level if snap.combat_level is not None else 0)
+    return (f'combat {level} is under {DEMON_MIN_COMBAT}: the stone circle\'s dark wizards hunt 40 and under, and single combat refuses Delrith while one casts' if level > 0 and level < DEMON_MIN_COMBAT else None)
+
+
 def fight_delrith(log):
     if not equipment.contains('Silverlight'):
         if inventory.contains('Silverlight'):
             yield from equipment.equip('Silverlight')
         return False
+    mark = game_messages.mark()
     if not chat_dialog.can_continue() and len(chat_dialog.options()) == 0:
         _w22 = yield from traversal.walk_resilient(DELRITH_TILE, radius=4, attempts=3, timeout_ms=90000, log=log)
         if not (_w22):
@@ -327,13 +340,23 @@ def fight_delrith(log):
         elif npcs.query().name('Weakened Delrith').within(12).nearest() is None:
             log('fightDelrith: no Delrith at the stone circle (3229,3369) — LIVE-VERIFY the spawn')
             return False
-    _result23 = yield from drive_incantation(log)
+    _result23 = yield from drive_incantation(log, mark)
     return _result23
 
 
-def drive_incantation(_log):
+def drive_incantation(log, since=None):
+    if since is None:
+        since = game_messages.mark()
     deadline = _core.step_time() + 60000
+    mark = since
+    refused = 0
     while _core.step_time() < deadline:
+        if game_messages.saw_since(mark, UNDER_ATTACK):
+            mark = game_messages.mark()
+            refused += 1
+            if refused >= UNDER_ATTACK_LIMIT:
+                log('fightDelrith: refused twice as already under attack; another monster holds the single-combat lock, leaving the circle')
+                return False
         if quests.status('Demon Slayer') == 'complete':
             return True
         opts = chat_dialog.options()
@@ -361,6 +384,9 @@ def decide(snap):
         return Record({'kind': 'done'})
     if snap.journal == 'unknown':
         return Record({'kind': 'wait', 'reason': 'quest journal not loaded'})
+    hunted = demon_hunt_shortfall(snap)
+    if hunted and not (snap.tile and is_underground(snap.tile)):
+        return Record({'kind': 'wait', 'reason': hunted})
     if snap.journal == 'not_started':
         return Record({'kind': 'talk', 'stop': GYPSY})
     if worn(snap, 'Silverlight'):

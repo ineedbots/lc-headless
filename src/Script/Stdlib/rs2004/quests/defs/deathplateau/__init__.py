@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/deathplateau/index.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.quests.engine.types import quest_step
 from rs2004.quests.exec.primitives import after_dialogue_action
 import _core
 from rs2004 import execution
@@ -21,7 +22,7 @@ from rs2004.quests.exec.primitives import drive_dialog, open_dialogue
 from rs2004.quests.exec.prompts import LocPrompt, prompt_loc, settle_scene
 from rs2004.reach import find_scene_target
 
-__all__ = ['DEATH_PLATEAU_QUEST', 'DP_FLAG', 'DP_STAGE', 'parse_death_plateau_journal', 'read_death_plateau_progress', 'normalize_journal', 'ALL_BALL_IDS', 'DEATH_ITEM', 'FALADOR_WEST_BANK', 'PEDESTALS', 'TILE', 'close_dice_if_open', 'inside_harold_room', 'equip_floor', 'effective_map', 'decide', 'deathplateau']
+__all__ = ['DEATH_PLATEAU_QUEST', 'DP_FLAG', 'DP_STAGE', 'parse_death_plateau_journal', 'read_death_plateau_progress', 'normalize_journal', 'ALL_BALL_IDS', 'DEATH_ITEM', 'FALADOR_WEST_BANK', 'PEDESTALS', 'TILE', 'close_dice_if_open', 'inside_harold_room', 'equip_floor', 'effective_map', 'TENZING_FOOD_FLOOR', 'spare_food_caps', 'decide', 'deathplateau']
 
 
 # snapshot helpers
@@ -128,13 +129,25 @@ def deposit_keep(keep=None, keep_ids=None):
     return Record({'kind': 'deposit', 'keep': keep, 'keep_ids': keep_ids, 'bank': FALADOR_WEST_BANK, 'exact_keep': True})
 
 
+TENZING_FOOD_FLOOR = 10
+
+
+def spare_food_caps(snap):
+    """The trout and bread held above Tenzing's ten, as deposit caps; empty when none is spare."""
+    return [(Record({'id': item.id, 'qty': TENZING_FOOD_FLOOR})) for item in [item for item in [DEATH_ITEM.TROUT, DEATH_ITEM.BREAD] if ((held_id(snap, item.id) if snap.inv_ids else held_name(snap, item.name))) > TENZING_FOOD_FLOOR]]
+
+
 def make_space(snap, slots):
     if snap.free_slots is not None and snap.free_slots >= slots:
         return None
     junk = any([not (n in KEEP) for n in list(list(snap.inv.keys()))])
     if junk:
         return deposit_keep()
-    return Record({'kind': 'deposit', 'keep': ['coins'], 'bank': FALADOR_WEST_BANK, 'exact_keep': True})
+    # Why: a deposit of all but coins banked the trout, bread and iron bar the next steps withdraw again, so only spare food goes, and a pack with none parks with its reason instead of a deposit that banks nothing.
+    caps = spare_food_caps(snap)
+    if len(caps) == 0:
+        return quest_step('wait', reason=f'need {slots} free slot(s), and the pack carries only Death Plateau items with no trout or bread above Tenzing\'s {TENZING_FOOD_FLOOR}')
+    return Record({'kind': 'deposit', 'keep': KEEP, 'caps': caps, 'bank': FALADOR_WEST_BANK, 'exact_keep': True})
 
 
 def source_coins(snap, need):

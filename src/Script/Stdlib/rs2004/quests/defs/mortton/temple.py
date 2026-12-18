@@ -8,12 +8,12 @@ from rs2004.entities import locs
 from rs2004.execution import event_signal
 from rs2004.game import game, reader, skills
 from rs2004.items import inventory
-from rs2004.quests.defs.mortton.areas import SM_ID, SM_LOC, SM_LOC_ID, SM_TILE, SM_VARP, is_temple_wall
+from rs2004.quests.defs.mortton.areas import SM_ID, SM_LOC, SM_LOC_ID, SM_TILE, SM_VARP, in_mortton, is_temple_wall
 from rs2004.quests.defs.mortton.supplies import perm_serum_vial_id, serum_vial_id
 from rs2004.quests.exec.prompts import settle_scene, use_on_loc
 from rs2004.traversal import traversal
 
-__all__ = ['temple_repaired', 'temple_resources', 'temple_sanctity', 'SANCTITY_TO_LIGHT', 'SANCTITY_TO_SANCTIFY_SERUM', 'material_sets', 'altar_unlit', 'altar_lit', 'repair_temple', 'light_altar', 'sanctify_oil', 'sacred_oil_doses', 'sanctify_serum']
+__all__ = ['temple_repaired', 'temple_resources', 'temple_sanctity', 'SANCTITY_TO_LIGHT', 'SANCTITY_TO_SANCTIFY_SERUM', 'material_sets', 'altar_unlit', 'altar_lit', 'temple_stay_end', 'repair_temple', 'light_altar', 'sanctify_oil', 'sacred_oil_doses', 'sanctify_serum']
 
 REPAIR = 'Repair'
 REINFORCE = 'Reinforce'
@@ -76,6 +76,19 @@ def hungry():
     return max_ > 0 and skills.effective('hitpoints') <= max_ - EAT_AT_MISSING
 
 
+def food_held():
+    return len([i for i in inventory.items() if getattr(i, 'actions', None) and 'Eat' in i.actions()])
+
+
+# Why: a death or a chase leaves the account outside the town, and walking back in from Lumbridge is a new trip the kit should start, not this stay.
+# Why: hurt with nothing to eat, the next shade wins, so the stay ends and the kit restocks before the account goes back.
+def temple_stay_end(tile, hurt, food):
+    """Why a temple stay must end now, or null while it can go on."""
+    if not in_mortton(tile):
+        return "outside Mort'ton"
+    return ('hurt with no food left' if hurt and food == 0 else None)
+
+
 # Why: the temple refuses in `~mesbox`, which is `if_openchat` ending in `p_pausebutton`, so the paused script holds the player until it's answered.
 def box_text():
     """Whatever box is up, and what it said."""
@@ -131,6 +144,10 @@ def repair_temple(log):
             yield from execution.delay_ticks(1)
             continue
         last_tick = now
+        end = temple_stay_end(game.tile(), hungry(), food_held())
+        if end is not None:
+            log(f'temple stay over: {end}, at {temple_repaired()}% repaired')
+            return False
         built = built or temple_sanctity() > last_sanctity or temple_resources() < last_pool
         last_sanctity = temple_sanctity()
         last_pool = temple_resources()
@@ -206,6 +223,10 @@ def light_altar(log):
             yield from execution.delay_ticks(1)
             continue
         last_tick = now
+        end = temple_stay_end(game.tile(), hungry(), food_held())
+        if end is not None:
+            log(f'temple stay over: {end}, at sanctity {temple_sanctity()}%')
+            return False
         if altar_lit() is not None:
             yield from clear_box()
             return True

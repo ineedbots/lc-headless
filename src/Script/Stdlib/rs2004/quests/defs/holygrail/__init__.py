@@ -89,7 +89,11 @@ def arm_step(snap):
     return Record({'kind': 'withdraw', 'items': [{'name': name, 'qty': 1} for name in wanted]})
 
 
-def napkin_step(snap):
+TOOLS = [ITEM.EXCALIBUR.lower(), ITEM.NAPKIN.lower(), ITEM.WHISTLE.lower(), ITEM.BELL.lower(), ITEM.GRAIL.lower(), 'coins'] + list(ARMOUR_KEEP)
+
+
+# Why: Galahad's napkin is an `inv_add` after his mesbox with no room check, so a full pack heard the line and got nothing.
+def napkin_step(snap, food):
     if held(snap, ITEM.NAPKIN) > 0:
         return None
     if banked(snap, ITEM.NAPKIN) > 0:
@@ -113,7 +117,7 @@ def whistle_step(snap, want):
     return custom('collect Magic whistles from Draynor Manor', lambda log: draynor_whistles(2, log))
 
 
-def crossing_leg(snap):
+def crossing_leg(snap, food):
     """Stages 4 and 7 are the same errand: arm, fetch 2 whistles, cross, and see the Fisher King."""
     if in_blighted_realm(snap.tile):
         # Excalibur is needed on the far side of the titan and cannot be fetched from in here.
@@ -124,7 +128,7 @@ def crossing_leg(snap):
         return custom('cross the realm to the Fisher King', realm_leg)
     if in_renewed_realm(snap.tile):
         return custom('leave the renewed realm', whistle_out)
-    napkin = napkin_step(snap)
+    napkin = napkin_step(snap, food)
     if napkin:
         return napkin
     arm = arm_step(snap)
@@ -179,7 +183,7 @@ def decide(snap, food=None):
     elif stage == GRAIL_STAGE.SPOKEN_MERLIN:
         return entrana_leg(snap, food)
     elif stage in [GRAIL_STAGE.SPOKEN_CRONE, GRAIL_STAGE.FAILED_TITAN]:
-        return crossing_leg(snap)
+        return crossing_leg(snap, food)
     elif stage == GRAIL_STAGE.FINDING_PERCIVAL:
         return percival_leg(snap)
     elif stage == GRAIL_STAGE.GIVEN_WHISTLE:
@@ -193,7 +197,7 @@ holygrail = QuestModule(**{
     'bank': 'nearest',
     'food': FOOD_FLOAT,
     'grind': ['Black Knight Titan'],
-    'tools': [ITEM.EXCALIBUR.lower(), ITEM.NAPKIN.lower(), ITEM.WHISTLE.lower(), ITEM.BELL.lower(), ITEM.GRAIL.lower(), 'coins'] + list(ARMOUR_KEEP),
+    'tools': TOOLS,
     'sustain': Record({'foods': ['Lobster', 'Swordfish', 'Tuna'], 'eat_below_hp': 0.5}),
     'gather': Record({'excalibur': excalibur_plan}),
     'read_progress': read_holy_grail_progress,

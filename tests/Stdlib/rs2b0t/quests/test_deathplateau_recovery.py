@@ -21,8 +21,10 @@ def sourcing():
     snap.bank = {'coins': 1000}
     expect(dp.source_coins(snap, 100).kind).to_be('withdraw')
     snap.free_slots = 0
-    expect(dp.make_space(snap, 1).keep).to_equal(['coins'])
-    expect(dp.source_gambling_coins(snap).kind).to_be('deposit')
+    expect(dp.make_space(snap, 1).kind).to_be('wait')
+    expect(dp.source_gambling_coins(snap).kind).to_be('wait')
+    snap.inv['trout'] = 11
+    expect(dp.make_space(snap, 1).caps[0].qty).to_be(10)
     scene = Scene(dp.BALL_PICKUP[0].at)
     spy_on(dp, 'walk_to', impl=scene._walk)
     id = dp.BALL_PICKUP[0].id

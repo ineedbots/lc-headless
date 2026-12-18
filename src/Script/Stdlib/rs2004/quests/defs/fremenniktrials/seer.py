@@ -1,5 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/fremenniktrials/seer.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.quests.engine.types import quest_step
 from rs2004.reach import find_scene_target
 from rs2004.quests.exec.primitives import after_dialogue_action
 import _core
@@ -17,7 +18,7 @@ from rs2004.quests.exec.primitives import pick_preferred
 from rs2004.quests.exec.prompts import prompt_loc, settle_scene, use_on_loc
 from rs2004.reach import reach
 
-__all__ = ['PEER_BANK', 'seer_step', 'riddle_answer']
+__all__ = ['PEER_BANK', 'PEER_SPELL_BLOCKERS', 'peer_spell_blockers', 'peer_bank_step', 'seer_step', 'riddle_answer']
 
 COMBO = Record({
     'ROOT': 10051,
@@ -39,6 +40,37 @@ RIDDLES = [
 # Why: once Thorvald's trial is open Peer leads with the deposit offer, and taking it never starts his own.
 PEER_START = ['Ask about becoming a Fremennik', 'Yes']
 PEER_BANK = ['Ask about depositing your equipment', 'Bank your equipment', 'Yes']
+PEER_SPELL_BLOCKERS = [FT_ID.BLOATED_TOAD]
+
+
+# Why: Peer's spell deposits the pack and the worn items one by one, and when `bank_check_allowed` refuses any of them he says "the spell is not working" and nothing is left behind banked.
+# Why: a Bloated toad left over from Big Chompy Bird Hunting is unbankable, so every ask for the spell failed until it was released.
+def peer_spell_blockers(inv_ids):
+    """What in the pack Peer's banking spell cannot take."""
+    return [id for id in PEER_SPELL_BLOCKERS if (((inv_ids.get(id) if inv_ids is not None else None) if (inv_ids.get(id) if inv_ids is not None else None) is not None else 0)) > 0]
+
+
+def peer_bank_step(snap):
+    """Peer's banking spell, after letting go of anything that would make the whole spell fail."""
+    if len(peer_spell_blockers(snap.inv_ids)) > 0:
+        return quest_step('custom', name="release what Peer's spell cannot bank", run=release_blockers)
+    return quest_step('talk', stop=PEER(PEER_BANK))
+
+
+def release_blockers(log):
+    for id in PEER_SPELL_BLOCKERS:
+        item = ([i for i in inventory.items() if i.id == id] or [None])[0]
+        if not item:
+            continue
+        _c1 = not (item.interact('Release All'))
+        if not _c1:
+            _w2 = yield from execution.delay_until(lambda: inventory.count_by_id(id) == 0, 3000)
+            _c1 = not (_w2)
+        if _c1:
+            log(f'{(item.name if item.name is not None else id)} would not release — Peer\'s spell fails while it is carried')
+            return False
+        log(f'released {(item.name if item.name is not None else id)}, which the bank refuses')
+    return True
 
 
 def holding(id):
@@ -72,7 +104,7 @@ def seer_step(snap):
         return Record({'kind': 'custom', 'name': 'climb to the puzzle floor', 'run': climb_west})
     # Why: the trial refuses anyone carrying or wearing anything, and Peer's own spell is the only bank within reach.
     if len(snap.inv) > 0 or len(snap.worn) > 0:
-        return Record({'kind': 'talk', 'stop': PEER(PEER_BANK)})
+        return peer_bank_step(snap)
     return Record({'kind': 'custom', 'name': "solve the lock on Peer's door", 'run': solve_riddle_and_enter})
 
 
@@ -179,8 +211,8 @@ def east_room(snap):
 
 def press_disk(log):
     before = inventory.count_by_id(FT_ID.RED_DISK)
-    _result3 = yield from use_on_loc(FT_ID.RED_DISK, Record({'name': 'Abstract mural', 'near': FT_TILE.MURAL_STAND, 'id': FT_LOC.MURAL, 'within': 4}), [], lambda: inventory.count_by_id(FT_ID.RED_DISK) < before, log)
-    return _result3
+    _result5 = yield from use_on_loc(FT_ID.RED_DISK, Record({'name': 'Abstract mural', 'near': FT_TILE.MURAL_STAND, 'id': FT_LOC.MURAL, 'within': 4}), [], lambda: inventory.count_by_id(FT_ID.RED_DISK) < before, log)
+    return _result5
 
 
 # Step builders
@@ -235,8 +267,8 @@ def go_down_east(log):
         return False
     if not (open.interact('Climb-down')):
         return False
-    _result5 = yield from execution.delay_until(lambda: in_seer_east(game.tile()), 8000)
-    return _result5
+    _result7 = yield from execution.delay_until(lambda: in_seer_east(game.tile()), 8000)
+    return _result7
 
 
 def unlock_exit(log):
@@ -250,8 +282,8 @@ def unlock_exit(log):
         return False
     if not (key.use_on(door)):
         return False
-    _result7 = yield from execution.delay_until(lambda: not holding(FT_ID.SEERS_KEY), 8000)
-    return _result7
+    _result9 = yield from execution.delay_until(lambda: not holding(FT_ID.SEERS_KEY), 8000)
+    return _result9
 
 
 # The riddle lock
@@ -324,8 +356,8 @@ def solve_riddle_and_enter(log):
     again = find()
     if not again or not (again.interact('Open')):
         return False
-    _result16 = yield from execution.delay_until(lambda: in_seer_west(game.tile()), 8000)
-    return _result16
+    _result18 = yield from execution.delay_until(lambda: in_seer_west(game.tile()), 8000)
+    return _result18
 
 
 # Why: Read both plaque boxes before continuing; they contain the only copy of the answer.

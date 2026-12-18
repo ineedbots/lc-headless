@@ -10,7 +10,7 @@ from rs2004.catalogs.tasks import sustain
 from rs2004.entities import ground_items, npcs
 from rs2004.game import game
 from rs2004.geometry import Tile
-from rs2004.items import inventory
+from rs2004.items import equipment, inventory
 from rs2004.messages import game_messages
 from rs2004.quests.defs.familycrest.areas import ANTIPOISON_IDS, FC_ID, FC_ITEM, FC_NPC, in_chronozon_lair
 from rs2004.quests.exec.prompts import held_id, settle_scene
@@ -152,7 +152,8 @@ def walk_to_chronozon(log):
     """Walk to Chronozon's chamber, waiting out a respawn."""
     if in_chronozon_lair(game.tile()) and chronozon():
         return True
-    _c1 = not in_chronozon_lair(game.tile())
+    at = game.tile()
+    _c1 = at is None or at.level != FC_NPC.CHRONOZON.level or at.distance_to(FC_NPC.CHRONOZON) > 4
     if _c1:
         _w2 = yield from traversal.walk_resilient(FC_NPC.CHRONOZON, radius=4, attempts=5, timeout_ms=300000, log=log)
         _c1 = not (_w2)
@@ -162,14 +163,58 @@ def walk_to_chronozon(log):
     if chronozon():
         return True
     log('Chronozon is not in the scene — waiting for the respawn')
-    _result3 = yield from execution.delay_until(lambda: chronozon() is not None, 60000)
-    return _result3
+    deadline = _core.step_time() + 60000
+    while _core.step_time() < deadline:
+        if event_signal.pending() or not in_chronozon_lair(game.tile()):
+            return False
+        yield from sustain.run()
+        if chronozon():
+            return True
+        yield from execution.delay_ticks(1)
+    return False
 
 
 # Why: killing it before all 4 blasts land is harmless, `ai_queue3` heals it to full and sets it back on you, so the loop never guards its damage output.
 def restore_retaliate(restore):
     if restore and not in_chronozon_lair(game.tile()):
         game.set_auto_retaliate(True)
+
+
+_PENALTIES = [
+    (30, [' platebody'], ['saradomin plate']),
+    (21, [' platelegs', ' plateskirt'], ['saradomin legs', 'saradomin skirt']),
+    (15, [' chainbody'], ['dragonhide body']),
+    (12, [], ['granite shield']),
+    (10, [], ['dragon vambraces', 'dragonhide chaps', 'ranger boots', 'robin hood hat']),
+    (8, [' kiteshield'], ['saradomin kite', 'fremennik shield']),
+    (6, [' full helm', ' sq shield'], ['saradomin full', 'fremennik helm']),
+    (5, [], ['archer helm', 'berserker helm', 'warrior helm', 'studded chaps']),
+    (4, [], ['hardleather body', 'studded body']),
+    (3, [' med helm', ' snelm'], []),
+    (2, [], ['leather body']),
+    (1, [], ['coif']),
+]
+
+
+def magic_penalty(name):
+    base = (name or '').lower()
+    if base.endswith(' (g)') or base.endswith(' (t)'):
+        base = base[:-4]
+    for penalty, suffixes, names in _PENALTIES:
+        if base in names or any([base.endswith(suffix) for suffix in suffixes]):
+            return penalty
+    return 0
+
+
+def armour_to_shed(worn, free):
+    pieces = [item for item in worn if magic_penalty(item.name) > 0]
+    return sorted(pieces, key=lambda item: -magic_penalty(item.name))[:max(0, free)]
+
+
+def wear_back(shed):
+    for id in shed:
+        if inventory.count_by_id(id):
+            yield from equipment.equip_by_id(id)
 
 
 def fight_chronozon(log):
@@ -181,12 +226,15 @@ def fight_chronozon(log):
         disabled = yield from execution.delay_until_ticks(lambda: not game.auto_retaliate_on(), 5)
         if not disabled:
             return False
+    shed = []
     try:
-        result = yield from run_fight(log)
+        result = yield from run_fight(log, shed)
     except Exception as e:
         restore_retaliate(restore)
+        yield from wear_back(shed)
         raise e
     restore_retaliate(restore)
+    yield from wear_back(shed)
     return result
 
 
@@ -240,7 +288,7 @@ def _cast_blast(spell, state, log):
     return 'blocked' if game_messages.saw_since(mark, UNDER_ATTACK) else 'missed'
 
 
-def run_fight(log):
+def run_fight(log, shed=None):
     # Why: auto-retaliate breaks the safespot, swinging back at a gate spider walks the bot into the demon's reach.
     # Why: `walkToChronozon` closes to within 4 tiles, inside its reach, so the walk targets the safespot; the walker handles the trapdoor and gates.
     poison_mark = game_messages.mark()
@@ -255,6 +303,11 @@ def run_fight(log):
     if _c5:
         log('could not reach Chronozon')
         return False
+    if shed is not None:
+        for item in armour_to_shed(equipment.items(), inventory.free()):
+            removed = yield from equipment.unequip(item.name)
+            if removed:
+                shed.append(item.id)
     for spell in BLASTS:
         landed = False
         for attempt in range(12):

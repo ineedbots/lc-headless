@@ -7,6 +7,7 @@ from rs2004.entities import ground_items, npcs
 from rs2004.execution import event_signal
 from rs2004.game import game, skills
 from rs2004.items import inventory
+from rs2004.navigation import reachability
 from rs2004.quests.defs.mortton.areas import SM_ID, SM_NPC_ID, SM_TILE
 from rs2004.quests.exec.prompts import settle_scene
 from rs2004.traversal import traversal
@@ -18,6 +19,7 @@ SEARCH_RADIUS = 15
 LOOT_RADIUS = 12
 EAT_AT_MISSING = 12
 FIGHT_GUARD = 220
+REACH_STEPS = 4096
 # Why: a Loar Shadow becomes a Loar Shade once attacked, keeping its index, so the pair is one target.
 SHADE_IDS = [SM_NPC_ID.SHADOW, SM_NPC_ID.SHADE]
 
@@ -27,8 +29,9 @@ def hungry():
     return max_ > 0 and skills.effective('hitpoints') <= max_ - EAT_AT_MISSING
 
 
+# Why: a shade 15 tiles off can stand behind a house wall, and one seen from inside a shut house is out of reach, so only a reachable one counts.
 def target():
-    return npcs.query().where(lambda n: (n.id in SHADE_IDS)).action('Attack').where(lambda n: not n.targets_another_player()).within(SEARCH_RADIUS).nearest()
+    return npcs.query().where(lambda n: (n.id in SHADE_IDS)).action('Attack').where(lambda n: not n.targets_another_player()).within(SEARCH_RADIUS).where(lambda n: reachability.can_reach(n.tile(), adjacent_ok=True, max_steps=REACH_STEPS)).nearest()
 
 
 def remains_on_floor():
@@ -55,13 +58,20 @@ def hunt_shade(log):
         return True
     shade = target()
     if not shade:
-        _w3 = yield from traversal.walk_resilient(SM_TILE.TOWN, radius=4, attempts=3, timeout_ms=180000, log=log)
-        if not (_w3):
-            return False
-        yield from settle_scene()
-        shade = target()
+        # Shades can gather at the temple, beyond the town centre's loaded NPC range.
+        for anchor in [SM_TILE.TOWN, SM_TILE.TEMPLE_DOOR]:
+            if event_signal.pending():
+                return False
+            yield from sustain.run()
+            walked = yield from traversal.walk_resilient(anchor, radius=3, attempts=3, timeout_ms=180000, log=log)
+            if not walked:
+                return False
+            yield from settle_scene()
+            shade = target()
+            if shade:
+                break
         if not shade:
-            log('no Loar Shadow in the streets yet — they respawn on their own timer')
+            log('no Loar Shadow in the streets yet or by the temple — waiting for a respawn')
             yield from execution.delay_ticks(4)
             return False
     game.set_auto_retaliate(True)

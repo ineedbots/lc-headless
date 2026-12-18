@@ -14,7 +14,7 @@ from rs2004.quests.defs.upass.areas import UP_ITEM, UP_LOC, UP_TILE, past_grid_t
 from rs2004.quests.defs.upass.bridge import arm_fire_arrow, cross_to_west, enter_cave, get_damp_cloth, make_fire_arrow, shoot_guiderope
 from rs2004.quests.defs.upass.grid import cross_grid
 from rs2004.quests.defs.upass.pass_ import travel_to
-from rs2004.quests.defs.upass.railings import OUT_OF_CAGES, outstanding_crossing, take_next_crossing
+from rs2004.quests.defs.upass.railings import TO_RAILINGS, outstanding_crossing, take_next_crossing
 from rs2004.quests.exec.prompts import drive_until, settle_scene
 from rs2004.traversal import traversal
 
@@ -220,12 +220,13 @@ def enter_tirannwn(log):
         return _result_well
     elif _case23 == 'area2':
         # Why: the paladins' shelf is entered by one loc. Its rim carries 3 ops: the temple doors out, the blood well, and `upass_unicorn_door`, which `p_telejump`s to (2371,9666) from its south face. So the shelf is behind the second cavern, and a leg walked at `PALADINS` asks for a tile in another pocket, where the sweep picks a slave-cage door and "the cage slams shut behind you" leaves it in an 8-tile cell.
-        # Why: the well's teleport leaves the old map for a tick or two, where the flood reads every stand as unreachable, no crossing as outstanding, and the fixed chain gives way to a free search through 13 seams. This departs from rs2b0t.
+        # Finish the complete cage-and-pipe chain before approaching the unicorn
+        # tunnel. A failed ledge roll can return us to the cage corridor.
         yield from settle_scene()
-        if outstanding_crossing(OUT_OF_CAGES) is None:
+        if outstanding_crossing(TO_RAILINGS) is None:
             _result_tunnel = yield from climb_unicorn_tunnel(log)
             return _result_tunnel
-        _result_cages = yield from take_next_crossing(log, OUT_OF_CAGES)
+        _result_cages = yield from take_next_crossing(log, TO_RAILINGS)
         return _result_cages
     elif _case23 == 'gridpit':
         _result28 = yield from travel_to(UP_TILE.GRID_APPROACH, 3, log)

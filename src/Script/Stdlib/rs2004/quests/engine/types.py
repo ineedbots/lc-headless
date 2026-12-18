@@ -7,6 +7,7 @@ Record made by quest_step(kind, ...), with rs2b0t's kinds in snake case:
     pick_loc      loc, op, item, anchor
     interact_loc  loc, op, anchor, expect_item
     use_on        item, target_kind ('npc', 'loc' or 'item'), target, anchor, product
+    fight         npc, anchor, optional npc_id, radius, pray, leave, retreat, escape and budget_ms
     equip         item
     scan_bank     bank
     withdraw      items (dicts of name, qty and an optional id), bank, leave_open
@@ -62,7 +63,7 @@ class QuestSnapshot:
 
     FIELDS = [
         'journal', 'inv', 'inv_ids', 'worn', 'worn_ids', 'no_progress', 'bank_coins', 'stage', 'progress', 'bank', 'bank_ids',
-        'bank_known', 'tile', 'prayer', 'attack', 'ranged', 'magic', 'free_slots', 'combat_xp',
+        'bank_known', 'tile', 'prayer', 'attack', 'ranged', 'magic', 'free_slots', 'combat_xp', 'combat_level', 'defence', 'strength', 'hitpoints', 'prayer_level',
     ]
 
     def with_fields(self, changes):
@@ -74,7 +75,13 @@ class QuestSnapshot:
 
     def __init__(self, journal='unknown', inv=None, inv_ids=None, worn=None, worn_ids=None, no_progress=0, bank_coins=0,
                  stage=None, progress=None, bank=None, bank_ids=None, bank_known=None, tile=None, prayer=None, attack=None,
-                 ranged=None, magic=None, free_slots=None, combat_xp=None):
+                 ranged=None, magic=None, free_slots=None, combat_xp=None,
+                 defence=None, strength=None, hitpoints=None, prayer_level=None, combat_level=None):
+        self.combat_level = combat_level
+        self.defence = defence
+        self.strength = strength
+        self.hitpoints = hitpoints
+        self.prayer_level = prayer_level
         self.journal = journal
         self.inv = inv if inv is not None else {}
         self.inv_ids = inv_ids
@@ -163,7 +170,13 @@ class QuestModule:
     def __init__(self, record=None, decide=None, on_start=None, hops=None, bank=None, grind=None, food=None, gather=None,
                  tools=None, exit=None, owns_inventory=False, food_ready=None, read_stage=None, read_progress=None,
                  sustain=None, pray=None, coin_float=None, warn_readiness=None, observe=None, resume_at=None, recover=None,
-                 auto_retaliate=None):
+                 auto_retaliate=None, spent=None, keep_from_drop=None, food_again=None, max_near_deaths=None, tool_ids=None, pockets=None):
+        self.pockets = pockets
+        self.tool_ids = tool_ids
+        self.spent = spent
+        self.keep_from_drop = keep_from_drop
+        self.food_again = food_again
+        self.max_near_deaths = max_near_deaths
         self.auto_retaliate = auto_retaliate
         self.record = record
         self.decide = decide

@@ -3,11 +3,13 @@
 from rs2004.catalogs.record import Record
 from rs2004.game import skills
 from rs2004.quests.barcrawl.barcrawl_logic import BARCRAWL_CARD, BARCRAWL_GP
-from rs2004.quests.defs.scorpcatcher.areas import ANTIPOISON_DOSES, ANTIPOISON_GP, CAGE_ID, CAGE_NAME, EVERY_CAGE, EVERY_SCORPION, SCORPION_LABEL, SC_ITEM, SC_STAGE, SC_TILE, THORMAC, caught_in
+from rs2004.quests.defs.scorpcatcher.areas import ANTIPOISON_DOSES, ANTIPOISON_GP, CAGE_ID, CAGE_NAME, EVERY_CAGE, EVERY_SCORPION, SCORPION_LABEL, SC_ID, SC_ITEM, SC_STAGE, SC_TILE, THORMAC, caught_in
 from rs2004.quests.defs.scorpcatcher.journal import read_scorpion_progress
-from rs2004.quests.defs.scorpcatcher.dungeon import locked_in
+from rs2004.quests.defs.scorpcatcher.dungeon import leave_deep_dungeon, locked_in
 from rs2004.quests.defs.scorpcatcher.legs import CATCH_LEG, ask_the_seer
-from rs2004.quests.food import FOOD_FLOAT
+from rs2004.quests.defs.scorpcatcher.supplies import TAVERLEY_FOODS, taverley_supplies
+from rs2004.quests.engine.types import banked_id, held_id
+from rs2004.quests.food import FOOD_FLOAT, quest_food
 from rs2004.quests.engine.types import QuestModule
 from rs2004.quests.data import quest_record
 
@@ -49,6 +51,15 @@ def decide(snap):
     next_ = ([key for key in EVERY_SCORPION if not (key in caught)] or [None])[0]
     if next_ is None:
         return Record({'kind': 'talk', 'stop': THORMAC})
+    if next_ == 'a':
+        foods = list(TAVERLEY_FOODS)
+        if quest_food.name and quest_food.name not in foods:
+            foods.insert(0, quest_food.name)
+        supply = taverley_supplies(snap, foods)
+        if supply:
+            return supply
+        if snap.tile and snap.tile.z < 6400 and not held_id(snap, SC_ID.DUSTY_KEY) and banked_id(snap, SC_ID.DUSTY_KEY):
+            return Record({'kind': 'withdraw', 'items': [{'name': SC_ITEM.DUSTY_KEY, 'qty': 1, 'id': SC_ID.DUSTY_KEY}]})
     if next_ == 'b' and snap.inv.get(BARCRAWL_CARD.lower(), 0) == 0:
         if not snap.bank_known:
             return Record({'kind': 'scan_bank'})
@@ -71,11 +82,13 @@ def warn_readiness():
 scorpcatcher = QuestModule(**{
     'record': quest_record('scorpcatcher'),
     'resume_at': locked_in,
+    'exit': leave_deep_dungeon,
+    'pockets': [Record({'name': 'Taverley Dungeon quest rooms', 'contains': locked_in, 'leave': leave_deep_dungeon})],
     'bank': SC_TILE.BANK,
     'food': FOOD_FLOAT,
     'coin_float': max(1000, BARCRAWL_GP * 2 + ANTIPOISON_GP),
     'tools': [CAGE_NAME, SC_ITEM.DUSTY_KEY, SC_ITEM.JAIL_KEY, BARCRAWL_CARD] + list(ANTIPOISON_DOSES),
-    'sustain': Record({'foods': ['Lobster', 'Swordfish', 'Tuna'], 'eat_below_hp': 0.6}),
+    'sustain': Record({'foods': TAVERLEY_FOODS, 'eat_below_hp': 0.6}),
     'read_progress': read_scorpion_progress,
     'warn_readiness': warn_readiness,
     'decide': decide,

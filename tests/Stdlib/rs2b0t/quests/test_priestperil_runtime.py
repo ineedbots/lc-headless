@@ -206,10 +206,11 @@ def missing_mining_tools():
     spy_on(priest.inventory, 'items', returns=[])
     attempts = spy_on(priest, 'execute_step', impl=lambda *args: result(False))
     expect(run_wait(priest.mine_essence(lambda message: None))).to_be(False)
-    expect(len(attempts.calls)).to_be(3)
+    expect(len(attempts.calls)).to_be(4)
+    expect(attempts.calls[3][0].kind).to_be('buy')
 
 
-test('Priest parks after all three banked pickaxe choices fail', missing_mining_tools)
+test('Priest tries Bob after all three banked pickaxe choices fail', missing_mining_tools)
 
 
 def gathers_bucket():

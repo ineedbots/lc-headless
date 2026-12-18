@@ -15,7 +15,7 @@ def snap(stage, cage, where):
     banked = ({_k: _v for _k, _v in [[cage, 1]]} if where == 'bank' and cage is not None else {})
     return QuestSnapshot(**{
         'journal': 'in_progress',
-        'inv': {},
+        'inv': {'lobster': 10, 'antipoison(3)': 1},
         'inv_ids': held,
         'worn': set(),
         'worn_ids': set(),

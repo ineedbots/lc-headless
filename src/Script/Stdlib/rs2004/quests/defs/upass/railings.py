@@ -7,7 +7,7 @@ from rs2004.game import game
 from rs2004.geometry import Tile
 from rs2004.items import inventory
 from rs2004.messages import game_messages
-from rs2004.navigation import navigator, reachability
+from rs2004.navigation import navigator
 from rs2004.quests.defs.upass.areas import UP_ITEM, UP_LOC
 from rs2004.quests.defs.upass.verdict import said_since, verdict_since
 from rs2004.quests.exec.prompts import settle_scene
@@ -71,11 +71,12 @@ TO_RAILINGS = list(OUT_OF_CAGES) + [Record({
 
 
 # Why: Step identity uses the name, so include the crossing index to reset attempts after each successful crossing.
-# Why: the client's flood, because `decide` is synchronous. Out of the loaded scene reads unreachable, same as "not crossed yet", so the outstanding crossing is the first whose landing can't be reached and whose stand can.
+# The complete collision map keeps distant stands visible after a failed ledge roll
+# returns the character to the cage corridor.
 def outstanding_crossing(chain=None):
     if chain is None:
         chain = TO_RAILINGS
-    return ([step for step in chain if not reachability.can_reach(step.lands) and reachability.can_reach(step.stand)] or [None])[0]
+    return ([step for step in chain if not can_walk_to(step.lands) and can_walk_to(step.stand)] or [None])[0]
 
 
 def take_next_crossing(log, chain=None):

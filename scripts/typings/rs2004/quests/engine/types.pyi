@@ -35,12 +35,18 @@ class QuestSnapshot:
     magic: Optional[int]
     free_slots: Optional[int]
     combat_xp: Optional[int]
+    combat_level: Optional[int]
+    defence: Optional[int]
+    strength: Optional[int]
+    hitpoints: Optional[int]
+    prayer_level: Optional[int]
     def __init__(self, journal: str = 'unknown', inv: Optional[dict[str, int]] = None, inv_ids: Optional[dict[int, int]] = None,
                  worn: Optional[set[str]] = None, worn_ids: Optional[set[int]] = None, no_progress: int = 0, bank_coins: int = 0,
                  stage: Optional[int] = None, progress: Optional[QuestProgress] = None, bank: Optional[dict[str, int]] = None,
                  bank_ids: Optional[dict[int, int]] = None, bank_known: Optional[bool] = None, tile: Optional[Tile] = None,
                  prayer: Optional[int] = None, attack: Optional[int] = None, ranged: Optional[int] = None, magic: Optional[int] = None,
-                 free_slots: Optional[int] = None, combat_xp: Optional[int] = None) -> None: ...
+                 free_slots: Optional[int] = None, combat_xp: Optional[int] = None,
+                 defence: Optional[int] = None, strength: Optional[int] = None, hitpoints: Optional[int] = None, prayer_level: Optional[int] = None, combat_level: Optional[int] = None) -> None: ...
     def with_fields(self, changes: Mapping[str, Any]) -> QuestSnapshot: ...
 
 def held_id(snap: QuestSnapshot, id: int) -> int: ...
@@ -58,6 +64,13 @@ class QuestSustain:
     def __init__(self, foods: Optional[list[str]] = None, eat_below_hp: float = 0.5) -> None: ...
 
 class QuestModule:
+    auto_retaliate: Any
+    spent: Optional[Callable[[QuestSnapshot], list[int]]]
+    keep_from_drop: Optional[list[int]]
+    tool_ids: Optional[list[int]]
+    food_again: Optional[Callable[[QuestSnapshot], bool]]
+    max_near_deaths: Optional[int]
+    pockets: Optional[list[Any]]
     recover: Optional[Callable[[Optional[Tile]], Any]]
     resume_at: Optional[Callable[[Optional[Tile]], bool]]
     record: QuestRecord
@@ -82,4 +95,7 @@ class QuestModule:
     def __init__(self, record: Any = None, decide: Any = None, on_start: Any = None, hops: Any = None, bank: Any = None, grind: Any = None,
                  food: Any = None, gather: Any = None, tools: Any = None, exit: Any = None, owns_inventory: bool = False, food_ready: Any = None,
                  read_stage: Any = None, read_progress: Any = None, sustain: Any = None, pray: Any = None, coin_float: Any = None,
-                 warn_readiness: Any = None, observe: Any = None, resume_at: Any = None, recover: Any = None) -> None: ...
+                 warn_readiness: Any = None, observe: Any = None, resume_at: Any = None, recover: Any = None,
+                 auto_retaliate: Any = None, spent: Any = None, keep_from_drop: Optional[list[int]] = None,
+                 food_again: Any = None, max_near_deaths: Optional[int] = None, tool_ids: Optional[list[int]] = None,
+                 pockets: Optional[list[Any]] = None) -> None: ...

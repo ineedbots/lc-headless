@@ -6,7 +6,7 @@ from rs2004.bank import bank
 from rs2004.catalogs.record import Record
 from rs2004.entities import ground_items, npcs
 from rs2004.quests.defs.princeali.areas import AGGIE_PASTE, NED_WIG, PA_ITEM, PA_LOC, PA_NPC, PA_SHOP, PA_TILE
-from rs2004.quests.defs.princeali.supplies import buy_item, from_bank, grab_item, held_item, owned
+from rs2004.quests.defs.princeali.supplies import ned_step, buy_item, from_bank, grab_item, held_item, owned
 from rs2004.quests.defs.princeali.supplies import held
 from rs2004.quests.exec.prompts import drive_until, settle_scene
 from rs2004.quests.exec.wool import gather_wool
@@ -110,9 +110,13 @@ def make_blond_wig(snap):
             return None
         return Record({'kind': 'custom', 'name': 'have Aggie make yellow dye', 'run': make_yellow_dye})
     if held(snap, PA_ITEM.PLAIN_WIG.id) == 0:
+        # Why: a banked plain wig counts as owned, so the wool leg skips it, and Ned may be hired out to Dragon Slayer with no wig talk at all.
+        banked = from_bank(snap, PA_ITEM.PLAIN_WIG, 1)
+        if banked:
+            return banked
         if held(snap, PA_ITEM.BALL_OF_WOOL.id) < BALLS_FOR_WIG:
             return None
-        return Record({'kind': 'talk', 'stop': NED_WIG})
+        return ned_step(NED_WIG, 'wig')
     return Record({'kind': 'custom', 'name': 'dye the wig blond', 'run': dye_wig})
 
 

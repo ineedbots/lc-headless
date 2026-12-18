@@ -55,6 +55,7 @@ FT_ID = Record({
     'SEERS_KEY': 3745,
     'RED_GOOP': 3746,
     'RAW_SHARK': 383,
+    'BLOATED_TOAD': 2875,
     'KNIFE': 946,
     'COINS': 995,
     'POTATO': 1942,
@@ -96,6 +97,7 @@ FT_LOC = Record({
     'UNICORN_HEAD': 4181,
     'BULL_HEAD': 4182,
     'WARRIOR_LADDER': 4187,
+    'WARRIOR_LADDER_UP': 4188,
     'WARRIOR_LADDER_DOWN': 4189,
 })
 FT_TILE = Record({
@@ -142,6 +144,7 @@ FT_TILE = Record({
     'PUZZLE_BOOKCASE': Tile(2634, 3664, 2),
     'PUZZLE_FROZEN_TABLE': Tile(2638, 3664, 2),
     'WARRIOR_LADDER': Tile(2666, 3694, 0),
+    'WARRIOR_LADDER_UP': Tile(2672, 10099, 2),
     'WARRIOR_LOFT': Tile(2667, 3692, 1),
     'WARRIOR_LOFT_LADDER': Tile(2666, 3694, 1),
 })

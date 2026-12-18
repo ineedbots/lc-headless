@@ -54,6 +54,40 @@ def chronozon_approach():
 test('Chronozon approach checks respawns, safespot reach and antipoison immunity', chronozon_approach)
 
 
+def chronozon_gate_and_respawn():
+    scene = Scene(crest.GATE_APPROACH)
+    expect(crest.in_chronozon_lair(scene.at)).to_be(True)
+    upkeep = []
+    demon = Record({'id': 667})
+    target = spy_on(crest, 'chronozon', returns=None)
+
+    def sustain_wait():
+        upkeep.append(scene.at)
+        if len(upkeep) == 3:
+            target.mock_return_value(demon)
+        yield
+
+    spy_on(crest.sustain, 'run', impl=sustain_wait)
+    expect(run_wait(crest.walk_to_chronozon(scene.log))).to_be(True)
+    expect(scene.at).to_equal(crest.FC_NPC.CHRONOZON)
+    expect(len(upkeep)).to_be(3)
+    target.mock_return_value(None)
+    scene.at = crest.FC_NPC.CHRONOZON
+    spy_on(event_signal, 'pending', returns=True)
+    expect(run_wait(crest.walk_to_chronozon(scene.log))).to_be(False)
+    spy_on(event_signal, 'pending', returns=False)
+
+    def displaced():
+        scene.at = Tile(3221, 3216, 0)
+        yield
+
+    spy_on(crest.sustain, 'run', impl=displaced)
+    expect(run_wait(crest.walk_to_chronozon(scene.log))).to_be(False)
+
+
+test('Chronozon approach leaves the northern gate and sustains a bounded respawn wait, yielding on events or displacement', chronozon_gate_and_respawn)
+
+
 def chronozon_finish():
     scene = Scene(crest.SAFESPOT)
     retaliate = {'on': True}

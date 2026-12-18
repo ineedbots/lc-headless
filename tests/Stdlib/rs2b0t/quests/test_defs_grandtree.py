@@ -107,7 +107,14 @@ def _fn4():
     test('takes the journal back to Glough and expects the cage', _fn13)
 
     def _fn14():
-        expect(custom_name(decide(snap(Record({'stage': GT_STAGE.RELEASED_PRISON, 'tile': STRONGHOLD}))))).to_be('take the glider to Karamja')
+        flight = snap(Record({'stage': GT_STAGE.RELEASED_PRISON, 'tile': STRONGHOLD}))
+        flight.bank_known = False
+        expect(decide(flight).kind).to_be('scan_bank')
+        flight.bank_known = True
+        flight.bank_coins = 0
+        expect(decide(flight).kind).to_be('wait')
+        flight.inv['coins'] = 30
+        expect(custom_name(decide(flight))).to_be('take the glider to Karamja')
         expect(custom_name(decide(snap(Record({'stage': GT_STAGE.RELEASED_PRISON, 'tile': KARAMJA}))))).to_be('get the lumber order from the foreman')
     test('stage 80 flies out of the stronghold, and talks to the foreman once it lands', _fn14)
 

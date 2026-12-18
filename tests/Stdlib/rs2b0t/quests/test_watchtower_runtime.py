@@ -417,7 +417,7 @@ def berries_and_gorad():
     scene.item(WT_ITEM.JANGERBERRIES.id, WT_ITEM.JANGERBERRIES.name)
     expect(run_wait(tribes.pick_jangerberries(scene.log))).to_be(True)
     expect(run_wait(tribes.fight_gorad(scene.log))).to_be(False)
-    expect(scene.logged('outlasted')).to_be(True)
+    expect(scene.logged('no Ogre tooth')).to_be(True)
     scene.npc(WT_NPC.GORAD, ['Attack'], effect=give(scene, WT_ITEM.OGRE_TOOTH))
     expect(run_wait(tribes.fight_gorad(scene.log))).to_be(True)
     expect(scene.has(WT_ITEM.OGRE_TOOTH.id)).to_be(True)

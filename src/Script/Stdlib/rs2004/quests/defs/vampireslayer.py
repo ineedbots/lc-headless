@@ -1,6 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/vampireslayer.ts (MIT, see thirdparty/rs2b0t)."""
 
 import _core
+from rs2004.quests.engine.types import quest_step
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.entities import locs, npcs
@@ -14,12 +15,12 @@ from rs2004.quests.exec.garlic import GARLIC, MORGAN_STAIRS_TOP, take_garlic
 from rs2004.quests.exec.primitives import talk_through
 from rs2004.quests.food import quest_food
 from rs2004.quests.journal_text import normalize_journal
-from rs2004.quests.prayer import prayer_upkeep
-from rs2004.tabs import quests
+from rs2004.quests.prayer import PRAYER_FLOOR, PRAYER_POTION_IDS, prayer_upkeep
+from rs2004.tabs import prayer, quests
 from rs2004.traversal import traversal
 
 
-__all__ = ['VAMPIRE_SLAYER_STAGE', 'parse_vampire_slayer_journal', 'vampire_slayer_area', 'decide', 'vampireslayer']
+__all__ = ['VAMPIRE_SLAYER_STAGE', 'parse_vampire_slayer_journal', 'vampire_slayer_area', 'count_floor_shortfall', 'count_prayer_action', 'decide', 'vampireslayer']
 
 VAMPIRE_SLAYER_STAGE = Record({'NOT_STARTED': 0, 'STARTED': 1, 'SPOKEN_TO_HARLOW': 2, 'COMPLETE': 3})
 
@@ -68,6 +69,8 @@ COFFIN_CLOSED_ID = 2614
 COIN_FLOAT = 5000
 COIN_RESERVE = 2000
 DRAYNOR_BANK = Tile(3093, 3243, 0)
+# Why: a Defence 1, 29 HP account fighting on food died to the Count four times running; Protect from Melee blocks his hits, so it stands in for the levels.
+COUNT_FLOOR = Record({'defence': 20, 'hitpoints': 30, 'protect_melee': 43})
 JOLLY_BOAR = Tile(3277, 3490, 0)
 VARROCK_GENERAL = Record({'npc': 'Shop keeper', 'anchor': Tile(3218, 3415, 0)})
 VARROCK_SWORDS = Record({'npc': 'Shop keeper', 'anchor': Tile(3203, 3397, 0)})
@@ -88,6 +91,7 @@ for _k, _v in {'prefer': ['Ok mate.']}.items():
 
 HARLOW_STAKE = Record(_merged1)
 SAFE_WEAPONS = ['Black sword', 'Steel sword', 'Iron sword', 'Bronze sword']
+PRAYER_DOSES = ['Prayer potion(4)', 'Prayer potion(3)', 'Prayer potion(2)', 'Prayer potion(1)']
 BANK_FOODS = [
     'Shark',
     'Lobster',
@@ -138,7 +142,7 @@ def food_names():
 
 
 def exact_keep():
-    return ['coins', ITEM.BEER.lower(), ITEM.GARLIC.lower(), ITEM.HAMMER.lower(), ITEM.STAKE.lower()] + list([name.lower() for name in SAFE_WEAPONS]) + list([name.lower() for name in food_names()])
+    return ['coins', ITEM.BEER.lower(), ITEM.GARLIC.lower(), ITEM.HAMMER.lower(), ITEM.STAKE.lower()] + list([name.lower() for name in SAFE_WEAPONS]) + list([name.lower() for name in PRAYER_DOSES]) + list([name.lower() for name in food_names()])
 
 
 def scan_bank():
@@ -290,6 +294,23 @@ def enter_crypt(log):
     return _result15
 
 
+def drink_prayer_dose():
+    dose = ([item for item in inventory.items() if (item.id in PRAYER_POTION_IDS)] or [None])[0]
+    if not dose:
+        return False
+    before = prayer.points()
+    if not (dose.interact('Drink')):
+        return False
+    _result17 = yield from execution.delay_until(lambda: prayer.points() > before, 4000)
+    return _result17
+
+
+def live_prayer_action():
+    levels = Record({'defence': skills.level('defence'), 'hitpoints': skills.level('hitpoints'), 'prayer_level': prayer.max()})
+    doses = len([item for item in inventory.items() if (item.id in PRAYER_POTION_IDS)])
+    return count_prayer_action(levels, prayer.points(), doses)
+
+
 def live_count():
     return npcs.query().where(lambda npc: npc.id == COUNT_DRAYNOR_ID and not npc.targets_another_player()).within(12).nearest()
 
@@ -309,6 +330,15 @@ def fight_count(log):
         return False
     count = live_count()
     if not count:
+        prayer_action = live_prayer_action()
+        while prayer_action == 'drink':
+            _w20 = yield from drink_prayer_dose()
+            if not (_w20):
+                return False
+            prayer_action = live_prayer_action()
+        if prayer_action == 'hold':
+            log(f'Protect from Melee has {prayer.points()} prayer points and no dose, so Count Draynor\'s Coffin stays shut')
+            return False
         coffin = locs.query().where(lambda loc: loc.id == COFFIN_CLOSED_ID).action('Open').within(7).nearest()
         if not coffin:
             log("waiting for Count Draynor's Coffin to close")
@@ -331,8 +361,8 @@ def fight_count(log):
             yield from prayer_upkeep()
         count = live_count()
         if not count:
-            _result19 = yield from execution.delay_until(lambda: quests.status('Vampire Slayer') == 'complete', 12000)
-            return _result19
+            _result21 = yield from execution.delay_until(lambda: quests.status('Vampire Slayer') == 'complete', 12000)
+            return _result21
         if not game.in_combat():
             if not (count.interact('Attack')):
                 return False
@@ -392,7 +422,47 @@ def stage_two(snap, area):
         if coins:
             return coins
         return Record({'kind': 'buy', 'item': ITEM.SWORD, 'qty': 1, 'shop': VARROCK_SWORDS, 'est_gp': 1000})
+    short = count_floor_shortfall(snap)
+    if short:
+        return (quest_step('custom', name='leave the crypt until the account can fight the Count', run=leave_crypt) if area == 'crypt' else quest_step('wait', reason=short))
+    prayer = count_prayer_action(snap, snap.prayer, prayer_doses(snap))
+    if prayer == 'drink':
+        return quest_step('custom', name='drink a prayer dose before opening the Coffin', run=drink_prayer_dose)
+    if prayer == 'hold':
+        return (quest_step('custom', name='leave the crypt until Protect from Melee has prayer points', run=leave_crypt) if area == 'crypt' else quest_step('wait', reason=f'Count Draynor needs Protect from Melee above {PRAYER_FLOOR} prayer points or a prayer potion (have {snap.prayer})'))
     return Record({'kind': 'custom', 'name': 'enter the crypt and defeat Count Draynor', 'run': fight_count})
+
+
+def count_floor_shortfall(snap):
+    """Why the account should not fight the Count yet; null when Protect from Melee holds or the levels are unread."""
+    defence = snap.defence if snap.defence is not None else 0
+    hitpoints = snap.hitpoints if snap.hitpoints is not None else 0
+    prayer_level = snap.prayer_level if snap.prayer_level is not None else 0
+    if defence <= 0 or hitpoints <= 0 or prayer_level >= COUNT_FLOOR.protect_melee:
+        return None
+    if defence >= COUNT_FLOOR.defence and hitpoints >= COUNT_FLOOR.hitpoints:
+        return None
+    return f'Count Draynor needs Defence {COUNT_FLOOR.defence} and Hitpoints {COUNT_FLOOR.hitpoints}, or Prayer {COUNT_FLOOR.protect_melee}' + f' (have {defence}, {hitpoints}, {prayer_level})'
+
+
+def count_relies_on_prayer(_arg26):
+    """Whether the account clears the Count floor only through Protect from Melee."""
+    defence, hitpoints, prayer_level = _arg26.defence or 0, _arg26.hitpoints or 0, _arg26.prayer_level or 0
+    if defence <= 0 or hitpoints <= 0 or prayer_level < COUNT_FLOOR.protect_melee:
+        return False
+    return defence < COUNT_FLOOR.defence or hitpoints < COUNT_FLOOR.hitpoints
+
+
+def prayer_doses(snap):
+    return sum([held_count(snap, name) for name in PRAYER_DOSES])
+
+
+# Why: base Prayer 43 with no points can't raise Protect from Melee, so an account let through on the prayer exception would open the Coffin with no protection and only its own Defence and Hitpoints.
+def count_prayer_action(levels, points, doses):
+    """Whether the Coffin can be opened, needs a prayer dose first, or must stay shut; unread points never hold the fight."""
+    if not count_relies_on_prayer(levels) or points is None or points > PRAYER_FLOOR:
+        return 'fight'
+    return ('drink' if doses > 0 else 'hold')
 
 
 def decide(snap):

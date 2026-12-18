@@ -62,6 +62,10 @@ runes and ordinary tools. Bank contents are verified. Quest keys, the cage,
 orb, lens mould, Glarial's items, black candle, Dramen staves and other quest
 objective items and supplies must be obtained by the quest bot.
 
+Scorpion Catcher obtains its antipoison from Jiminua's Jungle Store before
+entering Taverley Dungeon. Musa Point's general store has no regular antipoison
+stock. Preparation does not supply a dose.
+
 The normal server tick is 600 ms. The wrapper enables per-character infinite
 run by default; pass `--natural-run` to `prepare` to omit it. These are prepared
 quest acceptance runs, with boosted skills and consumables.

@@ -1,0 +1,6 @@
+from typing import Any
+
+TAVERLEY_FOOD_HP: Any
+TAVERLEY_FOODS: Any
+def food_heal_held(counts: Any, foods: Any) -> Any: ...
+def taverley_supplies(snap: Any, foods: Any) -> Any: ...

@@ -10,12 +10,13 @@ from rs2004.geometry import Tile
 from rs2004.items import inventory
 from rs2004.messages import game_messages
 from rs2004.quests.defs.ernest.areas import EC_ID, EC_NAME, EC_TILE
+from rs2004.quests.defs.ernest.escape import DOOR_OPEN, all_lever_states, belief_key, flip_lever, next_escape_move, observe_door, observe_lever
 from rs2004.quests.exec.prompts import settle_scene
 from rs2004.reach import reach
 from rs2004.traversal import traversal
 
 
-__all__ = ['REGION_BOX', 'in_alcove', 'basement_region', 'DOOR_OPEN', 'CHAIN', 'leave_manor_basement', 'fetch_oil_can']
+__all__ = ['REGION_BOX', 'in_alcove', 'basement_region', 'CHAIN', 'leave_manor_basement', 'fetch_oil_can']
 
 # Why: the 7 components the 9 puzzle doors cut the basement into, from a flood over the baked collision pack with the doors closed.
 # Why: the boxes are pairwise disjoint, so a tile alone names a room.
@@ -45,23 +46,6 @@ def basement_region(tile):
     return 'outside'
 
 
-A = 1 << 0
-B = 1 << 1
-C = 1 << 2
-D = 1 << 3
-E = 1 << 4
-F = 1 << 5
-DOOR_OPEN = Record({
-    '1to2': lambda b: not (b & A) and not (b & B) and not not (b & D) and not not (b & E) and not not (b & F),
-    '2to3': lambda b: not (b & B) and not not (b & D) and not not (b & F),
-    '4to5': lambda b: not not (b & A) and not not (b & B) and not not (b & D),
-    '5to6': lambda b: not not (b & D),
-    '8to9': lambda b: not (b & E) and not not (b & F),
-    '2to5': lambda b: not (b & A) and not (b & B) and not not (b & C) and not not (b & D) and not (b & E) and not not (b & F),
-    '3to6': lambda b: not (b & B) and not not (b & D) and not (b & F),
-    '4to7': lambda b: not not (b & A) and not not (b & B) and not (b & C) and not (b & D) and not (b & E) and not (b & F),
-    '5to8': lambda b: (not (b & C) and not not (b & D)) or (not (b & A) and not (b & B) and not not (b & C) and not not (b & D) and not (b & E) and not not (b & F)),
-})
 LEVER_TILE = Record({
     'A': Tile(3108, 9745, 0),
     'B': Tile(3118, 9752, 0),
@@ -245,19 +229,94 @@ def enter_basement(log):
     return status == 'done' and basement_region(here()) != 'outside'
 
 
-# Why: only `entry` and `r9` can be left from here; everything else needs an unwind and only `fetchOilCan` knows how far the chain got.
-# Why: a process that starts stranded mid-maze can't know the lever bits, and the ladder that resets them is out of reach, so it says so and stops.
+def LEVER_STATE(text):
+    return text.lower().rstrip(".") in ["the lever is up", "the lever is down"]
+
+
+def LEVER_DOWN(text):
+    line = text.lower().rstrip(".")
+    return line == "the lever is down" or line in ["you pull lever " + key + " down" for key in "abcdef"]
+
+
+def inspect_lever(lever, log):
+    """Read a lever with Inspect, which moves nothing; null when no answer came."""
+    _w8 = yield from traversal.walk_resilient(LEVER_TILE.get(lever), radius=1, attempts=4, timeout_ms=90000, log=log)
+    if not (_w8):
+        return None
+    loc = yield from find_scene_target(lambda: locs.query().name(f'Lever {lever}').action('Inspect').within(3).nearest())
+    mark = game_messages.mark()
+    _c9 = not loc or not (loc.interact('Inspect'))
+    if not _c9:
+        _w10 = yield from execution.delay_until(lambda: game_messages.saw_since(mark, LEVER_STATE), 6000)
+        _c9 = not (_w10)
+    if _c9:
+        return None
+    return game_messages.saw_since(mark, LEVER_DOWN)
+
+
+def pull_once(lever, log):
+    """Pull once; the answer is the lever's new state, or null when the message never came."""
+    _w11 = yield from traversal.walk_resilient(LEVER_TILE.get(lever), radius=1, attempts=4, timeout_ms=90000, log=log)
+    if not (_w11):
+        return None
+    loc = yield from find_scene_target(lambda: locs.query().name(f'Lever {lever}').action('Pull').within(3).nearest())
+    mark = game_messages.mark()
+    _c12 = not loc or not (loc.interact('Pull'))
+    if not _c12:
+        _w13 = yield from execution.delay_until(lambda: game_messages.saw_since(mark, PULLED), 6000)
+        _c12 = not (_w13)
+    if _c12:
+        return None
+    return game_messages.saw_since(mark, LEVER_DOWN)
+
+
+def door_from(door, room):
+    side = DOOR_SIDE.get(door)
+    return (Record({'kind': 'door', 'door': door, 'stand': side.near, 'arrive': side.far}) if basement_region(side.near) == room else Record({'kind': 'door', 'door': door, 'stand': side.far, 'arrive': side.near}))
+
+
+# Why: a pull whose message never came may or may not have moved the lever, so the belief keeps both and the next pass inspects it.
+def escape_to_entry(log):
+    """Probe and move back to the ladder's room from any room and any lever state that has a way there."""
+    states = all_lever_states()
+    seen = set()
+    for n in range(60):
+        yield from sustain.run()
+        room = basement_region(here())
+        if room == 'outside' or room == 'entry':
+            return room == 'entry'
+        seen.add(belief_key(room, states))
+        move = next_escape_move(room, states, seen)
+        if move.kind == 'stuck' or move.kind == 'climb':
+            log(f"stranded in {room}: {(move.reason if move.kind == 'stuck' else 'no move')}")
+            return False
+        if move.kind == 'inspect':
+            down = yield from inspect_lever(move.lever, log)
+            if down is not None:
+                states = observe_lever(states, move.lever, down)
+                log(f"lever {move.lever} is {('down' if down else 'up')}; {len(states)} lever state(s) left")
+        elif move.kind == 'pull':
+            down = yield from pull_once(move.lever, log)
+            flipped = flip_lever(states, move.lever)
+            states = (list(set(list(states) + list(flipped))) if down is None else observe_lever(flipped, move.lever, down))
+        else:
+            result = yield from cross_door(door_from(move.door, room), log)
+            if result != 'failed':
+                states = observe_door(states, move.door, result == 'crossed')
+    log('sixty probes and still not back at the ladder')
+    return False
+
+
+# Why: the ladder room is the only way up, so any other room first finds its way there through the levers.
 def leave_basement(log):
     """Walk out of the basement, or report that the position is unrecoverable."""
     if basement_region(here()) == 'outside':
         return True
-    if basement_region(here()) == 'r9':
-        back = invert(CHAIN[len(CHAIN) - 1])
-        _w8 = yield from cross_door(back, log)
-        if (_w8) != 'crossed':
-            return False
-    if basement_region(here()) != 'entry':
-        log(f'stranded in {basement_region(here())} with unknown lever state — cannot climb out')
+    _c14 = basement_region(here()) != 'entry'
+    if _c14:
+        _w15 = yield from escape_to_entry(log)
+        _c14 = not (_w15)
+    if _c14:
         return False
     status = yield from reach.loc_op('Ladder', 'Climb-up', EC_TILE.LADDER_UP_STAND, lambda: basement_region(here()) == 'outside', log=log)
     yield from settle_scene()
@@ -291,8 +350,8 @@ def leave_manor_basement(log):
     _w10 = yield from leave_basement(log)
     if not (_w10):
         return False
-    _result11 = yield from leave_alcove(log)
-    return _result11
+    _result18 = yield from leave_alcove(log)
+    return _result18
 
 
 def take_oil_can(log):
@@ -305,16 +364,17 @@ def take_oil_can(log):
         return False
     if not (can.interact('Take')):
         return False
-    _result13 = yield from execution.delay_until(lambda: held(EC_ID.OIL_CAN) > 0, 8000)
-    return _result13
+    _result20 = yield from execution.delay_until(lambda: held(EC_ID.OIL_CAN) > 0, 8000)
+    return _result20
 
 
+# Why: `~reset_haunted_levers` runs on the climb up and on a teleport, not on the way down, so a pass that starts below without a fresh climb climbs out first.
 def fetch_oil_can(log):
     global executed
     """Bookcase, ladder, the fixed chain, the can, and back out. Every exit resets `%ernestlever` (~reset_haunted_levers), so a pass always starts all-up."""
     if held(EC_ID.OIL_CAN) > 0:
-        _result14 = yield from leave_manor_basement(log)
-        return _result14
+        _result21 = yield from leave_manor_basement(log)
+        return _result21
     for pass_ in range(3):
         yield from sustain.run()
         # Leaving through the ladder resets the levers; merely being in entry does not.
@@ -335,11 +395,11 @@ def fetch_oil_can(log):
                 failed = True
                 break
             executed += 1
-        _c19 = failed
-        if not _c19:
+        _c26 = failed
+        if not _c26:
             _w20 = yield from take_oil_can(log)
-            _c19 = not (_w20)
-        if _c19:
+            _c26 = not (_w20)
+        if _c26:
             yield from unwind(log)
             continue
         # Why: the can is this step's deliverable, so the return value reads the can.

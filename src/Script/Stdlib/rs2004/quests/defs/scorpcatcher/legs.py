@@ -7,6 +7,7 @@ from rs2004 import execution
 from rs2004.dialogue import chat_dialog
 from rs2004.entities import locs, npcs
 from rs2004.game import game
+from rs2004.geometry import Tile
 from rs2004.items import inventory
 from rs2004.quests.barcrawl.run_barcrawl import ensure_barcrawl
 from rs2004.quests.defs.scorpcatcher.antipoison import cure_poison, poison_mark, stock_antipoison
@@ -23,6 +24,8 @@ WALK_MS = 300000
 CATCH_MS = 10000
 CLIMB_MS = 8000
 SEER_MS = 45000
+# Why: `catch_scorp` is an `npc_del`, and each quest scorpion has `respawnrate=100` (60 s), so a scorpion another player caged comes back within a minute.
+RESPAWN_MS = 70000
 HINT_GIVEN = 'see if you can find that scorpion'
 
 
@@ -70,6 +73,31 @@ def held_cage_id():
 
 # Why: all 3 scorpions render "Kharid Scorpion" and the cage's own name never changes, so both sides of the use are addressed by id.
 def cage_scorpion(key, log):
+    caught = yield from cage_once(key, log)
+    if caught or key != 'c':
+        return caught
+
+    # The open leaf blocks the narrow strip beside the upstairs monastery door.
+    # Restrict recovery to this leaf; closing unrelated doors can trap us outside.
+    def open_leaf():
+        return locs.query().where(lambda loc: loc.id == 1531 and loc.tile() == Tile(3058, 3486, 1)).action('Close').within(3).nearest()
+
+    leaf = open_leaf()
+    if not leaf:
+        return False
+    log('scorpcatcher: closing the monastery door to free the scorpion')
+    if not leaf.interact('Close'):
+        return False
+    closed = yield from execution.delay_until(lambda: open_leaf() is None, 4000)
+    if not closed:
+        return False
+    yield from settle_scene()
+    # Re-query and walk again: both the door and the scorpion can have moved.
+    caught = yield from cage_once(key, log)
+    return caught
+
+
+def cage_once(key, log):
     cage_id = held_cage_id()
     if cage_id is None:
         log('scorpcatcher: no scorpion cage in the pack to catch with')
@@ -78,7 +106,15 @@ def cage_scorpion(key, log):
         return True
     yield from settle_scene()
     npc_id = SCORPION_NPC[key]
-    scorpion = npcs.query().where(lambda npc: npc.id == npc_id).within(10).nearest()
+
+    def find():
+        target_id = npc_id
+        return npcs.query().where(lambda npc: npc.id == target_id).within(10).nearest()
+
+    if not find():
+        log(f'scorpcatcher: no {key.upper()} scorpion here, waiting out its respawn')
+        yield from execution.delay_until(lambda: find() is not None, RESPAWN_MS)
+    scorpion = find()
     cage = ([item for item in inventory.items() if item.id == cage_id] or [None])[0]
     if not scorpion or not cage:
         log(f'scorpcatcher: no Kharid Scorpion {npc_id} within 10 tiles')
@@ -119,6 +155,7 @@ def catch_outpost_scorpion(log):
     return _result8
 
 
+# Why: past the dusty-key gate the coffin wall is reached only through the Black Demons' hall (x 2845-2880, z 9762-9790), and the leg carries no teleport out.
 def catch_taverley_scorpion(log):
     """Taverley: the dusty key, the dragon corridor, then the wall by the 2 coffins."""
     # Why: a run stopped in Velrak's cell can't route anywhere, the antipoison trip included.

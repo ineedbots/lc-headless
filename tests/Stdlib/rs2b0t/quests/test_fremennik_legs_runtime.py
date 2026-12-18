@@ -383,28 +383,71 @@ def koschei():
 test('Koschei distinguishes the honourable loft landing from a real death and yields to events', koschei)
 
 
+def koschei_retreat_and_refusals():
+    from rs2004 import execution
+    for mode in ['eat', 'leave', 'not_yours', 'under_attack', 'raise']:
+        scene = world()
+        scene.at = Tile(2671, 10098, 2)
+        scene.stats['hitpoints'] = 5 if mode in ['eat', 'leave'] else 50
+        scene.protected = False
+        stub(warrior, FIGHT_GUARD=6)
+        spy_on(warrior.skills, 'level', impl=lambda name: 43 if name == 'prayer' and mode == 'raise' else (50 if name == 'hitpoints' else 1))
+        spy_on(game, 'set_auto_retaliate', returns=None)
+        spy_on(game, 'in_combat', returns=False)
+        spy_on(prayer, 'points', returns=70 if mode == 'raise' else 0)
+        spy_on(prayer, 'active', impl=lambda name: scene.protected)
+
+        def set_prayer(name, enabled):
+            scene.protected = enabled
+            return True
+            yield
+
+        spy_on(prayer, 'set', impl=set_prayer)
+        target = scene.npc(warrior.KOSCHEI, ['Attack'], id=1290)
+        target.health = 30
+        target.max_health = 30
+        spy_on(game, 'facing', returns=('npc', target.index))
+        if mode == 'eat':
+            scene.item(379, 'Lobster', actions=['Eat'], effect=lambda op: scene.stats.update({'hitpoints': 50}))
+        if mode in ['not_yours', 'under_attack']:
+            message = 'That is not your opponent!' if mode == 'not_yours' else "I'm already under attack!"
+            target._fields['interact'] = lambda op: scene.say(message) is None
+        expect(run_wait(warrior.fight_koschei(scene.log))).to_be(False)
+        if mode == 'eat':
+            expect(scene.stats['hitpoints']).to_be(50)
+        elif mode == 'leave':
+            expect(scene.logged('leaving by the ladder')).to_be(True)
+        elif mode == 'raise':
+            expect(scene.protected).to_be(True)
+        else:
+            expect(scene.logged('another player' if mode == 'not_yours' else 'trying again')).to_be(True)
+
+
+test('Koschei retreats before a lethal form, eats when it helps and retries refused ownership and combat locks', koschei_retreat_and_refusals)
+
+
 def koschei_food():
     scene = world()
     snap = QuestSnapshot(progress=QuestProgress(6, {'warrior-started'}),
                          bank_known=True, bank={'lobster': 100}, tile=FT_TILE.WARRIOR_LADDER)
     step = warrior.warrior_step(snap)
     expect(step.kind).to_be('withdraw')
-    expect(step.items[0]['name']).to_be('Lobster')
-    expect(step.items[0]['qty']).to_be(8)
+    expect(step.items[0].name).to_be('Lobster')
+    expect(step.items[0].qty).to_be(28)
     snap.inv = {'lobster': 5}
-    expect(warrior.warrior_step(snap).items[0]['qty']).to_be(3)
+    expect(warrior.warrior_step(snap).items[0].qty).to_be(23)
     snap.bank = {'lobster': 1}
-    expect(warrior.warrior_step(snap).items[0]['qty']).to_be(1)
-    snap.inv = {'lobster': 8}
+    expect(warrior.warrior_step(snap).items[0].qty).to_be(1)
+    snap.inv = {'lobster': 10}
     expect(warrior.warrior_step(snap).run).to_be(warrior.enter_battleground)
     snap.inv['bronze axe'] = 1
     expect(warrior.warrior_step(snap).kind).to_be('talk')
     snap.inv = {}
     snap.bank = {}
-    expect(warrior.warrior_step(snap).kind).to_be('wait')
+    expect(warrior.warrior_step(snap).run).to_be(warrior.enter_battleground)
 
 
-test('Koschei preparation brings food without returning it to Peer and refuses an empty food supply', koschei_food)
+test('Koschei preparation brings food without returning it to Peer and avoids looping at an empty bank', koschei_food)
 
 
 def koschei_form_sustain():

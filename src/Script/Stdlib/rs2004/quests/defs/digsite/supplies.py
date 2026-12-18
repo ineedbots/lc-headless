@@ -3,11 +3,14 @@
 from rs2004.reach import find_scene_target
 from rs2004.quests.exec.primitives import after_dialogue_action
 import _core
+import math
 from rs2004 import execution
 from rs2004.catalogs.record import Record
+from rs2004.catalogs.tasks import sustain
 from rs2004.dialogue import chat_dialog, modals
 from rs2004.entities import ground_items
 from rs2004.execution import event_signal
+from rs2004.game import skills
 from rs2004.geometry import Tile
 from rs2004.items import inventory
 from rs2004.messages import game_messages
@@ -18,7 +21,7 @@ from rs2004.quests.food import quest_food
 from rs2004.reach import reach
 from rs2004.trade import shop
 
-__all__ = ['SHOP', 'digsite_state', 'reset_digsite_state', 'kit', 'buy', 'herblore_kit', 'take_panning_tray', 'take_specimen_jar', 'pickpocket_workman', 'pan_until', 'dig_until']
+__all__ = ['SHOP', 'digsite_state', 'reset_digsite_state', 'kit', 'buy', 'herblore_kit', 'take_panning_tray', 'take_specimen_jar', 'pocket_floor', 'pocket_resume', 'pocket_rest_ms', 'pickpocket_workman', 'pan_until', 'dig_until']
 
 COIN_LOW = 200
 COIN_FLOAT = 5000
@@ -138,6 +141,40 @@ PICKPOCKET_MS = 8 * 60000
 SPOIL_FREE = 10
 
 
+# Why: a failed pocket is `~damage_self(1)` plus an 8-tick stun, and it kills at 1 hitpoint, so stealing stops at a floor.
+def pocket_floor(max_hp):
+    """Hitpoints at or under which the pickpocket loop eats or rests instead of stealing."""
+    return max(4, (max_hp // 4))
+
+
+def pocket_resume(max_hp):
+    """Hitpoints a rest with nothing to eat climbs back to before stealing again."""
+    return max(pocket_floor(max_hp) + 1, math.ceil(max_hp / 2))
+
+
+# Why: `Execution.delayUntil` reads a zero timeout as an unlimited wait, so a spent budget must skip the rest rather than clamp to zero.
+def pocket_rest_ms(deadline, now):
+    """Milliseconds left for a foodless rest before `deadline`, or null when the pickpocket budget is spent."""
+    left = deadline - now
+    return (left if left > 0 else None)
+
+
+def above_pocket_floor(deadline, log):
+    """Eat, or rest toward `pocketResume`, while hitpoints sit at the floor; true when stealing may go on."""
+    max_ = skills.level('hitpoints')
+    if max_ <= 0 or skills.effective('hitpoints') > pocket_floor(max_):
+        return True
+    yield from sustain.run()
+    if skills.effective('hitpoints') > pocket_floor(max_):
+        return True
+    rest_ms = pocket_rest_ms(deadline, _core.step_time())
+    if rest_ms is None:
+        return False
+    log(f"resting at {skills.effective('hitpoints')} hitpoints with nothing to eat; each failed pocket costs one")
+    yield from execution.delay_until(lambda: skills.effective('hitpoints') >= pocket_resume(max_) or event_signal.pending(), rest_ms)
+    return False
+
+
 # Why: the specimen brush has no other source ("we have a bit of a shortage of those at the moment") and the green student's rock sample is only ever a pocket.
 def pickpocket_workman(want, log):
     """Steal from digsite workmen until the goal lands, dropping the spade-and-bucket spoil as it comes."""
@@ -155,6 +192,9 @@ def pickpocket_workman(want, log):
             return want()
         yield from modals.close_if_open()
         yield from drop_spoil(log, SPOIL_FREE)
+        _w10 = yield from above_pocket_floor(deadline, log)
+        if not (_w10):
+            continue
         if not npc_by_id(DIG_NPC.WORKMAN, 14):
             yield from walk_to(DIG_TILE.WORKMEN, 4, log)
             yield from settle_scene()

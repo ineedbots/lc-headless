@@ -8,11 +8,11 @@ from rs2004.entities import locs, npcs
 from rs2004.game import game
 from rs2004.geometry import Tile
 from rs2004.quests.defs.grandtree.areas import ANITA, CHARLIE, FEMI, FOREMAN, GLOUGH, GT_HOPS, GT_LOC, GT_OBJ, GT_PILLARS, GT_ROOTS, GT_TILE, NARNODE, NARNODE_UNDER, PILOT, in_caves, in_stronghold
-from rs2004.quests.exec.primitives import goto_npc, open_dialogue
+from rs2004.quests.exec.primitives import goto_npc, open_dialogue, talk_through
 from rs2004.quests.exec.prompts import drive_until, held_id, settle_scene, use_on_loc
 from rs2004.traversal import traversal
 
-__all__ = ['start_quest', 'jailed_by_glough', 'search_cupboard', 'foreman_order', 'fly_to_karamja', 'femi_cart', 'anita_key', 'descend_anita', 'open_chest', 'climb_to_pillars', 'descend_glough_tree', 'place_twig', 'reset_root_cursor', 'search_next_root', 'give_rock', 'leave_caves']
+__all__ = ['start_quest', 'jailed_by_glough', 'charlie_gone', 'talk_to_charlie', 'search_cupboard', 'foreman_order', 'fly_to_karamja', 'femi_cart', 'anita_key', 'descend_anita', 'open_chest', 'climb_to_pillars', 'descend_glough_tree', 'place_twig', 'reset_root_cursor', 'root_rounds_searched', 'search_next_root', 'give_rock', 'leave_caves']
 
 TALK_MS = 120000
 
@@ -79,6 +79,57 @@ def jailed_by_glough(log):
     return _result8
 
 
+# Why: `~grandtree_spawn_charlie` adds Charlie for 500 ticks only on a climb up the middle ladder (ladders.rs2) or a login in the jail, so an account already on the top floor after he despawned finds nobody there.
+def charlie_gone(t, in_view):
+    """True when the account stands by the jail and Charlie is not there, so the middle ladder has to bring him back."""
+    return t is not None and not in_view and t.level == GT_TILE.charlie.level and GT_TILE.charlie.distance_to(Tile(t.x, t.z, t.level)) <= 8
+
+
+def charlie():
+    return npcs.query().name(CHARLIE.npc).within(8).nearest()
+
+
+def respawn_charlie(log):
+    """Climb down off the jail floor and back up the middle ladder, whose climb spawns Charlie."""
+    top = here()
+    log('no Charlie in the jail: climbing down a floor and up the middle ladder to bring him back')
+    down = yield from find_scene_target(lambda: locs.query().name('Ladder').action('Climb-down').within(6).nearest())
+    if not top or not down or not (down.interact('Climb-down')):
+        log('no ladder down beside the jail to bring Charlie back')
+        return False
+    _w9 = yield from execution.delay_until(lambda: (((here().level if here() is not None else None) if (here().level if here() is not None else None) is not None else top.level)) < top.level, 8000)
+    if not (_w9):
+        return False
+    yield from settle_scene()
+    up = yield from find_scene_target(lambda: locs.query().name('Ladder').action('Climb-up').within(6).nearest())
+    if not up or not (up.interact('Climb-up')):
+        log('no middle ladder back up to the jail')
+        return False
+    _w10 = yield from execution.delay_until(lambda: (here().level if here() is not None else None) == top.level, 8000)
+    if not (_w10):
+        return False
+    yield from settle_scene()
+    _w11 = yield from find_scene_target(charlie, 4)
+    return (_w11) is not None
+
+
+def talk_to_charlie(log):
+    """Talk to Charlie in the jail, bringing him back first when he has despawned."""
+    _w12 = yield from find_scene_target(charlie)
+    seen = (_w12) is not None
+    _c13 = charlie_gone(here(), seen)
+    if _c13:
+        _w14 = yield from respawn_charlie(log)
+        _c13 = not (_w14)
+    if _c13:
+        return False
+    _w15 = yield from goto_npc(CHARLIE, GT_HOPS, log)
+    if not (_w15):
+        return False
+    _result16 = yield from talk_through(CHARLIE.npc, CHARLIE.prefer, log, CHARLIE.gap_ms)
+    return _result16
+
+
 def search_cupboard(log):
     """Open Glough's cupboard and search it for his journal."""
     if held_id(GT_OBJ.JOURNAL) > 0:
@@ -101,8 +152,8 @@ def search_cupboard(log):
         return False
     if not (open.interact('Search')):
         return False
-    _result10 = yield from drive_until(lambda: held_id(GT_OBJ.JOURNAL) > 0, [], log, 10000)
-    return _result10
+    _result18 = yield from drive_until(lambda: held_id(GT_OBJ.JOURNAL) > 0, [], log, 10000)
+    return _result18
 
 
 # Why: the foreman closes the dialogue, walks you 35 tiles across the yard and teleports you into his office before the first question, so the generic talk step abandons him mid-walk and the next pass drags you back to his spawn.
@@ -113,17 +164,17 @@ def foreman_order(log):
         return True
     # Why: the gate swaps itself for an inviswall for 3 ticks after teleporting you through, so the client repaths off the landing tile and a 2-pass walk budget goes on the recovery.
     near = npcs.query().name(FOREMAN.npc).within(8).nearest()
-    _c11 = not near
-    if _c11:
+    _c19 = not near
+    if _c19:
         _w12 = yield from traversal.walk_resilient(FOREMAN.anchor, radius=4, attempts=5, timeout_ms=120000, log=log)
-        _c11 = not (_w12)
-    if _c11:
+        _c19 = not (_w12)
+    if _c19:
         return False
     _w13 = yield from open_dialogue(FOREMAN.npc, log)
     if not (_w13):
         return False
-    _result14 = yield from drive_until(lambda: held_id(GT_OBJ.LUMBER_ORDER) > 0, FOREMAN.prefer, log, 180000)
-    return _result14
+    _result22 = yield from drive_until(lambda: held_id(GT_OBJ.LUMBER_ORDER) > 0, FOREMAN.prefer, log, 180000)
+    return _result22
 
 
 def fly_to_karamja(log):
@@ -133,8 +184,8 @@ def fly_to_karamja(log):
         t = here()
         return t is not None and t.level == 0 and GT_TILE.karamja_crash.distance_to(t) <= 12
 
-    _result15 = yield from talk_until(PILOT, landed, log, 60000)
-    return _result15
+    _result23 = yield from talk_until(PILOT, landed, log, 60000)
+    return _result23
 
 
 # Why: at stage 90 the gate guards turn you away and Femi's food cart is the only way back in; she charges only on the 1000gp branch, which the pay option answers.
@@ -146,8 +197,8 @@ def femi_cart(log):
     _w16 = yield from traversal.walk_resilient(GT_TILE.femi, radius=3, attempts=6, timeout_ms=300000, log=log)
     if not (_w16):
         return False
-    _result17 = yield from talk_until(FEMI, lambda: in_stronghold(here()), log, 60000)
-    return _result17
+    _result25 = yield from talk_until(FEMI, lambda: in_stronghold(here()), log, 60000)
+    return _result25
 
 
 def anita_key(log):
@@ -175,8 +226,8 @@ def anita_key(log):
     _w20 = yield from talk_until(ANITA, lambda: held_id(GT_OBJ.KEY) > 0, log, 60000)
     if not (_w20):
         return False
-    _result21 = yield from descend_anita(log)
-    return _result21
+    _result29 = yield from descend_anita(log)
+    return _result29
 
 
 def on_ground_floor():
@@ -202,8 +253,8 @@ def descend_anita(log):
 
 def open_chest(log):
     """Unlock Glough's chest with Anita's key and take the invasion plans."""
-    _result24 = yield from use_on_loc(GT_OBJ.KEY, Record({'name': 'Closed chest', 'near': GT_TILE.chest_stand, 'id': GT_LOC.CHEST_SHUT, 'within': 4}), [], lambda: held_id(GT_OBJ.INVASION_PLANS) > 0, log)
-    return _result24
+    _result32 = yield from use_on_loc(GT_OBJ.KEY, Record({'name': 'Closed chest', 'near': GT_TILE.chest_stand, 'id': GT_LOC.CHEST_SHUT, 'within': 4}), [], lambda: held_id(GT_OBJ.INVASION_PLANS) > 0, log)
+    return _result32
 
 
 # Why: `grandtree_climbtree` is an Agility 25 climb with no baked edge, so both it and the tree back down belong to the legs that use the pillar floor.
@@ -254,8 +305,8 @@ def descend_glough_tree(log):
             return False
         yield from settle_scene()
     # Glough's own ladder is baked, so the last leg down is an ordinary walk.
-    _result29 = yield from traversal.walk_resilient(GT_TILE.glough_house_foot, radius=2, attempts=3, timeout_ms=90000, log=log)
-    return _result29
+    _result37 = yield from traversal.walk_resilient(GT_TILE.glough_house_foot, radius=2, attempts=3, timeout_ms=90000, log=log)
+    return _result37
 
 
 def place_twig(index):
@@ -282,6 +333,11 @@ def reset_root_cursor():
     root_cursor = 0
 
 
+def root_rounds_searched():
+    """Full rounds of the 15 roots searched since the module loaded."""
+    return (root_cursor // len(GT_ROOTS))
+
+
 # Why: 14 of the 15 roots answer "You search the root but don't find anything", which is a search that worked, so it isn't reported as a failed step.
 def search_next_root(log):
     """Search one root for the Daconia rock."""
@@ -291,8 +347,8 @@ def search_next_root(log):
     index = root_cursor % len(GT_ROOTS)
     root = GT_ROOTS[index]
     root_cursor += 1
-    _w33 = yield from traversal.walk_resilient(root.stand, radius=1, attempts=3, timeout_ms=120000, log=log)
-    if not (_w33):
+    _w41 = yield from traversal.walk_resilient(root.stand, radius=0, attempts=3, timeout_ms=120000, log=log)
+    if not (_w41):
         return False
     yield from settle_scene()
     # Why: both root models render "Root" and the closest pair stands 3 tiles apart, so match on placement.
@@ -324,5 +380,5 @@ def leave_caves(log):
     if not ladder or not (ladder.interact('Climb-up')):
         log(f'no ladder out of the caves at ({GT_TILE.cave_ladder.x},{GT_TILE.cave_ladder.z})')
         return False
-    _result35 = yield from execution.delay_until(lambda: not in_caves(here()), 10000)
-    return _result35
+    _result43 = yield from execution.delay_until(lambda: not in_caves(here()), 10000)
+    return _result43

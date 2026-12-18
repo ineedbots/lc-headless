@@ -94,7 +94,7 @@ A quest declares the protection prayer it fights under as `{'protect': 'melee', 
 |---|---|
 | `set_quest_prayer(pray, log)` | Points the upkeep at a quest's prayer; `None` for one that declares none |
 | `prayer_upkeep()` | **Wait.** At most one tick of upkeep. `True` when it acted |
-| `prayer_upkeep_action(in_combat, protect_active, protect_available, points, doses)` | The one thing to do: `'none'`, `'protect'`, `'drink'` or `'drop'` |
+| `prayer_upkeep_action(in_combat, protect_active, protect_available, points, doses, held=False)` | The one thing to do: `'none'`, `'protect'`, `'drink'` or `'drop'` |
 | `PRAYER_FLOOR` | 25: the points at which a dose is drunk |
 | `PROTECT_LEVEL`, `PROTECTION_NAME` | Each kind's Prayer level (37, 40, 43) and prayer name |
 | `protection_name(pray)`, `protection_level(pray)` | The same, for a declaration |
@@ -153,6 +153,27 @@ A quest that makes no progress for 8 steps (`NO_PROGRESS_PARK`), or that waits o
 | `trace` | `StepTracker`, `format_duration`, `format_tile`, `inv_delta` |
 
 `rs2004.quests.data` has the records, `QUESTS` and `quest_record(id)`: all 63, generated from rs2b0t's `data/quests.ts`, so a prerequisite reads complete whether or not a module runs it yet.
+
+### Quest supplies and recovery
+
+`QuestSnapshot` includes `combat_level`, `defence`, `strength`, `hitpoints` and `prayer_level`. The current prayer points remain in `prayer`.
+
+Use `rs2004.quests.engine.kit.kit_step(label, lines, snap)` to request supplies. Each line is a `Record` with `id`, `name` and `qty`. Optional fields include `worn`, `stackable`, `optional` and `alts`. The planner prefers a held alternative, then a banked one. It returns `None` when ready, or a scan, withdrawal or wait step. A room policy can specify `caps` and a best-first list of food IDs in `foods`. The default food floor is five. The engine detects repeated deposits that leave the same pack short.
+
+Modules may list `tool_ids` for the engine to try against a copy of the snapshot. A banked tool that changes the decision or appears in a custom step's `need_ids` can be withdrawn. `spent(snap)` returns IDs no longer needed. `keep_from_drop` registers IDs to protect from other quests' junk drops when a module loads. `food_again(snap)` requests one additional food draw per run.
+
+### Fight steps
+
+```python
+from rs2004.quests.engine.types import quest_step
+
+def encounter(anchor):
+    return quest_step('fight', npc='Guard', anchor=anchor, pray='melee', budget_ms=90000)
+```
+
+A fight holds protection across pauses and releases it when the step ends. Scripts that manage this themselves can call `hold_protection(kind)` in `rs2004.quests.prayer` and release it with `hold_protection(None)`. The fight model in `rs2004.quests.fight` estimates damage using the packaged NPC and item stats. Combat estimates depend on the server matching that data.
+
+After two losses on the same fight step within 24 hours, the quest sits out for two hours. Each additional loss doubles the hold up to 24 hours. Set `max_near_deaths` to change the threshold. Holds are local to the engine instance. A module can declare `pockets` with `name`, `contains(tile)` and `leave(log)` for areas requiring a special exit. Failed bank walks only trigger stranded recovery when every bank route probed is unreachable.
 
 ## A quest: `rs2004.quests.defs`
 
@@ -222,6 +243,13 @@ Observatory Quest's goblin guard is fought with Troll Stronghold's `combat.fight
 
 Scorpion Catcher waits for the Jailer's ground-item update after the NPC disappears
 before collecting the jail key, so delayed loot does not restart the dungeon leg.
+Its dungeon exit leaves Velrak's cell or searches the secret wall before approaching
+the dusty-key gate. Later catch legs and recovery use this exit even when a late
+cage update advances the quest before the Taverley leg finishes.
+The secret-room check includes its north-east recess at `z=9799` while keeping
+the outside wall stand separate.
+If the monastery catch fails beside its open upstairs door, it closes that
+specific door, waits for the scene update, then repositions and retries once.
 
 The phase-17c modules are registered too:
 
@@ -257,7 +285,7 @@ The phase-17d modules are registered too:
 | `tbwt` | `tbwt` | Needs Jungle Potion. Kits up at Ardougne across the ferry (a bow, arrows, armour, food, a spear and agility potions, bank first; the knife, pestle and tinderbox from Jiminua), then takes the brothers in the only order that closes: Lubufu's bait and apprenticeship, Tiadeche's catch, Tamayu's hunt with four doses and a Karambwan-poisoned spear, Tinsay's rum, sandwich and marinated Jogre bones, and Tiadeche's manual |
 | `shilo` | `zombiequeen` | Needs Jungle Potion. Takes the coins, bones and food off the mainland, buys the tools from Jiminua in one visit, opens the mound into Ah Za Rhoon, reads both scrolls, buries Zadimus for the bone shard, searches the Bervirius dolmen, crafts the Beads of the Dead and the bone key, and fights the three Nazastarool forms in Rashiliyia's tomb before laying her remains in Bervirius' |
 
-Each keeps rs2b0t's package, and each owns its inventory. Tai Bwo Wannai Trio reads its two transmitted varps (`tbwt_main`, `tbwt_tiadeche`) and opens the journal only for the other three brothers. Shades of Mort'ton reads the temple's three transmitted meters the same way. Every pocket the quests strand the bot in (the grotto, Ah Za Rhoon, the Bervirius tomb, Rashiliyia's tomb) is left before a step that acts outside it.
+Each keeps rs2b0t's package, and each owns its inventory. Tai Bwo Wannai Trio reads its two transmitted varps (`tbwt_main`, `tbwt_tiadeche`) and opens the journal only for the other three brothers. Shades of Mort'ton reads the temple's three transmitted meters the same way. Its shade hunt searches the town centre and then the temple approach, where shades can gather beyond the town centre's loaded NPC range. Every pocket the quests strand the bot in (the grotto, Ah Za Rhoon, the Bervirius tomb, Rashiliyia's tomb) is left before a step that acts outside it.
 
 All four phase-17d quests have completed in one live queue. Nature Spirit departs from rs2b0t twice. Its sickle chain waits, with the reason, below the silver's Mining 20 or Smithing 20, which its record doesn't list and the server refuses in a message box. And it draws the melee kit before the ghasts, since a queue may leave a bow on with an empty quiver. Tai Bwo Wannai Trio needs Fishing 65 and Firemaking 30 beyond its record's levels, for the Karambwan and the Jogre bones.
 
@@ -303,8 +331,9 @@ The live run added more departures from rs2b0t:
 | `use_on` | `item`, `target_kind` (`'npc'`, `'loc'` or `'item'`), `target`, `anchor`, `product` | Uses an item on a thing, and waits for the product |
 | `equip` | `item` | Wears it |
 | `scan_bank` | `bank` | Opens the bank, so the engine reads it |
-| `withdraw` | `items` (dicts of `name`, `qty` and an optional `id`), `bank` | Withdraws them |
-| `deposit` | `keep`, `keep_ids`, `exact_keep`, `bank` | Banks everything but what's kept |
+| `fight` | `npc`, `anchor`, optional `npc_id`, `pray`, `radius`, `budget_ms`, `retreat`, `escape` | Tracks the target, eats, maintains protection and leaves a losing fight |
+| `withdraw` | `items` (dicts of `name`, `qty` and an optional `id`), `bank`, `kit`, `room` | Makes room from the allowed surplus and withdraws the items |
+| `deposit` | `keep`, `keep_ids`, `exact_keep`, `bank`, `caps`, `shed`, `room`, `room_keep` | Banks everything except the kept items, subject to caps |
 | `mine_rock` | `rock`, `item`, `qty`, `anchor` | Mines one ore |
 | `buy` | `item`, `qty`, `shop` (`npc`, `anchor`), `est_gp`, `bank` | Buys from the shop, drawing coins from the bank first when the purse is short |
 | `custom` | `name`, `run(log)` | Runs the quest's own leg, a generator giving `True` when it worked |
@@ -326,13 +355,16 @@ Each keeps rs2b0t's package. Elemental Workshop, Digsite Quest, Family Crest and
 The live run added these departures from rs2b0t:
 
 - **Elemental Workshop** approaches the keyed wall from its south face and requires the exact inside stand south of the stairs before climbing. A visible staircase after a failed approach does not trigger a climb. Supply searches target the three quest crate ids and approach each crate before waiting for its reward; cramped packs leave to bank junk before collecting more materials.
-- **Family Crest** runs food and prayer upkeep every tick while waiting for perfect gold, and uses melee protection against attackers along the mine route. It kills whatever else is hitting the account before it casts at Chronozon, since the lair is single-way and the server refuses the cast otherwise.
+- **Family Crest** runs food and prayer upkeep every tick while waiting for perfect gold, and uses melee protection against attackers along the mine route. It kills whatever else is hitting the account before it casts at Chronozon, since the lair is single-way and the server refuses the cast otherwise. If Chronozon is not visible, it approaches his chamber before waiting for a respawn; that bounded wait runs upkeep and yields to events or displacement.
 - **Horror from the Deep**
+  Restocks to ten food before entering the lighthouse and carries four prayer
+  potion bottles, with the existing dose calculation covering longer fights.
+  Spent bridge tools are banked first to leave room for the larger combat kit.
     - Its fights own protection prayer: melee for the junior, missiles for the mother. Shared quest upkeep does not replace that protection.
     - A failed or empty food check does not suppress attacks for the rest of the fight.
     - It reads its bridge flag off the open page's raw text, since `quests.journal` gives lines without colour tags.
     - It draws no more food than the pack has room for, and with a full pack banks what the stage has no use for.
-    - Its dungeon load carries three prayer potions when the bank has them, and its fights drink one at the prayer floor.
+    - Its dungeon load carries four prayer potions when the bank has them, and its fights drink one at the prayer floor.
 
 `reach` also opens diagonal doors now, and the walker can climb out of the Elemental Workshop.
 

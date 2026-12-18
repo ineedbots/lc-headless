@@ -10,7 +10,7 @@ from rs2004.tabs import PROTECT_FROM_MAGIC, PROTECT_FROM_MELEE, PROTECT_FROM_MIS
 
 __all__ = [
     'PRAYER_FLOOR', 'PROTECT_LEVEL', 'PROTECTION_NAME', 'PRAYER_POTION', 'PRAYER_POTION_IDS', 'prayer_upkeep_action',
-    'protection_name', 'protection_level', 'quest_prayer_state', 'set_quest_prayer', 'prayer_upkeep', 'potion_step',
+    'protection_name', 'protection_level', 'quest_prayer_state', 'set_quest_prayer', 'hold_protection', 'prayer_upkeep', 'potion_step',
 ]
 
 # Points at which a dose is worth more than the swing it costs.
@@ -44,13 +44,13 @@ def potion_step(snap, want, bank=None):
     return None
 
 
-def prayer_upkeep_action(in_combat, protect_active, protect_available, points, doses):
+def prayer_upkeep_action(in_combat, protect_active, protect_available, points, doses, held=False):
     """The one thing to do this tick: 'none', 'protect', 'drink' or 'drop'.
 
     Why: the server runs one op per tick and drops the rest, so upkeep names a single action and the caller spends
     the tick on it. Why: protection is dropped as soon as a fight ends; held through the walk out it empties the
     flask the next fight needed."""
-    if not in_combat:
+    if not in_combat and not held:
         return 'drop' if protect_active else 'none'
     if points <= PRAYER_FLOOR and doses > 0:
         return 'drink'
@@ -76,6 +76,7 @@ class _QuestPrayerState:
 
     def __init__(self):
         self.current = None
+        self.held = None
         self.warned = False
         self.log = None
 
@@ -95,10 +96,16 @@ def _say(text):
         quest_prayer_state.log(text)
 
 
+def hold_protection(kind):
+    """Keep protection up across combat pauses until released with None."""
+    quest_prayer_state.held = kind
+
+
 def prayer_upkeep():
     """Spends at most one tick holding the running quest's protection prayer. True when it acted. Use with yield
     from."""
-    pray = quest_prayer_state.current
+    held = quest_prayer_state.held
+    pray = {'protect': held} if held else quest_prayer_state.current
     if not pray:
         return False
     name = protection_name(pray)
@@ -108,7 +115,7 @@ def prayer_upkeep():
             _say(f'Prayer {prayer.max()}, no {name}, fighting on food alone')
         return False
     doses = [item for item in inventory.items() if item.id in PRAYER_POTION_IDS]
-    action = prayer_upkeep_action(game.in_combat(), prayer.active(name), prayer.available(name), prayer.points(), len(doses))
+    action = prayer_upkeep_action(game.in_combat(), prayer.active(name), prayer.available(name), prayer.points(), len(doses), held is not None)
     if action == 'drink':
         _say(f'drinking a prayer dose ({prayer.points()}/{prayer.max()})')
         result = doses[0].interact('Drink')

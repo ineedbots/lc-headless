@@ -6,7 +6,7 @@ from rs2004.entities import locs, npcs
 from rs2004.game import game
 from rs2004.quests.defs.princeali.areas import BARTENDER, JOE_BEER, NED_ROPE, PA_ITEM, PA_LOC, PA_NPC, PA_TILE
 from rs2004.quests.defs.princeali.journal import PRINCE_STAGE
-from rs2004.quests.defs.princeali.supplies import from_bank, held_item
+from rs2004.quests.defs.princeali.supplies import ned_step, from_bank, held_item
 from rs2004.quests.defs.princeali.supplies import held
 from rs2004.quests.exec.primitives import talk_strict
 from rs2004.quests.exec.prompts import drive_until, settle_scene
@@ -40,7 +40,7 @@ def source_ropes(snap):
     if held(snap, PA_ITEM.ROPE.id) >= want:
         return None
     _v2 = from_bank(snap, PA_ITEM.ROPE, want)
-    return (_v2 if _v2 is not None else Record({'kind': 'talk', 'stop': NED_ROPE}))
+    return (_v2 if _v2 is not None else ned_step(NED_ROPE, 'rope'))
 
 
 def missing_kit(snap):

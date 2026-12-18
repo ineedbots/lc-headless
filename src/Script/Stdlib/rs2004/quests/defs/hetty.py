@@ -1,6 +1,7 @@
 """Witch's Potion: rs2b0t's api/ai/quests/defs/hetty.ts (MIT, see thirdparty/rs2b0t). An onion, a rat's tail, an
 eye of newt and burnt meat for Hetty in Rimmington, then a drink from her cauldron."""
 
+from rs2004.catalogs.record import Record
 from rs2004 import execution
 from rs2004.dialogue import chat_dialog
 from rs2004.entities import ground_items, locs, npcs
@@ -10,6 +11,8 @@ from rs2004.items import inventory
 from rs2004.quests.data import quest_record
 from rs2004.quests.engine.types import QuestModule, quest_step
 from rs2004.quests.exec.primitives import NpcStop, goto_npc, talk_through
+from rs2004.quests.exec.prompts import drive_until
+from rs2004.tabs import quests
 from rs2004.traversal import traversal
 
 __all__ = [
@@ -20,15 +23,23 @@ __all__ = [
 HETTY = NpcStop('Hetty', Tile(2970, 3207, 0), 6, ['I am in search of a quest.', 'Yes help me become one with my darker side.'])
 CAULDRON = Tile(2967, 3205, 0)
 RANGE = Tile(2970, 3209, 0)
-RATS = Tile(2955, 3204, 0)
+RATS = Tile(2956, 3203, 0)
+# Why: the rats spawn inside the house west of Hetty's, whose door swings shut behind a visit, and one picked through the wall answers "I can't reach that!" forever.
+RAT_HOUSE = Record({'min_x': 2953, 'max_x': 2960, 'min_z': 3201, 'max_z': 3205})
 ONION_FIELD = Tile(2950, 3251, 0)
 BETTY_SHOP = {'npc': 'Betty', 'anchor': Tile(3011, 3260, 0)}
 WYDIN_SHOP = {'npc': 'Wydin', 'anchor': Tile(3014, 3204, 0)}
 DRAYNOR_BANK = Tile(3093, 3243, 0)
 # Why: content 289 renamed the obj from "Rats tail" (274) to "Rat's tail"; name match is apostrophe-exact.
 RATS_TAIL = "Rat's tail"
+HETTY_QUEST = quest_record('hetty').name
 
 INGREDIENTS = [RATS_TAIL.lower(), 'onion', 'eye of newt', 'burnt meat']
+
+
+def in_rat_house(tile):
+    """Pure, so the rat pick and the walk share one box."""
+    return bool(tile) and tile.level == 0 and tile.x >= RAT_HOUSE.min_x and tile.x <= RAT_HOUSE.max_x and tile.z >= RAT_HOUSE.min_z and tile.z <= RAT_HOUSE.max_z
 
 
 def _gp_short(snap, est_gp):
@@ -70,7 +81,7 @@ def gather_burnt_meat(snap, need=1):
 
 
 def _free_rat(n):
-    return not n.in_combat
+    return not n.in_combat and in_rat_house(n.tile())
 
 
 def _tail_or_no_rat():
@@ -88,13 +99,14 @@ def kill_rat_grab_tail(log):
             return False
         taken = yield from execution.delay_until(lambda: inventory.contains(RATS_TAIL), 6000)
         return taken
-    log('walking to the Rimmington rats to get a tail')
-    walked = yield from traversal.walk_resilient(RATS, radius=5, attempts=3, timeout_ms=120000, log=log)
-    if not walked:
-        return False
+    if not in_rat_house(game.tile()):
+        walked = yield from traversal.walk_resilient(RATS, radius=1, attempts=3, timeout_ms=120000, log=log)
+        if not walked or not in_rat_house(game.tile()):
+            return False
     rat = npcs.query().name('Rat').action('Attack').where(_free_rat).within(10).nearest()
     if rat is None:
-        log('kill_rat_grab_tail: no free Rat near the anchor — LIVE-VERIFY the Rimmington spawn')
+        log('waiting for a free rat inside the house')
+        yield from execution.delay_ticks(5)
         return False
     game.set_combat_style('strength')
     log('attacking a Rat for its tail')
@@ -163,7 +175,7 @@ def hand_in_and_drink(log):
     log('drinking from the cauldron to finish the quest')
     if not cauldron.interact('Drink From'):
         return False
-    yield from execution.delay_ticks(3)
+    yield from drive_until(lambda: quests.status(HETTY_QUEST) == 'complete', [], log, 12000)
     return True
 
 

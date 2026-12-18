@@ -98,23 +98,23 @@ GT_PILLARS = [
     Record({'obj': GT_OBJ.TWIG_O, 'loc': GT_LOC.PILLAR_O, 'stand': Tile(2488, 3466, 2)}),
 ]
 # Why: `%daconia_rock_root` is `random_range(1,15)` and the client cannot read it, so the rock is found by searching every root.
-# Why: each root is a 3x3 that blocks its own footprint, and the stands below are the nearest walkable tile in the caves' own component.
+# Why: each stand is beside a root's west edge, never on a corner: a walk to a corner arrived a tile early and the Search went out mid-step, unanswered.
 GT_ROOTS = [
-    Record({'sw': Tile(2456, 9886, 0), 'stand': Tile(2455, 9885, 0)}),
+    Record({'sw': Tile(2456, 9886, 0), 'stand': Tile(2455, 9886, 0)}),
     Record({'sw': Tile(2457, 9881, 0), 'stand': Tile(2456, 9882, 0)}),
     Record({'sw': Tile(2455, 9874, 0), 'stand': Tile(2454, 9875, 0)}),
-    Record({'sw': Tile(2443, 9878, 0), 'stand': Tile(2442, 9877, 0)}),
+    Record({'sw': Tile(2443, 9878, 0), 'stand': Tile(2442, 9878, 0)}),
     Record({'sw': Tile(2439, 9881, 0), 'stand': Tile(2438, 9881, 0)}),
-    Record({'sw': Tile(2444, 9893, 0), 'stand': Tile(2443, 9892, 0)}),
-    Record({'sw': Tile(2452, 9893, 0), 'stand': Tile(2451, 9892, 0)}),
-    Record({'sw': Tile(2465, 9891, 0), 'stand': Tile(2464, 9890, 0)}),
-    Record({'sw': Tile(2468, 9890, 0), 'stand': Tile(2467, 9889, 0)}),
-    Record({'sw': Tile(2467, 9896, 0), 'stand': Tile(2466, 9895, 0)}),
-    Record({'sw': Tile(2473, 9897, 0), 'stand': Tile(2472, 9896, 0)}),
-    Record({'sw': Tile(2481, 9904, 0), 'stand': Tile(2480, 9903, 0)}),
-    Record({'sw': Tile(2485, 9885, 0), 'stand': Tile(2484, 9884, 0)}),
-    Record({'sw': Tile(2490, 9889, 0), 'stand': Tile(2489, 9888, 0)}),
-    Record({'sw': Tile(2467, 9872, 0), 'stand': Tile(2466, 9871, 0)}),
+    Record({'sw': Tile(2444, 9893, 0), 'stand': Tile(2443, 9893, 0)}),
+    Record({'sw': Tile(2452, 9893, 0), 'stand': Tile(2451, 9893, 0)}),
+    Record({'sw': Tile(2465, 9891, 0), 'stand': Tile(2464, 9891, 0)}),
+    Record({'sw': Tile(2468, 9890, 0), 'stand': Tile(2467, 9890, 0)}),
+    Record({'sw': Tile(2467, 9896, 0), 'stand': Tile(2466, 9896, 0)}),
+    Record({'sw': Tile(2473, 9897, 0), 'stand': Tile(2472, 9897, 0)}),
+    Record({'sw': Tile(2481, 9904, 0), 'stand': Tile(2480, 9904, 0)}),
+    Record({'sw': Tile(2485, 9885, 0), 'stand': Tile(2484, 9885, 0)}),
+    Record({'sw': Tile(2490, 9889, 0), 'stand': Tile(2489, 9889, 0)}),
+    Record({'sw': Tile(2467, 9872, 0), 'stand': Tile(2466, 9872, 0)}),
 ]
 # Why: the King only accepts the 2nd and 3rd answers in one order, so listing them ahead of "None of the above." picks right on every page.
 # Why: the first 2 pages offer none of them and fall through to "None of the above.", which is what `narnode_correct_b2` and `_b3` want.
@@ -131,7 +131,8 @@ NARNODE = Record({
     'leash': 6,
     'prefer': ["You seem worried, what's up?", "I'd be happy to help!"] + list(NARNODE_TRANSLATION),
 })
-NARNODE_UNDER = Record({'npc': 'King Narnode Shareen', 'anchor': GT_TILE.narnode_under, 'leash': 8, 'prefer': []})
+# The guard's entrance pauses the stage-140 conversation for seven server ticks.
+NARNODE_UNDER = Record({'npc': 'King Narnode Shareen', 'anchor': GT_TILE.narnode_under, 'leash': 8, 'prefer': [], 'gap_ms': 10000})
 HAZELMERE = Record({'npc': 'Hazelmere', 'anchor': GT_TILE.hazelmere, 'leash': 8, 'prefer': []})
 GLOUGH = Record({'npc': 'Glough', 'anchor': GT_TILE.glough, 'leash': 8, 'prefer': []})
 CHARLIE = Record({'npc': 'Charlie', 'anchor': GT_TILE.charlie, 'leash': 4, 'prefer': []})
