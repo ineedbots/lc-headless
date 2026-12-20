@@ -77,8 +77,13 @@ def cavern_boss_present():
 
 def casting_gear_ready():
     gear = equipment.items()
-    return any(['staff' in (item.name or '').lower() for item in gear]) and all([
-        ITEM_BONUS_DB.get(item.id) is None or ITEM_BONUS_DB[item.id].magic_attack >= 0 for item in gear])
+    if not any(['staff' in (item.name or '').lower() for item in gear]):
+        return False
+    for item in gear:
+        bonus = ITEM_BONUS_DB.get(item.id)
+        if bonus is not None and bonus.magic_attack < 0:
+            return False
+    return True
 
 
 def best_food():

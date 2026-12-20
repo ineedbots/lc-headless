@@ -106,10 +106,15 @@ floor. The report is complete, with `partial: false`. Runnable bot scripts remai
 outside the embedded-library coverage metric and are exercised by their runtime
 specs and bot-loading checks.
 
-Live-server acceptance is in progress on fresh scratch accounts in the 65-case
-grand suite. All seed phases passed after fixing the acceptance parser to handle
-Debug source-location suffixes; 19 targeted launcher tests pass. Phases 16, 17a
-and 17b have completed successfully; the remaining phases are still running.
+The live 65-case grand suite completed with 64 passes and one failure. Horror
+from the Deep failed before summoning the junior because the casting readiness
+check indexed a lazy bonus table that only supports `.get()`. The consumer now
+uses `.get()`, with a real-table regression covering casting gear, penalizing
+armour, unknown items and missing staff. All four targeted Horror specs pass;
+the unfinished scratch account is being resumed without reseeding.
+All seed phases passed after fixing the acceptance parser to handle Debug
+source-location suffixes; 19 targeted launcher tests pass.
 The earlier invocation failed during result parsing and launched no quests; its
-artifacts are retained. Full live acceptance remains pending. Cache-backed routes,
+artifacts are retained. The original grand suite remains failed; resumed evidence
+will be reported separately. Full live acceptance remains pending. Cache-backed routes,
 Linux CI, native coverage and release configuration builds remain unverified.

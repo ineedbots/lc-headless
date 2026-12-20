@@ -212,6 +212,27 @@ def postquest_exit():
 test('the post-quest ladder restores auto-retaliate after success, failure and exceptions', postquest_exit)
 
 
+def casting_gear_with_real_bonus_table():
+    Scene(HD_TILE.JOSSIK)
+    staff = Fake(id=1381, name='Staff of air')
+    hat = Fake(id=579, name='Wizards hat')
+    armour = Fake(id=1113, name='Rune chainbody')
+    unknown = Fake(id=99999, name='Unknown accessory')
+    gear = spy_on(fight.equipment, 'items', returns=[staff, hat])
+    expect(fight.casting_gear_ready()).to_be(True)
+    gear.mock_return_value([staff, unknown])
+    expect(fight.casting_gear_ready()).to_be(True)
+    gear.mock_return_value([staff, armour])
+    expect(fight.casting_gear_ready()).to_be(False)
+    gear.mock_return_value([hat])
+    expect(fight.casting_gear_ready()).to_be(False)
+    gear.mock_return_value([])
+    expect(fight.casting_gear_ready()).to_be(False)
+
+
+test('casting readiness uses the real bonus table for staff, robes and penalizing armour', casting_gear_with_real_bonus_table)
+
+
 def fight_world():
     scene = Scene(HD_TILE.JOSSIK)
     scene.item(379, 'Lobster', 8)
