@@ -19,7 +19,8 @@ def hunt_world(mode):
     scene.fights = 0
     scene.bank_opened = 0
     scene.stats['hitpoints'] = 50
-    scene.wear(hunt.SHIELD)
+    shield = scene.wear(hunt.SHIELD, id=1540)
+    shield._fields['slot'] = 5
     scene.wear('Rune scimitar')
     scene.item(379, 'Lobster', count=12)
     spy_on(hunt._core, 'step_time', impl=lambda: scene.clock)

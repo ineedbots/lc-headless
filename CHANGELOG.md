@@ -2,6 +2,12 @@
 
 ## 1.0.0
 
+- Port rs2b0t `8210032` quest recovery and supply handling, stronger hunt-food
+  selection, tool and item-label catalogs, and navigation transport corrections.
+  Extend AccountLeveler production and training, add AutoGatherer and caged
+  greater demons, support red-dragon hunting and persistent optional cannons,
+  and add verified W1 clue-supply orders with retry backoff.
+
 - Share market quote/appraisal eligibility and complete-set limits, support rune
   plateskirt sets, retain MarketMaker's float during batch deposits, and verify
   MarketDumper's batched goods, confirmation and exact payment receipt.

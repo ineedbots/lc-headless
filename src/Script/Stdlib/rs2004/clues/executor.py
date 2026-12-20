@@ -641,10 +641,10 @@ class ClueExecutor:
 
     # The trail
 
-    def _end(self, outcome, log, reason=None):
+    def _end(self, outcome, log, reason=None, report=True):
         reset_clue_duel_search()
         if outcome == 'abandon':
-            self._dump_failure(reason or 'unknown', log)
+            self._dump_failure(reason or 'unknown', log, report)
         self.session_active = False
         self.reward_collection = None
         self.session_legs = 0
@@ -654,7 +654,7 @@ class ClueExecutor:
         self.current = None
         return outcome
 
-    def solve_held_clue(self, log, needs_bank=None, ranged=None, before_step=None):
+    def solve_held_clue(self, log, needs_bank=None, ranged=None, before_step=None, report_abandonment=True):
         """Solves the trail the pack holds, to its reward. 'done', 'abandon', 'yield', 'reset-needed',
         'supplies-needed', 'dead' or 'guardian-lost'. A Wait."""
         if self.guardian_halt is not None:
@@ -692,7 +692,7 @@ class ClueExecutor:
                 if action == 'prepare':
                     return 'requirements-needed'
                 if action == 'abandon':
-                    return self._end('abandon', log, 'clue requirements cannot be completed under the current settings')
+                    return self._end('abandon', log, 'clue requirements cannot be completed under the current settings', False)
             if needs_bank is not None and needs_bank():
                 return 'supplies-needed'
             clue_id = tracked_id(step)
@@ -717,7 +717,7 @@ class ClueExecutor:
             if self.session_legs >= MAX_STEPS:
                 reason = f'exceeded {MAX_STEPS} steps'
                 tlog(f'abandoning {describe_step(step)}: {reason}')
-                return self._end('abandon', log, reason)
+                return self._end('abandon', log, reason, report_abandonment)
             guardian = step.get('guardian') if step['type'] == 'dig' else None
             encounter = self.guardian_encounter
             if guardian and (encounter is None or encounter[0] != step['id']) and self.post_kill_clue != step['id'] \
@@ -740,7 +740,7 @@ class ClueExecutor:
                         self.acquire_tries += 1
                         continue
                 tlog(f'abandoning {describe_step(step)}: {blocked}')
-                return self._end('abandon', log, blocked)
+                return self._end('abandon', log, blocked, report_abandonment)
             tlog(f'leg {self.session_legs + 1}: solving {describe_step(step)} [{clue_id}]')
             executor = self
 
@@ -776,15 +776,24 @@ class ClueExecutor:
                 reason = 'guardian still missing or unreachable after a reset' if result == 'guardian-lost' \
                     else f'no progress after {STEP_ATTEMPTS} attempts following a reset'
                 tlog(f'abandoning {describe_step(step)}: {reason}')
-                return self._end('abandon', log, reason)
+                return self._end('abandon', log, reason, report_abandonment)
             tlog('step done')
             self.session_legs += 1
         tlog('abandoning: loop guard reached (stuck?)')
-        return self._end('abandon', log, 'loop guard reached')
+        return self._end('abandon', log, 'loop guard reached', report_abandonment)
 
-    def _dump_failure(self, reason, log):
+    def _dump_failure(self, reason, log, report=True):
         """The abandoned trail's trace, to the account's log and the last five kept in settings_store."""
         dump = self.trace.dump(reason, self.session_legs)
+        if report:
+            leg = self.current
+            evidence = {'trail_start': dump['clue_id'], 'legs_solved': dump['legs'],
+                        'attempt': leg.attempt if leg else None,
+                        'trace': [{'t': line['t'], 'pos': line['pos'], 'm': line['m'][:400]} for line in dump['lines'][-60:]]}
+            log('clue_incident ' + json.dumps({'kind': 'clue', 'clue_id': leg.clue_id if leg else dump['clue_id'],
+                                             'step': (leg.step if leg else 'solve clue trail')[:500],
+                                             'reason': reason[:1000], 'status': 'blocked',
+                                             'occurrence': str(time.time()), 'evidence': evidence}))
         legs = 'leg' if dump['legs'] == 1 else 'legs'
         clue = dump['clue_id'] if dump['clue_id'] is not None else '?'
         log(f"==== clue trace (abandon: {reason}): {dump['name']} [{clue}], {dump['legs']} {legs} solved ====")

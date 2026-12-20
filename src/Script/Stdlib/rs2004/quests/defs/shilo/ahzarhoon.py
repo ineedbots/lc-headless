@@ -1,5 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/shilo/ahzarhoon.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.catalogs.item_name import item_name
+
 import _core
 
 from rs2004.quests.exec.prompts import clear_boxes
@@ -208,7 +210,7 @@ def read_scroll(item_id):
     def run(log):
         scroll = ([item for item in inventory.items() if item.id == item_id] or [None])[0]
         if scroll is None:
-            log(f'no scroll {item_id} in the pack to read')
+            log(f'no {item_name(item_id)} in the pack to read')
             return False
         yield from execution.delay_ticks(1)
         opened = False

@@ -14,6 +14,73 @@ def answer(value):
     return wait
 
 
+def unavailable_crossing_routes():
+    scene = Scene(Tile(2400, 9600, 0))
+    dest = scene.at.translate(10, 0)
+    expect(cross.chain_from('unknown-pocket', 'missing-pocket')).to_be_null()
+    source = ['known-pocket']
+    goal = ['missing-pocket']
+    spy_on(cross, 'area_at', lambda tile: source[0] if tile.equals(scene.at) else goal[0])
+    expect(run_wait(cross.cross_once(dest, scene.log))).to_be('nowhere')
+    goal[0] = source[0]
+    expect(run_wait(cross.cross_once(dest, scene.log))).to_be('nowhere')
+    goal[0] = None
+    expect(run_wait(cross.cross_once(dest, scene.log))).to_be('nowhere')
+    expect(scene.logged('no chain of crossings')).to_be(True)
+
+
+test('unknown, disconnected and same-pocket goals never dispatch an arbitrary pass crossing', unavailable_crossing_routes)
+
+
+def return_unicorn_tunnel():
+    from rs2004.quests.defs.upass import area2
+    for mode in ['walk', 'missing', 'refused', 'no-crossing', 'west', 'east']:
+        scene = Scene(UP_TILE.UNICORN_TUNNEL_RETURN)
+        scene.walk_ok = mode != 'walk'
+        entrance = UP_TILE.UNICORN_TUNNEL_RETURN.translate(0, -1)
+        def cross(*args):
+            if mode == 'refused':
+                return False
+            if mode in ['west', 'east']:
+                scene.at = Tile(2376 if mode == 'west' else 2401, 9610, 0)
+            return True
+        if mode != 'missing':
+            scene.loc('Door', ['Pass-through'], id=UP_LOC.UNICORN_DOOR_L, tile=entrance, effect=cross)
+        expect(run_wait(area2.return_through_unicorn_tunnel(scene.log))).to_be(mode in ['west', 'east'])
+
+
+test('the unicorn return tunnel requires the exact door and an acknowledged crossing to either exit', return_unicorn_tunnel)
+
+
+def reclaim_lost_doll():
+    from rs2004.quests.defs.upass import cavern
+    for mode in ['held', 'room', 'vial', 'food', 'refused', 'silent', 'no-space']:
+        scene = Scene(UP_TILE.NILHOOF)
+        if mode == 'held':
+            scene.item(UP_ITEM.DOLL.id, UP_ITEM.DOLL.name)
+        if mode not in ['held', 'room']:
+            for index in range(27 if mode != 'no-space' else 28):
+                scene.item(90000 + index, 'Keepsake')
+            if mode != 'no-space':
+                def release(op):
+                    if mode == 'refused':
+                        return False
+                    if mode != 'silent':
+                        scene.pack.pop()
+                    return True
+                scene.item(90100, 'Lobster' if mode == 'food' else 'Vial',
+                           actions=['Eat'] if mode == 'food' else ['Drop'], effect=release)
+        def ask(log):
+            scene.item(UP_ITEM.DOLL.id, UP_ITEM.DOLL.name)
+            return True
+            yield
+        patch(cavern, 'ask_nilhoof', ask)
+        expect(run_wait(cavern.reclaim_doll(scene.log))).to_be(mode in ['held', 'room', 'vial', 'food'])
+
+
+test('Nilhoof doll reclamation frees only a vial or food and waits for the slot before talking', reclaim_lost_doll)
+
+
 def world():
     scene = Scene(Tile(2400, 9600, 0))
     scene.reachable = True
@@ -132,7 +199,7 @@ def item_seams():
     expect(run_wait(travel.use_seam_toward(dest, scene.log))).to_be(False)
     scene.item(seam.item.id, seam.item.name)
     expect(run_wait(travel.use_seam_toward(dest, scene.log))).to_be(False)
-    scene.loc('Swing', id=seam.locs[0])
+    scene.loc('Swing', id=seam.loc, tile=seam.at)
     scene.reachable = False
     expect(run_wait(travel.use_seam_toward(dest, scene.log))).to_be(False)
     scene.reachable = True
@@ -206,7 +273,7 @@ def sweep_and_travel():
     expect(run_wait(travel.sweep_pocket(dest, scene.log, {}))).to_be(False)
     scene.at = None
     expect(run_wait(travel.hop_toward(dest, scene.log, {}))).to_be(False)
-    expect(run_wait(travel.sweep_pocket(dest, scene.log, {}))).to_be(False)
+    expect(run_wait(travel.sweep_pocket(dest, scene.log, {}))).to_be('interrupted')
     scene.at = Tile(2400, 9600, 0)
     hop = spy_on(travel, 'hop_toward', impl=answer(False))
     scene.reachable = True
@@ -236,10 +303,10 @@ def table_crossings():
     scene = world()
     edge = cross.UPASS_CROSSINGS[0]
     expect(cross.operate(edge, scene.log)).to_be(False)
-    scene.loc('Obstacle', [edge.op], id=edge.loc, tile=edge.stand)
+    scene.loc('Obstacle', [edge.op], id=edge.loc, tile=edge.at)
     expect(cross.operate(edge, scene.log)).to_be(True)
-    used = Fake(loc=2275, op='Swing-on', stand=scene.at)
-    scene.loc('Swing', id=2275)
+    used = Fake(loc=UP_LOC.ROCKSWING_ANCHOR, op='use rope', stand=scene.at, at=scene.at)
+    scene.loc('Swing', id=UP_LOC.ROCKSWING_ANCHOR, tile=scene.at)
     expect(cross.operate(used, scene.log)).to_be(False)
     scene.item(954, 'Rope')
     expect(cross.operate(used, scene.log)).to_be(True)
@@ -311,3 +378,81 @@ def fresh_and_backtracking():
 
 
 test('pass search tries fresh seams and item crossings before backing out over an earlier seam', fresh_and_backtracking)
+
+
+def travel_transition_acknowledgements():
+    for mode in ['unknown', 'surface', 'surface-cave', 'event', 'ascend-refused', 'ascend',
+                 'crossed', 'same', 'back-on-graph', 'route', 'fell', 'walk-interrupted', 'left-cave', 'pocket-interrupted']:
+        scene = world()
+        dest = Tile(2420, 9600, 0)
+        scene.walk_ok = False
+        scene.path = True
+        scene.event = mode == 'event'
+        patch(travel, 'event_signal', Fake(pending=lambda: scene.event))
+        if mode == 'unknown':
+            scene.at = None
+        if mode in ['surface', 'surface-cave']:
+            scene.at = Tile(2655, 3283, 0)
+            scene.walk_ok = True
+            if mode == 'surface':
+                dest = scene.at.translate(2, 0)
+        if mode in ['ascend', 'ascend-refused']:
+            scene.at = UP_TILE.NILHOOF
+            dest = UP_TILE.WITCH_DOOR
+            patch(travel, 'upass_area', lambda tile: 'dwarves' if tile.level == 0 else 'witch')
+            def ascend(log):
+                if mode == 'ascend':
+                    scene.at = dest
+                return mode == 'ascend'
+                yield
+            patch(travel, 'ascend_from_dwarves', ascend)
+        def crossing(*args):
+            if mode in ['crossed', 'same', 'back-on-graph']:
+                scene.at = dest
+            return mode if mode in ['crossed', 'same'] else 'nowhere'
+            yield
+        def route(*args):
+            if mode == 'route':
+                scene.at = dest
+                return True
+            return 'fell' if mode == 'fell' else False
+            yield
+        patch(travel, 'cross_once', crossing)
+        patch(travel, 'cross_by_route', route)
+        patch(travel, 'hop_toward', answer(False))
+        patch(travel, 'sweep_pocket', answer('interrupted'))
+        if mode in ['walk-interrupted', 'left-cave']:
+            from rs2004.traversal import traversal
+            def failed_walk(*args, **options):
+                if mode == 'left-cave':
+                    scene.at = Tile(2655, 3283, 0)
+                return False
+                yield
+            spy_on(traversal, 'walk_resilient', failed_walk)
+            stub(traversal, last_outcome='interrupted' if mode == 'walk-interrupted' else 'no-route')
+        result = run_wait(travel.travel_to(dest, 1, scene.log))
+        assert result == (mode in ['surface', 'ascend', 'crossed', 'same', 'back-on-graph', 'route']), mode + ': ' + str(scene.lines)
+
+
+test('Pass travel resumes after acknowledged crossings and returns on interruption, falls and leaving the cave', travel_transition_acknowledgements)
+
+
+def spade_seam_landings():
+    for mode in ['crossed', 'no-movement', 'refused', 'away']:
+        scene = world()
+        seam = travel.USE_SEAMS[1]
+        scene.at = seam.landing.translate(0, -12)
+        dest = seam.landing if mode != 'away' else scene.at.translate(0, -10)
+        scene.loc('Mud', ['Dig'], id=seam.loc, tile=scene.at.translate(0, 2))
+        def use(target):
+            if mode == 'crossed':
+                scene.at = seam.landing
+            if mode == 'refused':
+                scene.say('You cannot do that.')
+            return True
+        scene.item(UP_ITEM.SPADE.id, UP_ITEM.SPADE.name, on_use=use)
+        patch(travel, 'verdict_since', lambda mark: 'refused' if mode == 'refused' else None)
+        expect(run_wait(travel.use_seam_toward(dest, scene.log))).to_be(mode == 'crossed')
+
+
+test('the spade seam requires movement toward its landing and rejects a refusal or a route leading away', spade_seam_landings)

@@ -1,6 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/elementalworkshop/index.ts (MIT, see thirdparty/rs2b0t)."""
 
 from rs2004.catalogs.record import Record
+from rs2004.quests.food import QUEST_RATIONS
 from rs2004.quests.data import quest_record
 from rs2004.quests.defs.elementalworkshop.areas import EW_ITEM, KNIFE_SPAWN, SEERS_BANK, ew_area
 from rs2004.quests.defs.elementalworkshop.journal import ELEMENTAL_WORKSHOP_QUEST, EW_FLAG, EW_STAGE, parse_elemental_workshop_journal, read_elemental_workshop_progress
@@ -128,7 +129,7 @@ def decide(snap):
         return custom('light the furnace with lava', light_furnace)
     # Mine / smelt
     if held(snap, EW_ITEM.ELEMENTAL_ORE.id) == 0:
-        if not has_pickaxe(snap) and not best_held_pickaxe(snap):
+        if not has_pickaxe(snap):
             return custom('leave workshop for a pickaxe', leave_workshop)
         return custom('mine Elemental ore from the Earth elemental', mine_elemental_ore)
     if held(snap, EW_ITEM.COAL.id) < COAL_NEED:
@@ -142,7 +143,7 @@ elementalworkshop = QuestModule(**{
     'owns_inventory': True,
     'tools': ['knife', 'hammer', 'needle', 'thread', 'leather', 'coal', 'battered book', 'battered key'],
     'read_progress': read_elemental_workshop_progress,
-    'sustain': Record({'foods': ['Swordfish', 'Lobster', 'Salmon', 'Trout'], 'eat_below_hp': 0.45}),
+    'sustain': Record({'foods': QUEST_RATIONS, 'eat_below_hp': 0.45}),
     'warn_readiness': warn_elemental_workshop_readiness,
     'decide': decide,
 })

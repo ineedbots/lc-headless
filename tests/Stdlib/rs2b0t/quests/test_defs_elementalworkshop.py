@@ -205,9 +205,9 @@ def _fn13():
         'bank_ids': [],
         'bank': [],
     })))
-        expect(step.kind).to_be('wait')
-        expect('pickaxe' in step.reason.lower()).to_be(True)
-    test('waits when bank is known empty of a pickaxe', _fn21)
+        expect(step.kind).to_be('grab_ground')
+        expect(step.item).to_be('Bronze pickaxe')
+    test('recovers a ground pickaxe when the bank has none', _fn21)
 
     def _fn22():
         # Journal already entered: odd wall Push works without the Battered key.

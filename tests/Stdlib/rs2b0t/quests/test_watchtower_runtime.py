@@ -73,6 +73,35 @@ def climbing():
 test('the tower uses the wall before starting and both ladders afterwards', climbing)
 
 
+def lost_relic_answers():
+    from rs2004.quests.exec import prompts
+    from rs2004.dialogue import chat_dialog
+    from rs2004.items import inventory
+    for mode in ['climb', 'approach', 'unanswered', 'relic', 'parts']:
+        scene = world(tower, 'towerFloor', 2)
+        patch(tower, 'climb_to_wizard', answer(mode != 'climb'))
+        spy_on(tower.reach, 'npc_dialog', answer('failed' if mode == 'approach' else 'done'))
+        spy_on(inventory, 'count_by_id', lambda item_id: 1 if mode == 'relic' else 0)
+        spy_on(chat_dialog, 'texts', lambda: ['You have to go back to them.'] if mode == 'parts' else [])
+        cleared = []
+        def boxes(ready, timeout, choices, log):
+            expect(timeout).to_be(25000)
+            expect(len(choices)).to_be(2)
+            return ready()
+            yield
+        def clear():
+            cleared.append(True)
+            yield
+        spy_on(prompts, 'drive_boxes', boxes)
+        spy_on(prompts, 'clear_boxes', clear)
+        result = run_wait(tower.recover_relic(scene.log))
+        expect(result).to_be(mode if mode in ['relic', 'parts'] else None)
+        expect(len(cleared)).to_be(1 if mode in ['relic', 'parts'] else 0)
+
+
+test('lost relic recovery distinguishes a replacement from missing parts and requires the wizard answer', lost_relic_answers)
+
+
 def descending():
     scene = world(tower)
     expect(run_wait(tower.leave_wizard_floor(scene.log))).to_be(True)

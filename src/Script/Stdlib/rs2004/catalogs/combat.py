@@ -8,7 +8,7 @@ from rs2004.catalogs import _data
 from rs2004.settings import SettingDef
 
 FOOD_OPTIONS = [
-    'Shark', 'Lobster', 'Swordfish', 'Tuna', 'Salmon', 'Trout', 'Pike', 'Bass', 'Herring', 'Sardine', 'Anchovies', 'Shrimps',
+    'Manta ray', 'Sea turtle', 'Shark', 'Cod', 'Mackerel', 'Curry', 'Lobster', 'Swordfish', 'Tuna', 'Salmon', 'Trout', 'Pike', 'Bass', 'Herring', 'Sardine', 'Anchovies', 'Shrimps',
     'Cooked meat', 'Cooked chicken', 'Bread', 'Stew',
     'Cake', 'Chocolate cake', 'Plain pizza', 'Meat pizza', 'Anchovy pizza', 'Pineapple pizza', 'Redberry pie', 'Meat pie', 'Apple pie',
 ]
@@ -28,15 +28,16 @@ FOOD_FORMS = {
 
 # Hitpoints one bite heals.
 FOOD_HEAL = {
-    'shrimps': 3, 'shrimp': 3, 'anchovies': 1, 'sardine': 4, 'herring': 5, 'trout': 7, 'pike': 8, 'salmon': 9,
-    'tuna': 10, 'lobster': 12, 'bass': 13, 'swordfish': 14, 'shark': 20,
-    'cooked meat': 3, 'cooked chicken': 3, 'bread': 5, 'stew': 11,
+    'shrimps': 3, 'shrimp': 3, 'anchovies': 3, 'sardine': 4, 'herring': 5, 'trout': 7, 'pike': 8, 'salmon': 9,
+    'tuna': 10, 'lobster': 12, 'bass': 13, 'swordfish': 14, 'cod': 7, 'mackerel': 6, 'curry': 19,
+    'shark': 20, 'sea turtle': 21, 'manta ray': 22,
+    'cooked meat': 3, 'cooked chicken': 3, 'bread': 4, 'stew': 9,
     'cake': 4, '2/3 cake': 4, 'slice of cake': 4,
     'chocolate cake': 5, '2/3 chocolate cake': 5, 'chocolate slice': 5,
-    'plain pizza': 7, '1/2 plain pizza': 7, 'meat pizza': 8, '1/2 meat pizza': 8,
-    'anchovy pizza': 9, '1/2 anchovy pizza': 9, 'pineapple pizza': 11, '1/2 pineapple pizza': 11,
-    'redberry pie': 5, 'half a redberry pie': 5, 'meat pie': 6, 'half a meat pie': 6,
-    'apple pie': 7, 'half an apple pie': 7,
+    'plain pizza': 5, '1/2 plain pizza': 5, 'meat pizza': 7, '1/2 meat pizza': 7,
+    'anchovy pizza': 8, '1/2 anchovy pizza': 8, 'pineapple pizza': 10, '1/2 pineapple pizza': 10,
+    'redberry pie': 3, 'half a redberry pie': 3, 'meat pie': 4, 'half a meat pie': 4,
+    'apple pie': 5, 'half an apple pie': 5,
 }
 
 # Always eat at or below this, while food remains.

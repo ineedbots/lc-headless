@@ -5,13 +5,15 @@ from rs2004.catalogs.loadout import gear_of, weapon_of
 from rs2004.catalogs.record import Record
 from rs2004.geometry import Tile
 from rs2004.items import equipment
-from rs2004.quests.defs.upass.areas import UP_ITEM, UP_TILE, banked, carried, held
-from rs2004.quests.food import FOOD_FLOAT
+from rs2004.quests.defs.upass.areas import PASS_ARROW_TARGET, UP_ITEM, UP_TILE, banked, carried, held
+from rs2004.quests.defs.fishingcontest.areas import nearest_spade
+from rs2004.quests.defs.seaslug.areas import KHAZARD_SHOP
+from rs2004.quests.food import FOOD_FLOAT, QUEST_FOOD_ITEMS, carried_rations, draw_quest_rations
 from rs2004.quests.gear import quest_loadout, quest_worn_gear
 
 __all__ = ['ARROW_TARGET', 'FOOD_TARGET', 'BOW_IDS', 'bow_worn', 'bow_carried', 'scan_bank', 'withdraw', 'from_bank', 'KIT', 'KEEP_IDS', 'source_kit', 'kit_shortfall', 'needs_equip', 'planned_gear', 'wear_gear', 'melee_armed', 'melee_carried', 'draw_gear']
 
-ARROW_TARGET = 50
+ARROW_TARGET = PASS_ARROW_TARGET
 # Why: the grid crossing and the orb corridor alone cost 8 lobsters, and the traps below are timer damage you walk into. Koftik, the paladins and Nilhoof give a dozen food between them, but as separate stacks that each take a slot, so the float covers the trapped stretches.
 FOOD_TARGET = FOOD_FLOAT
 # Why: upass_bridge.rs2 gates the rope shot on oc_category = weapon_bow, which is 13 items. A crossbow is weapon_crossbow, fires bolts and must not qualify.
@@ -87,13 +89,13 @@ KIT = [
     'shop': AEMAD,
     'unit_gp': ROPE_GP,
 }),
-    Record({'item': UP_ITEM.BRONZE_ARROW, 'qty': ARROW_TARGET, 'reason': 'the fire arrow'}),
-    Record({'item': UP_ITEM.TINDERBOX, 'qty': 1, 'reason': 'lighting the cloth arrow and burning the tomb'}),
+    Record({'item': UP_ITEM.BRONZE_ARROW, 'qty': ARROW_TARGET, 'reason': 'the fire arrow', 'shop': AEMAD, 'unit_gp': 6}),
+    Record({'item': UP_ITEM.TINDERBOX, 'qty': 1, 'reason': 'lighting the cloth arrow and burning the tomb', 'shop': AEMAD, 'unit_gp': 2}),
     Record({'item': UP_ITEM.SPADE, 'qty': 1, 'reason': 'the filled-in tunnel out of the slave cages'}),
-    Record({'item': UP_ITEM.BUCKET, 'qty': 1, 'reason': "the dwarf brew for Iban's tomb"}),
+    Record({'item': UP_ITEM.BUCKET, 'qty': 1, 'reason': "the dwarf brew for Iban's tomb", 'shop': KHAZARD_SHOP, 'unit_gp': 5}),
     Record({'item': UP_ITEM.LOBSTER, 'qty': FOOD_TARGET, 'reason': 'the demons, Kalrag and the trap falls'}),
 ]
-KEEP_IDS = [UP_ITEM.get(key).id for key in UP_ITEM.keys()] + list(BOW_IDS)
+KEEP_IDS = [UP_ITEM.get(key).id for key in UP_ITEM.keys()] + [food.id for food in QUEST_FOOD_ITEMS] + list(BOW_IDS)
 
 
 # Why: the buy step tops the purse up itself, so a buy emitted with no coins walks to a counter it can't pay and retries there; falling through reaches the shortfall stop.
@@ -138,9 +140,16 @@ def source_kit(snap):
         qty = _item2.qty
         shop = _item2.shop
         unit_gp = _item2.unit_gp
+        if item.id == UP_ITEM.LOBSTER.id:
+            food = draw_quest_rations(snap, qty, UP_TILE.ARDOUGNE_BANK)
+            if food:
+                return food
+            continue
         step = from_bank(snap, item, qty)
         if step:
             return step
+        if item.id == UP_ITEM.SPADE.id and carried(snap, item) < qty:
+            return Record({'kind': 'grab_ground', 'item': item.name, 'anchor': nearest_spade(snap.tile), 'wait_if_missing': True})
         if shop and unit_gp is not None:
             bought = buy_at(snap, item, qty, shop, unit_gp)
             if bought:
@@ -148,9 +157,16 @@ def source_kit(snap):
     return source_bow(snap)
 
 
-def kit_shortfall(snap):
+def kit_shortfall(snap, reentry=False):
     """What the kit is still short of, for the stop message."""
-    short = [f'{row.qty}x {row.item.name} ({row.reason}), have {carried(snap, row.item)}' for row in KIT if carried(snap, row.item) < row.qty]
+    short = []
+    for row in KIT:
+        qty = 1 if reentry and row.item.id in [UP_ITEM.BRONZE_ARROW.id, UP_ITEM.ROPE.id] else row.qty
+        food = row.item.id == UP_ITEM.LOBSTER.id
+        have = carried_rations(snap) if food else carried(snap, row.item)
+        if have < qty:
+            name = 'food' if food else row.item.name
+            short.append(f'{qty}x {name} ({row.reason}), have {have}')
     if not bow_carried(snap):
         short.append('a bow (firing the bridge stay rope), have none')
     return short
@@ -276,6 +292,7 @@ def wear_gear(snap, slots='all'):
 
 
 WEAPON_KINDS = GEAR_SLOTS[0].kinds
+ARMOUR_SLOTS = [slot for slot in GEAR_SLOTS if slot.slot not in ['weapon', 'shield']]
 
 
 def melee_armed(snap):
@@ -307,7 +324,7 @@ def pack_gear(snap, slots):
 # Why: a rune platebody wants Dragon Slayer, and `equip` answers a refusal and a miss the same way, false, so a plain equip step would retry forever. The piece is written off and the step still succeeds.
 def draw_gear(snap, slots='all'):
     """Wear the next piece of melee kit the pack is still carrying, once the bow has had its turn."""
-    name = (pack_weapon(snap) if slots == 'weapon' else pack_gear(snap, GEAR_SLOTS))
+    name = (pack_weapon(snap) if slots == 'weapon' else pack_gear(snap, ARMOUR_SLOTS if slots == 'armour' else GEAR_SLOTS))
     if name is None:
         return None
 

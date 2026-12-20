@@ -11,6 +11,7 @@ from rs2004.quests.data import quest_record
 from rs2004.quests.defs.legends.areas import LQ_ID, LQ_ITEM, LQ_NPC, LQ_SHOP, LQ_STAGE, legends_area
 from rs2004.quests.defs.legends.fight import fight
 from rs2004.quests.defs.legends.gather import BRAVERY_HERBS, identify_herb, pick_herb
+from rs2004.quests.defs.legends.shaman import finish_bravery_potion
 from rs2004.quests.defs.legends.guild import enter_guild, hand_in_totem, replace_map, start_quest, take_machete, take_training
 from rs2004.quests.defs.legends.journal import read_legends_progress
 from rs2004.quests.defs.legends.jungle import enter_jungle, get_bullroarer, leave_jungle, map_jungle, talk_gujuo
@@ -22,9 +23,15 @@ from rs2004.quests.defs.legends.totem import ask_for_more_seeds, grow_totem_pole
 from rs2004.quests.defs.legends.trials import climb_down_winch, climb_out_of_trials, descend_to_gem_room, descend_to_winch, take_book_of_binding
 from rs2004.quests.defs.legends.viyeldi import banish_source_demon, charge_heart_crystal, climb_ledges, collect_sacred_water, cross_barrier, fill_recess, forge_heart_crystal, leave_caves, take_black_dagger, trade_dagger_for_spell
 from rs2004.quests.engine.trace import format_tile
+from rs2004.quests.engine.quest_steps import prepare_item
+from rs2004.quests.defs.legends.areas import in_octagram
+from rs2004.quests.defs.legends.supplies import banked
+from rs2004.quests.defs.legends.trials import drop_trial_rocks
 from rs2004.quests.engine.types import QuestModule, QuestSustain
 
 __all__ = ['decide', 'legends', 'spent_now']
+
+SNAKE_WEED, ARDRIGAL = BRAVERY_HERBS
 
 def step(name, run):
     return Record({'kind': 'custom', 'name': name, 'run': run})
@@ -91,8 +98,8 @@ BOWLS = [
 
 def spent_now(snap):
     """What the quest is done with, given where it has got to."""
-    spent = [LQ_ID.SWAMP_ROCK, LQ_ID.VIAL]
-    if held(snap, LQ_ID.MAP_COMPLETE) > 0 or ((snap.stage if snap.stage is not None else 0)) >= LQ_STAGE.MAPPED_JUNGLE:
+    spent = [LQ_ID.VIAL]
+    if held(snap, LQ_ID.MAP_COMPLETE) > 0 or (not held(snap, LQ_ID.MAP) and ((snap.stage if snap.stage is not None else 0)) >= LQ_STAGE.MAPPED_JUNGLE):
         spent.extend([LQ_ID.PAPYRUS, LQ_ID.CHARCOAL])
     # Why: The hammer is done after forging, and the machete can cut the reed without the knife.
     if held(snap, LQ_ID.GOLD_BOWL_BLESSED) > 0 or held(snap, LQ_ID.GOLD_BOWL_BLESSED_PURE) > 0:
@@ -215,6 +222,9 @@ def food_for(snap, stage):
     # Why: everything from the winch down is a fight, 3 aggressive guardians then the demon at the source, so the trials float ends where the trials do.
     if held(snap, LQ_ID.BOOK_OF_BINDING) > 0 or stage >= LQ_STAGE.ENTER_LOWER_DUNGEON:
         return FOOD.fight
+    if stage == LQ_STAGE.ASKED_GUJUO_WATER and held(snap, LQ_ID.GOLD_BOWL_BLESSED) and not held(snap, LQ_ID.HOLLOW_REED):
+        food_slots = held_food(snap) + ((snap.free_slots if snap.free_slots is not None else 28)) - 1
+        return max(0, min(FOOD.trials, food_slots))
     return (FOOD.trials if stage >= LQ_STAGE.ASKED_GUJUO_WATER else FOOD.jungle)
 
 
@@ -319,12 +329,8 @@ def stage_bowl(snap):
         return off
     # Why: `stat_sub(prayer, 0, 90)` runs as the book opens, so the fight starts with 90% of the prayer bar gone and Protect from Melee lapses within the minute. `potionTopUp` answers null when the bank holds no flask, which walks into a level-187 demon and says nothing.
     # Why: this is the last branch that still has a bank behind it. The fill is next and `jungle_tree` boils the bowl off on any chop back across the band.
-    flask = held(snap, LQ_ID.BOOK_OF_BINDING) > 0 and pots_held(snap) == 0 and pots_banked(snap) == 0
-    if flask:
-        return Record({
-            'kind': 'wait',
-            'reason': 'no prayer potion in the pack or the bank, and opening the book drains nine tenths of the prayer bar before the demon lands a blow',
-        })
+    if held(snap, LQ_ID.BOOK_OF_BINDING) > 0 and pots_held(snap) == 0:
+        return in_the_open(snap, prepare_item('Prayer potion(4)', FIGHT_POTS))
     if held(snap, LQ_ID.HOLLOW_REED) == 0:
         return step('cut a hollow reed at the sacred pool', cut_reed)
     return step('syphon the sacred pool into the blessed bowl', fill_bowl_from_pool)
@@ -367,11 +373,8 @@ def stage_book(snap):
     fight_kit = off_island(snap, upkeep(snap, FOOD.fight, FIGHT_POTS))
     if fight_kit:
         return fight_kit
-    if pots_held(snap) == 0 and pots_banked(snap) == 0:
-        return Record({
-            'kind': 'wait',
-            'reason': 'no prayer potion in the pack or the bank, and opening the book drains nine tenths of the prayer bar before the demon lands a blow',
-        })
+    if pots_held(snap) == 0:
+        return in_the_open(snap, prepare_item('Prayer potion(4)', FIGHT_POTS))
     return step('open the Book of Binding on Ungadulu', summon_and_fight)
 
 
@@ -402,21 +405,19 @@ def stage_potion(snap):
     if held(snap, LQ_ID.BRAVERY_POTION) > 0:
         _v23 = descent_kit(snap)
         return (_v23 if _v23 is not None else step('climb down the winch into the Viyeldi caves', descend_leg))
-    if held(snap, LQ_ID.SNAKEWEED_MIXTURE) > 0 and held(snap, LQ_ID.ARDRIGAL) > 0:
-        return Record({
-            'kind': 'use_on',
-            'item': LQ_ITEM.ARDRIGAL,
-            'target_kind': 'item',
-            'target': LQ_ITEM.SNAKEWEED_MIXTURE,
-            'anchor': LEG_BANK.karamja,
-            'product': LQ_ITEM.BRAVERY_POTION,
-        })
+    mixtures = [Record({'id': LQ_ID.SNAKEWEED_MIXTURE, 'herb': ARDRIGAL}),
+                Record({'id': LQ_ID.ARDRIGAL_MIXTURE, 'herb': SNAKE_WEED})]
+    mixtures = [mix for mix in mixtures if held(snap, mix.id) > 0]
+    ready = ([mix for mix in mixtures if held(snap, mix.herb.id) > 0] or [None])[0]
+    if ready:
+        return step(f'finish the bravery potion with {ready.herb.name}',
+                    lambda log: finish_bravery_potion(ready.herb, ready.id, log))
     pocket = escape_pocket(snap)
     if pocket:
         return pocket
     if legends_area(snap.tile) == 'jungle':
         return step('cut back out of the Kharazi Jungle', leave_jungle)
-    for herb in BRAVERY_HERBS:
+    for herb in ([mix.herb for mix in mixtures] if mixtures else [SNAKE_WEED, ARDRIGAL]):
         if held(snap, herb.id) > 0:
             continue
         if held(snap, herb.unid_id) > 0:
@@ -491,21 +492,11 @@ def stage_spirit(snap):
 
 
 def dagger_to_ungadulu(log):
-    _w31 = yield from climb_ledges(log)
-    if not (_w31):
+    returned = yield from return_to_ungadulu(log)
+    if not returned:
         return False
-    _w32 = yield from climb_out_of_trials(log)
-    if not (_w32):
-        return False
-    _w33 = yield from enter_shaman_cave(log)
-    if not (_w33):
-        return False
-    # Why: the flames block a use-on as surely as a step, so the dagger is handed over from inside the octagram.
-    _w34 = yield from enter_octagram(log)
-    if not (_w34):
-        return False
-    _result35 = yield from trade_dagger_for_spell(log)
-    return _result35
+    result = yield from trade_dagger_for_spell(log)
+    return result
 
 
 def stage_sacred_water(snap):
@@ -525,9 +516,22 @@ def stage_grow(snap):
         if held(snap, LQ_ID.YOMMI_SEEDS) > 0 and held(snap, LQ_ID.GOLD_BOWL_BLESSED_PURE) > 0:
             return step('germinate the seeds in the bowl of sacred water', germinate_seeds)
         if held(snap, LQ_ID.YOMMI_SEEDS) == 0:
-            return step('ask Ungadulu for another set of seeds', ask_for_more_seeds)
+            for id in [LQ_ID.YOMMI_SEEDS_GERM, LQ_ID.YOMMI_SEEDS]:
+                count = banked(snap, id)
+                if count > 0:
+                    take = from_bank(snap, Record({'id': id, 'name': LQ_ITEM.YOMMI_SEEDS}), count)
+                    if take:
+                        return in_the_open(snap, take)
+            return (step('ask Ungadulu for another set of seeds', ask_for_seeds) if in_octagram(snap.tile) else step('return to Ungadulu for replacement Yommi seeds', return_to_ungadulu))
     if held(snap, LQ_ID.GOLD_BOWL_BLESSED_PURE) == 0:
-        return viyeldi_step(snap, 'fill the bowl again at the source', collect_sacred_water)
+        if held(snap, LQ_ID.GOLD_BOWL_BLESSED) == 0:
+            bowl = from_bank(snap, Record({'id': LQ_ID.GOLD_BOWL_BLESSED, 'name': LQ_ITEM.GOLD_BOWL_BLESSED}), 1)
+            return (in_the_open(snap, bowl) if bowl else stage_bowl(snap))
+        if legends_area(snap.tile) == 'viyeldi_caves':
+            return step('fill the bowl again at the source', collect_sacred_water)
+        if legends_area(snap.tile) == 'shaman_caves':
+            return step('climb back out of the caves', leave_caves)
+        return step('refill the blessed bowl at the restored jungle pool', fill_bowl_from_pool)
     return step('grow a Yommi tree and carve a totem pole', grow_totem_pole)
 
 
@@ -540,16 +544,15 @@ def stage_replace(snap):
         if kit:
             return kit
         # Why: same silence as the octagram: `potionTopUp` answers null when the bank has no flask, and Protect from Melee can't be raised on an empty prayer bar.
-        if pots_held(snap) == 0 and pots_banked(snap) == 0:
-            return Record({
-                'kind': 'wait',
-                'reason': 'no prayer potion in the pack or the bank, and replacing the totem spawns Nezikchened on the spot',
-            })
+        if pots_held(snap) == 0:
+            return in_the_open(snap, prepare_item('Prayer potion(4)', FIGHT_POTS))
         return step('replace the evil totem and kill what comes out', replace_evil_totem)
     return step('collect the gilded totem from Gujuo', take_gilded_totem)
 
 
 def decide(snap):
+    if snap.journal == 'in_progress' and ((snap.stage if snap.stage is not None else 0)) < LQ_STAGE.COMPLETE and held(snap, LQ_ID.SWAMP_ROCK) > 0:
+        return step('drop the trial rocks', drop_trial_rocks)
     return make_room(snap, choose(snap))
 
 
@@ -584,9 +587,10 @@ def choose(snap):
             return chop
         # Why: the roarer is the only way to summon Gujuo, wanted at the bowl, the recipe and the gilded totem, but the branch that trades for one only runs at stage 3.
         # Why: a Jungle Savage takes a dislike to the noise, and the death that follows drops the roarer and the map together at stage 14.
-        roarer = (regain_roarer(snap) if needs_gujuo(stage) and held(snap, LQ_ID.BULLROARER) == 0 else None)
-        if roarer:
-            return roarer
+        if stage >= LQ_STAGE.MAPPED_JUNGLE and stage < LQ_STAGE.RETURNED_TO_RADIMUS:
+            missing = recover_jungle_kit(snap, stage)
+            if missing:
+                return missing
     if stage == LQ_STAGE.NOT_STARTED:
         return stage_start(snap)
     elif stage == LQ_STAGE.STARTED:
@@ -669,3 +673,33 @@ legends = QuestModule(**{
     'observe': observe,
     'decide': decide,
 })
+
+
+def recover_jungle_kit(snap, stage):
+    needs_roarer = stage < LQ_STAGE.GOT_GILDED_TOTEM and not held(snap, LQ_ID.GILDED_TOTEM) and not held(snap, LQ_ID.BULLROARER)
+    if needs_roarer:
+        roarer = from_bank(snap, Record({'id': LQ_ID.BULLROARER, 'name': LQ_ITEM.BULLROARER}), 1)
+        if roarer:
+            return roarer
+    if held(snap, LQ_ID.MAP_COMPLETE):
+        return (step('trade a copy of the map for the bull roarer', get_bullroarer) if needs_roarer else None)
+    has_notes = held(snap, LQ_ID.MAP) > 0
+    if has_notes and not needs_roarer and not held(snap, LQ_ID.GILDED_TOTEM):
+        return None
+    finished = from_bank(snap, Record({'id': LQ_ID.MAP_COMPLETE, 'name': LQ_ITEM.MAP_COMPLETE}), 1)
+    if finished:
+        return finished
+    if not has_notes:
+        _v16 = from_bank(snap, Record({'id': LQ_ID.MAP, 'name': LQ_ITEM.MAP}), 1)
+        return (_v16 if _v16 is not None else step('buy a replacement map from Radimus', replace_map))
+    _v17 = from_shop(snap, MAP_KIT)
+    return (_v17 if _v17 is not None else step('redraw the map of the Kharazi Jungle', map_jungle))
+
+
+def return_to_ungadulu(log):
+    _w34 = yield from climb_ledges(log)
+    _c33 = _w34
+    if _c33:
+        _w35 = yield from enter_octagram(log, 'touch')
+        _c33 = _w35
+    return _c33

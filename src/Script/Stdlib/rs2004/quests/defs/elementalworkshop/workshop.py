@@ -1,6 +1,9 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/elementalworkshop/workshop.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.catalogs.item_name import item_name
+
 from rs2004.quests.engine.drop_guard import drop_protected
+from rs2004.quests.food import QUEST_FOOD_ITEMS
 from rs2004.reach import find_scene_target
 import _core
 from rs2004 import execution
@@ -546,12 +549,16 @@ def free_slot_for_ore(log):
         1275,
     ])
 
-    food = ([_x for _x in inventory.items() if _is_droppable_food(_x)] or [None])[0]
-    junk = (food if food is not None else ([i for i in inventory.items() if i.id is not None and not (i.id in keep) and drop_protected(i.id, 'elemental_workshop') is None and any([a.lower() == 'drop' for a in i.actions()])] or [None])[0])
+    droppable = [item for item in inventory.items() if any([action.lower() == 'drop' for action in item.actions()])]
+    food = ([food for food in reversed(QUEST_FOOD_ITEMS) if any([item.id == food.id for item in droppable])] or [None])[0]
+    junk = ([item for item in droppable if food is not None and item.id == food.id] or [None])[0]
+    if junk is None:
+        junk = ([item for item in droppable if item.id is not None and item.id not in keep
+                 and drop_protected(item.id, 'elemental_workshop') is None] or [None])[0]
     if not junk:
         log('inventory full and nothing safe to drop for Elemental ore')
         return
-    log(f'dropping {(junk.name if junk.name is not None else junk.id)} to free a slot for ore')
+    log(f'dropping {item_name(junk.id, junk.name)} to free a slot for ore')
     junk.interact('Drop')
     yield from execution.delay_until(lambda: not inventory.is_full(), 3000)
 

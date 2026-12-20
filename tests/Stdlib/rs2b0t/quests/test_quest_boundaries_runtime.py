@@ -81,7 +81,7 @@ def legends_runtime_upkeep():
     snap = QuestSnapshot(stage=-1, journal='in_progress', bank_known=True, inv_ids={}, bank_ids={})
     spy_on(legends, 'legends_area', returns='jungle')
     expect(legends.choose(snap).kind).to_be('wait')
-    expect(legends.stage_grow(snap).run).to_be(legends.ask_for_more_seeds)
+    expect(legends.stage_grow(snap).run).to_be(legends.return_to_ungadulu)
     snap.inv_ids[legends.LQ_ID.YOMMI_SEEDS] = 1
     snap.inv_ids[legends.LQ_ID.GOLD_BOWL_BLESSED_PURE] = 1
     expect(legends.stage_grow(snap).run).to_be(legends.germinate_seeds)

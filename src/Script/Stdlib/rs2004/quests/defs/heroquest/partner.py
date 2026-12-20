@@ -34,10 +34,10 @@ def decide_hero_handoff(gang, stage, has_key, candlesticks, partner_configured, 
         return None
     if gang == 'blackarm':
         # Why: Grip re-issues the spare whenever `~obj_gettotal` reads 0, so giving it away costs nothing.
-        if stage >= HERO_STAGE.BLACKARM_PAPERS_GIVEN and stage < HERO_STAGE.BLACKARM_ARMBAND and has_key and partner_has_key != True and (partner_stage is None or partner_stage < HERO_STAGE.PHOENIX_KILLED_GRIP):
+        if stage == HERO_STAGE.BLACKARM_PAPERS_GIVEN and has_key and partner_has_key != True and (partner_stage is None or partner_stage < HERO_STAGE.PHOENIX_KILLED_GRIP):
             return 'give-key'
         # Why: The chest gives two candlesticks and refuses while one is held or banked; one is reserved for the partner.
-        if stage >= HERO_STAGE.BLACKARM_LOOTED and stage < HERO_STAGE.BLACKARM_ARMBAND and candlesticks >= 2:
+        if stage == HERO_STAGE.BLACKARM_LOOTED and candlesticks >= 2:
             return 'give-candlestick'
         return None
     # Why: the key is only useful with a bow already worn, and the walk to fetch one afterwards starts in Brimhaven, whose nearest bank is Ardougne, a fare each way.
@@ -84,6 +84,7 @@ def hero_handoff_step(handoff):
     return Record({
         'kind': 'custom',
         'cooperative': True,
+        'handoff_at': HERO_TILE.RENDEZVOUS,
         'name': f'{handoff} with {hero_config.partner}',
         'run': lambda log: run_hero_handoff(handoff, log),
     })

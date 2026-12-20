@@ -28,8 +28,8 @@ def resolve_activity(s, plan, memory, random, chain=None):
         return Record({'kind': 'blocked', 'reason': f"Supply dependency cycle: {' -> '.join(list(chain) + [plan.id])}"})
     if uses_activity_cooldown(plan) and ((memory.cooldowns.get(plan.id) if memory.cooldowns.get(plan.id) is not None else 0)) > s.now:
         return Record({'kind': 'blocked', 'reason': f'{plan.label} is cooling down after a failed attempt'})
-    from bots.account_leveler.crowding import crowd_blocked
-    if crowd_blocked(plan, memory, s.now):
+    from bots.account_leveler.crowding import crowd_blocked, gathering_firemaking_yews
+    if not gathering_firemaking_yews(plan) and crowd_blocked(plan, memory, s.now):
         return Record({'kind': 'blocked', 'reason': plan.label + ' is crowded'})
     budget = 0
     reserve = max([SHOPPING_RESERVE] + [need.count for need in plan.needs if need.item == 'Coins'])
@@ -37,7 +37,8 @@ def resolve_activity(s, plan, memory, random, chain=None):
         missing = need.count - stock_of(s, requirement_key(need))
         if missing <= 0:
             continue
-        alternative = producer(s, plan.objective, need, memory, random) if need.item == 'Chaos rune' else None
+        prefer_gathering = need.item == 'Chaos rune' or plan.script == 'Firemaker' and need.item == 'Yew logs' or need.item == 'Gold bar' and stock_of(s, 'Gold ore') >= missing
+        alternative = producer(s, plan.objective, need, memory, random) if prefer_gathering else None
         if not alternative and ((need.item.lower() in s.unavailable_items) if s.unavailable_items is not None else None):
             return Record({'kind': 'blocked', 'reason': f'{need.item} is unavailable from its supplier this run'})
         if not alternative and s.market_item is not None:
@@ -81,9 +82,9 @@ def plan_next(s, memory, random=None):
         return Record({'kind': 'blocked', 'reason': 'Skill levels have not loaded'})
     if s.supplier_only:
         from bots.account_leveler.economy import sale_plan, supplier_production
-        if not s.seers_world:
+        if not s.seers_world and s.sell_surplus is not False:
             return Record({'kind': 'blocked', 'reason': 'Seers supply runs require World 1'})
-        plan = sale_plan(s, memory) or supplier_production(s, memory, random)
+        plan = (sale_plan(s, memory) if s.sell_surplus is not False else None) or supplier_production(s, memory, random)
         return Record({'kind': 'activity', 'plan': plan, 'queue': [plan]}) if plan else Record({'kind': 'blocked', 'reason': 'Waiting for a self-supplied production lot'})
     from rs2004.quests.data import quest_record
     from bots.account_leveler.dragon_weapons import zanaris_exit_needs
@@ -137,6 +138,9 @@ def plan_next(s, memory, random=None):
         if objective in ['attack', 'strength', 'defence'] or objective == 'herblore' and method.script == 'PotionMaker':
             from bots.account_leveler.training_potions import training_potion_plans
             for potion in training_potion_plans(s, objective):
+                from bots.account_leveler.methods import can_train_rogues_purse
+                if objective == 'herblore' and can_train_rogues_purse(s, memory) and any([stock_of(s, requirement_key(need)) < need.count for need in potion.needs]):
+                    continue
                 if memory.cooldowns.get(potion.id, 0) > s.now:
                     continue
                 prepared = resolve_activity(s, potion, memory, random)

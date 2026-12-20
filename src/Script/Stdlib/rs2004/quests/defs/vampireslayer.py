@@ -429,7 +429,13 @@ def stage_two(snap, area):
     if prayer == 'drink':
         return quest_step('custom', name='drink a prayer dose before opening the Coffin', run=drink_prayer_dose)
     if prayer == 'hold':
-        return (quest_step('custom', name='leave the crypt until Protect from Melee has prayer points', run=leave_crypt) if area == 'crypt' else quest_step('wait', reason=f'Count Draynor needs Protect from Melee above {PRAYER_FLOOR} prayer points or a prayer potion (have {snap.prayer})'))
+        if area == 'crypt':
+            return quest_step('custom', name='leave the crypt until Protect from Melee has prayer points', run=leave_crypt)
+        potion = ([name for name in PRAYER_DOSES if banked(snap, name) > 0] or [None])[0]
+        if potion:
+            return make_space(snap, 1) or withdraw([{'name': potion, 'qty': 1}])
+        from rs2004.quests.engine.quest_steps import prepare_item
+        return prepare_item('Prayer potion(3)')
     return Record({'kind': 'custom', 'name': 'enter the crypt and defeat Count Draynor', 'run': fight_count})
 
 

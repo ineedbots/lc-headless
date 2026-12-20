@@ -7,6 +7,7 @@ is set, or, as rs2b0t's records have it, whose `certlink` and `certtemplate` are
 """
 
 from rs2004.catalogs.record import Record
+from rs2004.catalogs.item_name import item_name
 from rs2004.game import reader
 from rs2004.market._data import ITEM_ALIASES, NAME_COLLISIONS, NAME_SYNONYMS, UNTRADEABLE_IDS
 from rs2004.market._text import is_digits, key
@@ -115,15 +116,16 @@ def build_catalog(records):
     return Catalog(by_id, noted_of, unnoted_of, items, ALIASES)
 
 
-def display_name(cat, id):
+def display_name(cat, id, observed=None):
     """What the shop calls an obj, which is the plain name until the content repeats it.
 
     Why: for speaking only; anything that clicks an item needs client_name."""
-    alias = cat.aliases.get(id)
-    if alias is not None:
-        return alias.label
-    r = cat.by_id.get(id)
-    return r.name if r is not None else f'item {id}'
+    base = cat.unnoted_of.get(id, id)
+    alias = cat.aliases.get(base)
+    plain = cat.by_id.get(base)
+    row = cat.by_id.get(id)
+    label = alias.label if alias is not None else item_name(base, plain.name if plain else None, row.name if row else None, observed)
+    return label if base == id else label + ' (noted)'
 
 
 def client_name(cat, id):

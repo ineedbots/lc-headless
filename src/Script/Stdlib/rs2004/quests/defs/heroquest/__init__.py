@@ -10,7 +10,7 @@ from rs2004.quests.defs.heroquest.config import hero_config, hero_gang, partner_
 from rs2004.quests.defs.heroquest.doors import return_to_street
 from rs2004.quests.defs.heroquest.eel import cross_jail_door, eel_step, free_velrak, leave_deep_dungeon
 from rs2004.quests.defs.heroquest.feather import feather_step, sail_from_entrana
-from rs2004.quests.defs.heroquest.journal import HERO_STAGE, read_hero_quest_progress
+from rs2004.quests.defs.heroquest.journal import HERO_STAGE, read_hero_quest_progress, journal_gang
 from rs2004.quests.defs.heroquest.partner import decide_hero_handoff, hero_handoff_step
 from rs2004.quests.defs.heroquest.phoenix import phoenix_armband_step, snipe_kit_step
 from rs2004.quests.defs.heroquest.state import anywhere, banked_id, held_id
@@ -75,12 +75,20 @@ def decide(snap):
             'name': 'apply to the Heroes Guild',
             'run': lambda log: talk_and_close(ACHIETTIES, ACHIETTIES.prefer, log),
         })
-    gang = hero_gang()
-    # Why: the trades outrank the gang legs: the rival is waiting at the rendezvous and every other leg on this side is blocked until the key or the candlestick has moved.
-    handoff = decide_hero_handoff(gang, stage, held_id(snap, HERO_ID.MISC_KEY) > 0, held_id(snap, HERO_ID.CANDLESTICK), partner_configured(), gang != 'phoenix' or snipe_kit_step(snap) is None, partner_stage=hero_config.partner_stage, partner_has_key=hero_config.partner_has_key)
-    if handoff:
-        return hero_handoff_step(handoff)
     if anywhere(snap, HERO_ID.ARMBAND) == 0:
+        gang = journal_gang(stage) or hero_gang()
+        held = held_id(snap, HERO_ID.CANDLESTICK)
+        if stage in [HERO_STAGE.PHOENIX_KILLED_GRIP, HERO_STAGE.BLACKARM_LOOTED]:
+            wanted = 2 if stage == HERO_STAGE.BLACKARM_LOOTED else 1
+            draw = min(wanted - held, banked_id(snap, HERO_ID.CANDLESTICK))
+            if draw > 0:
+                return egress(snap, Record({'kind': 'withdraw', 'items': [{'id': HERO_ID.CANDLESTICK,
+                                       'name': HERO_NAMED.CANDLESTICK, 'qty': draw}]}))
+        handoff = decide_hero_handoff(gang, stage, held_id(snap, HERO_ID.MISC_KEY) > 0, held,
+                                      partner_configured(), stage != HERO_STAGE.PHOENIX_CHARLIE or snipe_kit_step(snap) is None,
+                                      partner_stage=hero_config.partner_stage, partner_has_key=hero_config.partner_has_key)
+        if handoff:
+            return hero_handoff_step(handoff)
         armband = (phoenix_armband_step(snap, stage) if gang == 'phoenix' else blackarm_armband_step(snap, stage))
         if armband:
             return egress(snap, armband)

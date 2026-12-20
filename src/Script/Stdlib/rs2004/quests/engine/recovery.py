@@ -5,6 +5,8 @@ from rs2004.bank import bank
 from rs2004.catalogs.record import Record
 from rs2004.game import game
 from rs2004.items import equipment, inventory
+from rs2004.quests.defs.ikov.areas import IKOV_OBJ
+from rs2004.quests.engine.room import UNBANKABLE_IDS
 from rs2004.quests.engine.resume_preparation import resume_preparation
 from rs2004.quests.exec.steps import execute_step, open_bank_leg
 
@@ -30,14 +32,14 @@ class LiveResetPort:
         return ready
 
     def close_bank(self):
-        return bank.close()
+        return bank.close(10000)
 
     def bank_inventory(self):
         ready = yield from bank.backpack_ready()
         return inventory.items() if ready else None
 
     def deposit_all(self):
-        return bank.deposit_all_matching(lambda name, id: True)
+        return bank.deposit_all_matching(lambda name, id: id not in UNBANKABLE_IDS)
 
     def unequip(self, id):
         worn = [item for item in equipment.items() if item.id == id]
@@ -53,14 +55,27 @@ class LiveResetPort:
         result = yield from bank.withdraw_x_by_id(id, qty)
         return result
 
-    def equip(self, id):
-        item = [item for item in inventory.items() if item.id == id]
-        if not item:
+    def equip(self, id, qty=1, worn_id=None):
+        if worn_id is None:
+            worn_id = id
+
+        def worn():
+            return count(equipment.items(), worn_id) >= qty
+
+        def wearable():
+            if bank.is_open() or not game.scene_ready():
+                return None
+            return ([item for item in inventory.items() if item.id == id and
+                     any([op.lower() in ['wield', 'wear', 'equip'] for op in item.actions()])] or [None])[0]
+
+        yield from execution.delay_until(lambda: worn() or wearable() is not None, 10000)
+        if worn():
+            return True
+        item = wearable()
+        ops = [op for op in item.actions() if op.lower() in ['wield', 'wear', 'equip']] if item else []
+        if not ops or not item.interact(ops[0]):
             return False
-        ops = [op for op in item[0].actions() if op.lower() in ['wield', 'wear', 'equip']]
-        if not ops or not item[0].interact(ops[0]):
-            return False
-        result = yield from execution.delay_until(lambda: any([item.id == id for item in equipment.items()]), 3000)
+        result = yield from execution.delay_until(worn, 10000)
         return result
 
     def run_step(self, step, module, log):
@@ -82,6 +97,14 @@ def count(items, id):
     return sum([item.count for item in items if item.id == id])
 
 
+def backpack_id(worn_id):
+    return IKOV_OBJ.BOOTS if worn_id == IKOV_OBJ.BOOTS_WORN else worn_id
+
+
+def bankable(item):
+    return item.count > 0 and item.id not in UNBANKABLE_IDS
+
+
 class QuestBankReset:
     def __init__(self, food=None, port=None):
         self.port = port if port is not None else LiveResetPort()
@@ -97,18 +120,23 @@ class QuestBankReset:
 
     @property
     def supplies(self):
-        return [Record({'item': item.name or f'#{item.id}', 'id': item.id, 'count': item.count}) for item in totals(self.saved.inventory + self.saved.equipment)] if self.saved else []
+        if not self.saved:
+            return []
+        worn = [Record({'id': backpack_id(item.id), 'name': item.name, 'count': item.count, 'noted': item.noted})
+                for item in self.saved.equipment]
+        return [Record({'item': item.name or f'#{item.id}', 'id': item.id, 'count': item.count})
+                for item in totals(self.saved.inventory + worn)]
 
     def fail(self, reason, log):
         self.reason = reason
         log(f'recovery: {reason}')
         return False
 
-    def tick(self, module, snap, log):
+    def tick(self, module, snap, log, read_bank=None):
         prepared = yield from self.prepare(module, snap, log)
         if not prepared:
             return False
-        restored = yield from self.restore(log)
+        restored = yield from self.restore(log, read_bank)
         return restored
 
     def prepare(self, module, snap, log):
@@ -150,7 +178,7 @@ class QuestBankReset:
             saved = []
             for item in totals(items):
                 qty = min(item.count, caps.get(item.id, item.count))
-                if item.id != 995 and (keep is None or item.id in keep) and qty > 0:
+                if bankable(item) and item.id != 995 and (keep is None or item.id in keep) and qty > 0:
                     saved.append(Record({'id': item.id, 'name': item.name, 'count': qty, 'noted': item.noted}))
             self.saved = Record({'module': module, 'inventory': saved, 'equipment': totals(self.port.equipment())})
         cleared = yield from self.clear_loadout(module, log)
@@ -159,7 +187,7 @@ class QuestBankReset:
             self.reason = ''
         return cleared
 
-    def restore(self, log):
+    def restore(self, log, read_bank=None):
         saved = self.saved
         if saved is None:
             return True
@@ -170,23 +198,31 @@ class QuestBankReset:
             if not cleared:
                 return False
             self.restoring = True
-        for item in saved.equipment:
-            missing = item.count - count(self.port.equipment(), item.id)
-            if missing <= 0:
-                continue
-            opened = yield from self.port.open_bank(saved.module, log)
-            items = yield from self.port.bank_inventory() if opened else empty_snapshot()
-            if items is None:
-                return self.fail('cannot reopen the bank to restore equipment', log)
-            draw = missing - count(items, item.id)
-            if draw > 0:
-                drawn = yield from self.port.withdraw(item.id, draw)
-                if not drawn:
-                    return self.fail(f'cannot restore equipped item {item.id}; check the bank', log)
+        to_equip = [item for item in saved.equipment if count(self.port.equipment(), item.id) < item.count]
+        if to_equip:
+            pack = self.port.inventory()
+            to_draw = [item for item in to_equip if pack is None or
+                       count(pack, backpack_id(item.id)) + count(self.port.equipment(), item.id) < item.count]
+            if to_draw:
+                opened = yield from self.port.open_bank(saved.module, log)
+                if not opened:
+                    return self.fail('cannot reopen the bank to restore equipment', log)
+            for item in to_draw:
+                items = yield from self.port.bank_inventory()
+                if items is None:
+                    return self.fail('waiting for the bank backpack before restoring equipment', log)
+                draw = item.count - count(self.port.equipment(), item.id) - count(items, backpack_id(item.id))
+                if draw > 0:
+                    drawn = yield from self.port.withdraw(backpack_id(item.id), draw)
+                    if not drawn:
+                        return self.fail(f'cannot restore equipped item {item.id}; check the bank', log)
             closed = yield from self.port.close_bank()
-            equipped = yield from self.port.equip(item.id) if closed else failed()
-            if not equipped or count(self.port.equipment(), item.id) < item.count:
-                return self.fail(f'could not re-equip item {item.id}', log)
+            if not closed:
+                return self.fail('could not close the bank to equip the loadout', log)
+            for item in to_equip:
+                equipped = yield from self.port.equip(backpack_id(item.id), item.count, item.id)
+                if not equipped or count(self.port.equipment(), item.id) < item.count:
+                    return self.fail(f'could not re-equip item {item.id}', log)
         opened = yield from self.port.open_bank(saved.module, log)
         if not opened:
             return self.fail('cannot reopen the bank to restore quest items', log)
@@ -204,6 +240,8 @@ class QuestBankReset:
             return self.fail('quest inventory restoration is incomplete', log)
         if any([count(self.port.equipment(), item.id) < item.count for item in saved.equipment]):
             return self.fail('quest equipment restoration is incomplete', log)
+        if read_bank:
+            read_bank()
         closed = yield from self.port.close_bank()
         if not closed:
             return self.fail('could not close the bank after restoring the loadout', log)
@@ -222,8 +260,10 @@ class QuestBankReset:
             return self.fail('waiting for the bank backpack before depositing', log)
         yield from self.port.deposit_all()
         items = yield from self.port.bank_inventory()
-        if items is None or any([item.count > 0 for item in items]):
+        if items is None or any([bankable(item) for item in items]):
             return self.fail('the bank backpack still contains items after depositing', log)
+        if not self.port.equipment():
+            return True
         closed = yield from self.port.close_bank()
         if not closed:
             return self.fail('could not close the bank to remove equipment', log)
@@ -239,7 +279,7 @@ class QuestBankReset:
             return self.fail('cannot reopen the bank to deposit equipment', log)
         yield from self.port.deposit_all()
         items = yield from self.port.bank_inventory()
-        if items is None or any([item.count > 0 for item in items]):
+        if items is None or any([bankable(item) for item in items]):
             return self.fail('the bank backpack still contains removed equipment', log)
         return True
 

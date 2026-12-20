@@ -50,7 +50,8 @@ TEST_CASE("Navigation JSON reads explicit policy and state without losing false 
         "from":[1,2,0], "to":[3,4,1], "use_teleport_catalog":false,
         "avoid_zones":[{"min_x":1,"max_x":2,"min_z":3,"max_z":4,"level":0}],
         "policy":{"use_teleports":true,"use_ships":false,"use_shortcuts":false,
-            "distance_before_teleport":100,"allow_teleport_ids":["varrock"],"deny_teleport_ids":["falador"]},
+            "distance_before_teleport":100,"allow_teleport_ids":["varrock"],"deny_teleport_ids":["falador"],
+            "deny_transport_names":["Web"]},
         "state":{"members":true,"worn":{"Boots":1,"boots":2},"free_slots":0,
             "entrana_restricted_gear":true,"can_slash_web":false,"essence_exit_return":null}
     })");
@@ -69,7 +70,9 @@ TEST_CASE("Navigation JSON reads explicit policy and state without losing false 
     CHECK(policy.distanceBeforeTeleport == 100);
     CHECK(policy.allowTeleportIds == std::vector<std::string>{"varrock"});
     CHECK(policy.denyTeleportIds == std::vector<std::string>{"falador"});
+    CHECK(policy.denyTransportNames == std::vector<std::string>{"Web"});
     REQUIRE(request.options.state.has_value());
+
     const auto& state = *request.options.state;
     CHECK(state.members);
     CHECK(state.worn.at("boots") == 3);

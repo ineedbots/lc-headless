@@ -3,6 +3,7 @@ api/game/Game.ts, api/skills/Skills.ts and event/webwalk/DirectNavigator.ts (MIT
 chat, friends and ignores are this client's own."""
 
 import _core
+from rs2004.scene_walk_guard import interaction_allowed, path_allowed, walk_to as guarded_walk_to
 from rs2004 import execution
 from rs2004.entities import local_tile
 from rs2004.events import SKILL_NAMES
@@ -216,22 +217,22 @@ class _Game:
     def cast_on_npc(self, spell, npc):
         """Casts the spell, by name ('Wind strike'), on the NPC. False when the spellbook has no such spell."""
         com = self._spell(spell)
-        return com is not None and _core.cast_on_npc(com, npc)
+        return com is not None and interaction_allowed(npc) and _core.cast_on_npc(com, npc)
 
     def cast_on_player(self, spell, player):
         com = self._spell(spell)
-        return com is not None and _core.cast_on_player(com, player)
+        return com is not None and interaction_allowed(player) and _core.cast_on_player(com, player)
 
     def cast_on_loc(self, spell, loc):
         com = self._spell(spell)
-        if com is None:
+        if com is None or not interaction_allowed(loc):
             return False
         _core.cast_on_loc(com, loc.id, loc._x, loc._z)
         return True
 
     def cast_on_ground_item(self, spell, item):
         com = self._spell(spell)
-        return com is not None and _core.cast_on_ground_item(com, item)
+        return com is not None and interaction_allowed(item) and _core.cast_on_ground_item(com, item)
 
     def cast_on_item(self, spell, item):
         """Casts the spell on a backpack item, as Superheat Item and the alchemy spells are cast."""
@@ -486,7 +487,7 @@ class _DirectNavigator:
     def walk(self, dest, run=False):
         """One walk toward the tile. False when it's in view but can't be reached."""
         tile = _as_tile(dest)
-        return _core.walk_to(tile.x, tile.z, run)
+        return guarded_walk_to(tile.x, tile.z, run, core=_core)
 
     def walk_to(self, dest, radius=2, timeout_ms=45000, run=False):
         """Walks until within radius tiles of dest, clicking again when the walk stalls. Use with yield from;
@@ -502,7 +503,7 @@ class _DirectNavigator:
                 return True
             stalled = last_tile is not None and here == last_tile
             if last_click is None or stalled or _core.step_time() - last_click > RECLICK_MS:
-                if not _core.walk_to(tile.x, tile.z, run):
+                if not guarded_walk_to(tile.x, tile.z, run, core=_core):
                     self.last_outcome = 'unreachable'
                     return False
                 last_click = _core.step_time()
@@ -513,6 +514,8 @@ class _DirectNavigator:
 
     def walk_path(self, points, run=False):
         """Walks through up to 25 (x, z) waypoints, each leg in a straight line, without routing."""
+        if not path_allowed(points):
+            return False
         return _core.walk_path(points, run)
 
     def reachable(self, dest):

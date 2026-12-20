@@ -19,7 +19,7 @@ def snap(inv_ids=None, bank_ids=None, extra=None):
     if extra is None:
         extra = Fake(**{})
     _merged1 = {}
-    for _k, _v in {'journal': 'in_progress', 'inv': {}, 'inv_ids': {_k: _v for _k, _v in inv_ids}, 'worn': set(), 'worn_ids': set(), 'no_progress': 0, 'bank_coins': 0, 'bank': {}, 'bank_ids': {_k: _v for _k, _v in bank_ids}, 'bank_known': True, 'stage': PRINCE_STAGE.SPOKEN_OSMAN}.items():
+    for _k, _v in {'journal': 'in_progress', 'inv': {}, 'inv_ids': {_k: _v for _k, _v in inv_ids}, 'worn': set(), 'worn_ids': set(), 'no_progress': 0, 'bank_coins': 0, 'bank': {}, 'bank_ids': {_k: _v for _k, _v in bank_ids}, 'bank_known': True, 'mining': 99, 'stage': PRINCE_STAGE.SPOKEN_OSMAN}.items():
         _merged1[_k] = _v
     for _k, _v in (extra._fields if isinstance(extra, (Record, Fake)) else extra).items():
         _merged1[_k] = _v

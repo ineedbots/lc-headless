@@ -4,6 +4,7 @@
 
 from rs2004.catalogs import LOADOUT_SETTING, ContinueDialog, food_heal_amount, script_food, should_eat_to_use_food, sustain
 from rs2004.clues import SPADE_NAME, TRIO, SolveClue, held_clue_like_id, open_clue_bank, tiles_to, walk_to_bank
+from bots.cluesolver.market import ClueMarket
 
 SETTINGS = {
     'loadout': LOADOUT_SETTING,
@@ -58,6 +59,7 @@ class ClueSolver(TaskBot):
         yield from execution.delay_until(lambda: game.ingame() and game.tile() is not None, 0)
         self.food = script_food(self.settings, '')
         self.food_pattern = self.food.lower()
+        self.clue_market = ClueMarket(self.food, self.food_withdraw(), self.log)
         self.solve_clue = SolveClue(self)
 
         def eat():
@@ -74,7 +76,7 @@ class ClueSolver(TaskBot):
         sustain.set(eat)
         foodless = f", food '{self.food}'" if self.food else ', foodless'
         self.log(f'ClueSolver: watching the pack for clue scrolls and caskets{foodless}')
-        self.add(ContinueDialog(), self.solve_clue, BankReturn(self))
+        self.add(ContinueDialog(), self.clue_market, self.solve_clue, BankReturn(self))
 
     # SolveClue's host
 
@@ -92,6 +94,10 @@ class ClueSolver(TaskBot):
 
     def food_withdraw(self):
         return self.settings.num('food_withdraw', 8)
+
+    def restock_clue_supplies(self, clue_id):
+        ready = yield from self.clue_market.prepare(clue_id)
+        return ready
 
     def weapon_name(self):
         return self.settings.str('weapon', '')
@@ -126,6 +132,7 @@ class ClueSolver(TaskBot):
             'Solved': self.solved,
             'Held clue': held if held is not None else 'none',
             'Clue': self.solve_clue.clue_status(),
+            'Supply incident': self.clue_market.incident,
         }
         if current is not None:
             report['Leg'] = f'{current.leg}: {current.step} (attempt {current.attempt})'

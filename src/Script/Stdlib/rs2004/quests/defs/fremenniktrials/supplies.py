@@ -2,6 +2,7 @@
 
 import _core
 from rs2004 import execution
+from rs2004.catalogs.item_name import item_name
 from rs2004.catalogs.loadout import gear_of, weapon_of
 from rs2004.catalogs.record import Record
 from rs2004.game import game
@@ -254,7 +255,7 @@ def _combine(item_id, target_id, product_id, label, log):
     item = ([i for i in inventory.items() if i.id == item_id] or [None])[0]
     target = ([i for i in inventory.items() if i.id == target_id] or [None])[0]
     if not item or not target:
-        log(f'{label}: missing {(item_id if not item else target_id)} in the pack')
+        log(f'{label}: missing {item_name(item_id if not item else target_id)} in the pack')
         return False
     before = inventory.count_by_id(product_id)
     if not (item.use_on(target)):

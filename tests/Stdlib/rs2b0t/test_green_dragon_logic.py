@@ -151,3 +151,289 @@ describe('slot_freeing_action', lambda: [
     ]),
     test('does not burn food for loot that stacks into the pack', lambda: expect(slots(loot_stacks_into_pack=True)).to_be('none')),
 ])
+def red_dragon_spacing():
+    from bots.greendragon.red_dragons import safe_red_walk, red_target, red_retreat_tile
+    from rs2004.hunting.logic import gap_to
+    from rs2004.navigation import reachability
+    def dragon(index, x, z, targets=False):
+        return Fake(index=index, size=3, network_tile=lambda: Tile(x, z, 0), targets_me=lambda: targets)
+    here = Tile(0, 0, 0)
+    first = dragon(1, 10, 10)
+    second = dragon(2, 40, 40)
+    expect(safe_red_walk(here, Tile(2, 2, 1), [first])).to_be(False)
+    expect(safe_red_walk(here, Tile(8, 8, 0), [first, second], first)).to_be(True)
+    expect(red_target(here, [second, first], [first, second])).to_be(first)
+    second = dragon(2, 12, 10)
+    expect(safe_red_walk(here, Tile(8, 8, 0), [first, second], first)).to_be(False)
+    expect(red_target(here, [first, second], [first, second])).to_be_null()
+    attacker = dragon(3, 10, 10, True)
+    expect(red_target(here, [attacker], [attacker, second])).to_be(attacker)
+    expect(red_target(here, [first], [attacker, first])).to_be_null()
+    spy_on(reachability, 'can_step', lambda start, end: True)
+    retreat = red_retreat_tile(Tile(8, 8, 0), [first])
+    expect(gap_to(retreat, first.network_tile(), first.size)).to_be_greater_than(gap_to(Tile(8, 8, 0), first.network_tile(), first.size))
+    expect(red_retreat_tile(here, [])).to_be_null()
+
+
+test('red-dragon selection avoids overlapping aggro and retreat increases clearance', red_dragon_spacing)
+
+
+def red_armour_gates():
+    from bots.greendragon.armour import armour_groups
+    expect(all([not group.candidates for group in armour_groups(29, False)])).to_be(True)
+    for group in armour_groups(30, False):
+        expect(len(group.candidates)).to_be_greater_than(0)
+        expect(all([piece.level <= 30 for piece in group.candidates])).to_be(True)
+    groups = armour_groups(40, False)
+    expect(any([piece.id == 1127 for piece in groups[1].candidates])).to_be(False)
+    expect(any([piece.id == 1127 for piece in armour_groups(40, True)[1].candidates])).to_be(True)
+
+
+test('red-dragon armour requires adamant and gates rune platebodies on Dragon Slayer', red_armour_gates)
+
+
+def missing_shield_banks():
+    import bots.green_dragon as dragons
+    bot = Fake(target='Green dragon', under_attack=lambda: False, needs_resupply=lambda: False,
+               foreign_kit=lambda: [], food_count=lambda: 20, food_reserve=4)
+    spy_on(dragons, 'dragon_shield_worn', returns=False)
+    task = dragons.BankRun(bot)
+    expect(task.validate()).to_be(True)
+    bot.target = 'Red dragon'
+    expect(task.validate()).to_be(True)
+    bot.under_attack = lambda: True
+    expect(task.validate()).to_be(False)
+
+
+test('a missing dragonfire shield triggers resupply for both Wilderness targets outside combat', missing_shield_banks)
+
+
+def spider_route_guard():
+    from bots.greendragon import field_route as route
+    spy_on(route, 'dragon_shield_worn', returns=True)
+    outside = Tile(3132, 3735, 0)
+    expect(route.safe_field_click(outside, [outside, outside.translate(1, 0)], False)).to_be(True)
+    expect(route.safe_field_click(outside, [outside, outside.translate(2, 0)], False)).to_be(False)
+    inside = Tile(3135, 3735, 0)
+    expect(route.safe_field_click(inside, [inside, inside.translate(-1, 0), outside], False)).to_be(True)
+    expect(route.safe_field_click(inside, [inside, inside.translate(1, 0)], False)).to_be(False)
+    expect(route.safe_field_click(outside, [outside, outside.translate(1, 0)], True)).to_be(True)
+    expect(route.safe_field_click(outside, [outside, outside.translate(1, 0), outside.translate(2, 0)], True)).to_be(False)
+    upstairs = Tile(3135, 3735, 1)
+    expect(route.safe_field_click(upstairs, [upstairs], False)).to_be(True)
+    spy_on(route, 'dragon_shield_worn', returns=False)
+    expect(route.safe_field_click(outside, [outside], False)).to_be(False)
+
+
+test('red-field clicks stay outside spider zones and permit retreat without moving deeper', spider_route_guard)
+
+
+class CannonQuery:
+    def __init__(self, values):
+        self.values = values
+
+    def where(self, predicate):
+        self.values = [value for value in self.values if predicate(value)]
+        return self
+
+    def name(self, name):
+        return self
+
+    def results(self):
+        return self.values
+
+    def first(self):
+        return (self.values or [None])[0]
+
+
+class CannonWorld:
+    def __init__(self):
+        from bots.greendragon import red_cannon
+        self.module = red_cannon
+        self.anchor = Tile(3216, 3820, 0)
+        self.position = self.anchor
+        self.stock = {name: 1 for name in red_cannon.PARTS}
+        self.stock[red_cannon.AMMO] = 200
+        self.pack = {}
+        self.saved = None
+        self.locs = []
+        self.logs = []
+        self.fired = 0
+        self.world = 1
+
+    def save(self, namespace, key, value):
+        self.saved = value
+
+    def place(self, op):
+        assert op == 'Set-up'
+        self.pack[self.module.PARTS[0]] -= 1
+        self.locs = [Fake(id=7, tile=lambda: self.anchor.translate(-1, -1), interact=self.fire)]
+        return True
+
+    def fire(self, op):
+        assert op == 'Fire'
+        self.fired += 1
+        return True
+
+    def use(self, name, loc):
+        if name == self.module.AMMO:
+            self.pack[name] -= 30
+        else:
+            self.pack[name] -= 1
+            loc.id = self.module.STAGES[self.module.STAGES.index(loc.id) + 1]
+        return True
+
+    def item(self, name):
+        if self.pack.get(name, 0) == 0:
+            return None
+        return Fake(interact=self.place, use_on=lambda loc: self.use(name, loc))
+
+    def withdraw(self, name, target):
+        count = min(max(0, target - self.pack.get(name, 0)), self.stock.get(name, 0))
+        self.pack[name] = self.pack.get(name, 0) + count
+        self.stock[name] = self.stock.get(name, 0) - count
+        return count
+        yield
+
+    def install(self):
+        spy_on(game, 'my_name', lambda: 'Cannon owner')
+        spy_on(game, 'tile', lambda: self.position)
+        spy_on(game, 'scene_ready', lambda: True)
+        spy_on(self.module.settings_store, 'saved', lambda *args: self.saved)
+        spy_on(self.module.settings_store, 'save', self.save)
+        spy_on(inventory, 'count', lambda name: self.pack.get(name, 0))
+        spy_on(inventory, 'contains', lambda name: self.pack.get(name, 0) > 0)
+        spy_on(inventory, 'first', self.item)
+        spy_on(inventory, 'free', lambda: 28 - len(self.pack))
+        spy_on(bank, 'count', lambda name: self.stock.get(name, 0))
+        spy_on(locs, 'query', lambda: CannonQuery(list(self.locs)))
+        spy_on(execution, 'delay_until', lambda predicate, *args: cannon_reply(predicate()))
+
+
+def cannon_reply(value):
+    return value
+    yield
+
+
+def cannon_lifecycle():
+    from bots.greendragon.red_cannon import RedCannon, PARTS, AMMO
+    world = CannonWorld()
+    world.install()
+    cannon = RedCannon(world.anchor, 1, world.logs.append)
+    stocked = yield from cannon.stock(200, world.withdraw)
+    expect(stocked).to_be(True)
+    cannon.setup_tile = world.anchor
+    yield from cannon.service()
+    expect(world.saved['stage']).to_be(0)
+    expect(world.saved['world']).to_be(1)
+    for step in range(4):
+        yield from cannon.service()
+    expect(world.saved['stage']).to_be(4)
+    expect(cannon.group_combat()).to_be(True)
+    expect(cannon.loaded).to_be(True)
+    yield from cannon.service()
+    expect(world.fired).to_be(1)
+    expect(cannon.parts_needed()).to_equal([])
+    expect(cannon.needs_bank()).to_be(False)
+    cannon.message('Your cannon is out of ammo!')
+    expect(cannon.loaded).to_be(False)
+    expect(cannon.needs_service()).to_be(True)
+    cannon.message('The cannon is already full of ammo.')
+    expect(cannon.loaded).to_be(True)
+    cannon.message('Your cannon has decayed!')
+    expect(cannon.needs_reclaim()).to_be(True)
+    expect(cannon.needs_bank()).to_be(True)
+    expect(cannon.group_combat()).to_be(False)
+    resumed = RedCannon(world.anchor, 2, world.logs.append)
+    expect(resumed.needs_reclaim()).to_be(True)
+    world.saved['decayed'] = False
+    rejected = False
+    try:
+        RedCannon(world.anchor, 2, world.logs.append)
+    except RuntimeError:
+        rejected = True
+    expect(rejected).to_be(True)
+    world.saved['stage'] = 5
+    rejected = False
+    try:
+        RedCannon(world.anchor, 1, world.logs.append)
+    except RuntimeError:
+        rejected = True
+    expect(rejected).to_be(True)
+
+
+test('red cannon assembles, loads and fires with persisted ownership and decay recovery state', cannon_lifecycle)
+
+
+def cannon_reclaim():
+    from bots.greendragon.red_cannon import RedCannon, PARTS
+    world = CannonWorld()
+    world.install()
+    world.stock = {world.module.AMMO: 200}
+    cannon = RedCannon(world.anchor, 1, world.logs.append)
+    spy_on(bank, 'close', lambda: cannon_reply(True))
+    spy_on(world.module, 'goto_npc', lambda *args: cannon_reply(True))
+    def reclaim(*args):
+        for part in PARTS:
+            world.pack[part] = 1
+        return True
+        yield
+    spy_on(world.module, 'talk_strict', reclaim)
+    stocked = yield from cannon.stock(200, world.withdraw)
+    expect(stocked).to_be(False)
+    expect(cannon.after_claim).to_be(True)
+    expect(cannon.needs_bank()).to_be(True)
+    stocked = yield from cannon.stock(200, world.withdraw)
+    expect(stocked).to_be(True)
+    expect(cannon.after_claim).to_be(False)
+    cannon.decay()
+    world.pack = {}
+    spy_on(world.module, 'talk_strict', lambda *args: cannon_reply(True))
+    stocked = yield from cannon.stock(200, world.withdraw)
+    expect(stocked).to_be(False)
+    stopped = False
+    try:
+        yield from cannon.stock(200, world.withdraw)
+    except RuntimeError:
+        stopped = True
+    expect(stopped).to_be(True)
+
+
+test('cannon reclaim verifies returned parts and bounds retries when Nulodion returns nothing', cannon_reclaim)
+
+
+def red_field_retry():
+    from bots.greendragon import field_route as route
+    from rs2004.scene_walk_guard import SceneWalkGuard, allowed
+    state = Fake(attempts=0, land=False, shield=True, here=Tile(3000, 3000, 0))
+    anchor = Tile(3216, 3820, 0)
+    logs = []
+    def walk(dest, **options):
+        state.attempts += 1
+        expect(options['policy']['deny_transport_names']).to_equal(['Spirit Tree'])
+        expect(options['avoid_zones']).to_equal(route.SPIDER_ZONES)
+        if state.land:
+            state.here = dest
+        return True
+        yield
+    spy_on(traversal, 'walk_to', walk)
+    spy_on(execution, 'delay_ticks', lambda ticks: cannon_reply(True))
+    spy_on(game, 'tile', lambda: state.here)
+    spy_on(event_signal, 'pending', lambda: False)
+    spy_on(route, 'dragon_shield_worn', lambda: state.shield)
+    guard = SceneWalkGuard(route.safe_field_click)
+    arrived = yield from route.walk_to_red_field(anchor, logs.append, guard)
+    expect(arrived).to_be(False)
+    expect(state.attempts).to_be(3)
+    expect(len(logs)).to_be(3)
+    expect(allowed(anchor)).to_be(True)
+    state.land = True
+    arrived = yield from route.walk_to_red_field(anchor, logs.append, guard)
+    expect(arrived).to_be(True)
+    state.shield = False
+    arrived = yield from route.walk_to_red_field(anchor, logs.append, guard)
+    expect(arrived).to_be(False)
+    expect(state.attempts).to_be(4)
+
+
+test('red-field routes bound retries, reject closest-point success and require the shield before each attempt', red_field_retry)

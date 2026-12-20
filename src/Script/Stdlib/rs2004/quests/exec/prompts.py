@@ -7,6 +7,7 @@ from rs2004 import execution
 from rs2004.catalogs.tasks import sustain
 from rs2004.dialogue import chat_dialog, modals
 from rs2004.entities import locs
+from rs2004.game import reader
 from rs2004.items import inventory
 from rs2004.messages import game_messages
 from rs2004.quests.exec.primitives import pick_preferred
@@ -85,6 +86,21 @@ def drive_until(expect, prefer, log, ms=30000):
     return expect()
 
 
+def advance_main_box():
+    root = modals.main()
+    if root < 0:
+        closed = yield from modals.close()
+        return closed
+    buttons = [button for button in reader.modal_buttons(root) if not button.hidden]
+    if len(buttons) != 1 or not buttons[0].pause:
+        closed = yield from modals.close()
+        return closed
+    if not _core.click_component(buttons[0].com_id):
+        return False
+    yield from execution.delay_ticks(1)
+    return True
+
+
 # Why: drive_choice only clicks the chat modal and a loc script's ~mesbox chain lands in the main one, so drive_until would never click it away.
 # Why: the goal is tested before each dismissal so the box carrying the answer is still readable, and it eats between boxes since sustain is call-driven.
 def drive_boxes(expect, ms, prefer=None, log=None, idle_ms=None):
@@ -105,7 +121,7 @@ def drive_boxes(expect, ms, prefer=None, log=None, idle_ms=None):
             return expect()
         # A mesbox can cover a retained chat panel whose old Continue or choices are still queryable.
         if modals.is_open():
-            closed = yield from modals.close()
+            closed = yield from advance_main_box()
             last_box = _core.step_time()
             if not closed:
                 yield from execution.delay_ticks(1)
@@ -144,7 +160,7 @@ def clear_boxes(max_boxes=8):
             yield from after_dialogue_action(advanced, 1)
             continue
         if modals.is_open():
-            closed = yield from modals.close()
+            closed = yield from advance_main_box()
             if not closed:
                 return
             continue

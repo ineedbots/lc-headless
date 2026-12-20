@@ -4,6 +4,7 @@ import _core
 from rs2004 import execution
 from rs2004.bank import bank, banking
 from rs2004.catalogs.record import Record
+from rs2004.catalogs.dragon_shield import dragon_shield_worn, replace_missing_dragon_shield
 from rs2004.catalogs.tasks import sustain
 from rs2004.entities import ground_items
 from rs2004.execution import event_signal
@@ -134,8 +135,11 @@ class DragonHost:
         ate = yield from execution.delay_until(lambda: inventory.count(self.food) < before, 3000)
         return ate
 
+    def replace_missing_shield(self):
+        return replace_missing_dragon_shield(TAVERLEY_BLUE.bank, self.food, self.log, self.log)
+
     def shield_ready(self):
-        return equipment.contains(SHIELD)
+        return dragon_shield_worn()
 
     def bury_bones(self):
         return False

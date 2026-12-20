@@ -18,8 +18,11 @@ def supply_policy():
     expect(wf.ensure_coins(state)).to_be(None)
     expect(wf.source_rope(state).kind).to_be('buy')
     state.inv_ids = None
-    state.inv = {'trout': 8, 'cake': 1}
+    stub(wf.quest_food, name='Trout')
+    state.inv = {'trout': 8}
     expect(wf.inventory_has_outside_ids(state, [333, 1891])).to_be(False)
+    state.inv['cake'] = 1
+    expect(wf.inventory_has_outside_ids(state, [333, 1891])).to_be(True)
     state.inv['junk'] = 1
     expect(wf.inventory_has_outside_ids(state, [333, 1891])).to_be(True)
     stub(wf.quest_food, name='')

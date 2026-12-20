@@ -13,6 +13,37 @@ from rs2004.quests.defs.knightssword.supplies import COIN_LOW, ORE_PER_TRIP, iro
 COINS = 995
 BRONZE_PICKAXE = 1265
 RUNE_PICKAXE = 1275
+
+
+def pie_runtime_outputs():
+    from rs2004.quests.defs.knightssword import supplies
+    from rs2004.quests.defs.knightssword.areas import KS_TILE, KS_NAME
+    scene = Scene(KS_TILE.KITCHEN_SINK)
+    scene.loc('Sink', tile=KS_TILE.KITCHEN_SINK)
+    bucket = scene.item(KS_ID.BUCKET, KS_NAME.BUCKET)
+    def fill(target):
+        expect(target.name).to_be('Sink')
+        scene.take(KS_ID.BUCKET)
+        scene.item(KS_ID.BUCKET_OF_WATER, KS_NAME.BUCKET_OF_WATER)
+        return True
+    bucket._fields['use_on'] = fill
+    expect(run_wait(supplies.fill_bucket(scene.log))).to_be(True)
+    scene.at = KS_TILE.RANGE
+    scene.loc('Range', tile=KS_TILE.RANGE)
+    for result_id in [KS_ID.REDBERRY_PIE, KS_ID.BURNT_PIE]:
+        scene.take(KS_ID.REDBERRY_PIE)
+        pie = scene.item(KS_ID.UNCOOKED_PIE, 'Uncooked berry pie')
+        def bake(target):
+            expect(target.name).to_be('Range')
+            scene.take(KS_ID.UNCOOKED_PIE)
+            scene.item(result_id, 'Cooked pie')
+            return True
+        pie._fields['use_on'] = bake
+        expect(run_wait(supplies.cook_pie(scene.log))).to_be(True)
+        expect(scene.has(result_id)).to_be(True)
+
+
+test('Knight Sword pie acquisition confirms filled water and either cooking result at their actual locations', pie_runtime_outputs)
 MAX_MINING = 70
 
 def snap(inv_ids=None, bank_ids=None, bank_known=None, tile=None):

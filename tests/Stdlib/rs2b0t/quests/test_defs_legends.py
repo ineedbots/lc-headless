@@ -2,7 +2,7 @@
 
 from rs2004.catalogs.record import Record
 from rs2004.quests.defs import QUEST_DEFS
-from rs2004.quests.defs.legends import decide, legends, spent_now
+from rs2004.quests.defs.legends import decide, legends, spent_now, descent_kit
 from rs2004.quests.defs.legends.areas import LQ_ID, LQ_STAGE, LQ_TILE, in_jungle_band, in_octagram, jungle_section, legends_area
 from rs2004.quests.defs.legends.pockets import legends_pocket
 from rs2004.quests.defs.legends.supplies import FOOD_FOR_SLOT, KEEP_IDS, LQ_FOODS, PRAYER_POTIONS, SHOP_GP, coin_top_up
@@ -44,6 +44,7 @@ def snap(o=None):
         bank_known=o.bank_known if o.bank_known is not None else True,
         tile=o.tile if o.tile is not None else KARAMJA,
         free_slots=8,
+        mining=52,
     )
 
 
@@ -70,6 +71,35 @@ def without(base, shed):
         if id not in shed:
             kept[id] = base.inv_ids[id]
     return base.with_fields({'inv_ids': kept})
+
+
+def roarer_and_empty_bowl_recovery():
+    from rs2004.quests.defs import legends as module
+    expect(module.needs_gujuo(LQ_STAGE.MAPPED_JUNGLE)).to_be(True)
+    expect(module.needs_gujuo(LQ_STAGE.RETURNED_TO_RADIMUS)).to_be(False)
+    for item, description in [(LQ_ID.MAP_COMPLETE, 'trade a copy'), (None, 'buy a replacement'), (LQ_ID.MAP, 'redraw the map')]:
+        state = without(kitted(), [LQ_ID.MAP_COMPLETE, LQ_ID.BULLROARER])
+        if item:
+            state.inv_ids[item] = 1
+        expect(module.regain_roarer(state).name).to_contain(description)
+    state = without(kitted(), [LQ_ID.MAP_COMPLETE, LQ_ID.BULLROARER])
+    state.bank_ids = {LQ_ID.BULLROARER: 1}
+    expect(module.recover_jungle_kit(state, LQ_STAGE.MAPPED_JUNGLE).kind).to_be('withdraw')
+    state.bank_ids = {LQ_ID.MAP_COMPLETE: 1}
+    expect(module.recover_jungle_kit(state, LQ_STAGE.MAPPED_JUNGLE).kind).to_be('withdraw')
+    state.bank_ids = {}
+    state.inv_ids[LQ_ID.MAP] = 1
+    expect(module.recover_jungle_kit(state, LQ_STAGE.MAPPED_JUNGLE).name).to_contain('redraw the map')
+    state.inv_ids[LQ_ID.BULLROARER] = 1
+    expect(module.recover_jungle_kit(state, LQ_STAGE.MAPPED_JUNGLE)).to_be_null()
+    expect(module.stage_sacred_water(state).reason).to_contain('empty blessed bowl')
+    state.inv_ids = {LQ_ID.YOMMI_SEEDS_GERM: 1, LQ_ID.GOLD_BOWL_BLESSED: 1}
+    for area, description in [('viyeldi_caves', 'fill the bowl again'), ('shaman_caves', 'climb back out'), ('jungle', 'refill the blessed bowl')]:
+        patch(module, 'legends_area', lambda tile: area)
+        expect(module.stage_grow(state).name).to_contain(description)
+
+
+test('Legends restores lost map and roarer identities and refills an evaporated bowl from the current pocket', roarer_and_empty_bowl_recovery)
 
 
 def at_the_gem_rocks(gems):
@@ -426,8 +456,8 @@ test('both herbs and a vial mix the snakeweed first', _fn60)
 
 def _fn61():
     step = decide(kitted(Record({'stage': LQ_STAGE.TALK_GUJUO_POOL, 'inv_ids': [LQ_ID.SNAKEWEED_MIXTURE, LQ_ID.ARDRIGAL]})))
-    expect(step.kind).to_be('use_on')
-    expect(step.kind == 'use_on' and step.product).to_be('Bravery potion')
+    expect(step.kind).to_be('custom')
+    expect(step.name).to_be('finish the bravery potion with Ardrigal')
 test('a mixture and ardrigal finish the potion', _fn61)
 
 def _fn62():
@@ -539,7 +569,7 @@ test('a prayer flask is not spent while a demon is still alive', _fn75)
 def _fn77():
     done = kitted(Record({'stage': LQ_STAGE.DEFEATED_NEZI_FINAL, 'inv_ids': [PRAYER_POTIONS[0].id, LQ_ID.SWAMP_ROCK]}))
     step = decide(done.with_fields({'free_slots': 1}))
-    expect(name(step)).to_be('custom:drop what the quest has finished with')
+    expect(name(step)).to_be('custom:drop the trial rocks')
 test('a prayer flask is spent once the last demon is dead', _fn77)
 
 # Why: `stageBowl` fetches the fight kit while the bowl is empty, so a run arriving here with it already filled never went through that, and the octagram is in the caves, where `choose` never reaches its upkeep.
@@ -562,9 +592,13 @@ def _fn80():
     'tile': jungle,
 }))
     step = decide(dry)
-    expect(step.kind).to_be('wait')
-    expect(step.kind == 'wait' and step.reason).to_contain('prayer potion')
-test('no flask in the pack or the bank parks before the book is opened', _fn80)
+    expect(step.kind).to_be('custom')
+    expect('cut back out' in step.name).to_be(True)
+    prepared = decide(dry.with_fields({'tile': KARAMJA}))
+    expect(prepared.kind).to_be('wait')
+    expect(prepared.prepare_items[0].item).to_be('Prayer potion(4)')
+
+test('no flask leaves the jungle and prepares potions before opening the book', _fn80)
 
 def _fn81():
     step = decide(kitted(Record({'stage': LQ_STAGE.FILLED_BOWL, 'inv_ids': [LQ_ID.GOLD_BOWL_BLESSED_PURE]})))
@@ -665,7 +699,7 @@ def _fn92():
     'inv': ['Lobster'] * 14,
     'bank_ids': [LQ_ID.LOCKPICK, LQ_ID.RUNE_PICKAXE],
 }))
-    step = decide(lean)
+    step = descent_kit(lean)
     expect(step.kind).to_be('withdraw')
     expect(step.kind == 'withdraw' and step.items[0]['name']).to_be('Lockpick')
 test('a re-descent fetches the lockpick and pickaxe again', _fn92)
@@ -693,7 +727,7 @@ def _fn94():
     'bank_ids': [LQ_ID.UNPOWERED_ORB],
     'tile': winch_room,
 }))
-    expect(name(decide(lean))).to_be('custom:climb back down to the Viyeldi caves')
+    expect(name(decide(lean))).to_be('custom:climb back out of the caves')
 test('a spent orb below the gate does not send the run back up for another', _fn94)
 
 # Why: a full pack is the normal state of this quest, so only a pending withdraw is a reason to walk to a booth.
@@ -713,7 +747,7 @@ test('a full pack alone does not send the run to a booth', _fn95)
 def _fn97():
     cave = Record({'x': 2791, 'z': 9334, 'level': 0})
     full = kitted(Record({'stage': LQ_STAGE.RECEIVED_DAGGER, 'inv_ids': [LQ_ID.DEATH_DAGGER, 594, 594, 594], 'tile': cave}))
-    expect(name(decide(full.with_fields({'free_slots': 0})))).to_be('custom:drop what the quest has finished with')
+    expect(name(decide(full.with_fields({'free_slots': 0})))).to_be('custom:drop the trial rocks')
 test('a full pack drops the spent supplies rather than banking them', _fn97)
 
 # Why: the sketch and the flask are both spent the moment the bowl is blessed, and the trials kit is one rune stack short of the pack without their slots.
@@ -780,7 +814,7 @@ def _fn111():
     'bank_ids': [LQ_ID.COINS] + [LQ_ID.LOBSTER] * 20,
     'bank': ['Coins', 'Lobster'],
 }))
-    expect(name(decide(rocky.with_fields({'free_slots': 5})))).to_be('custom:drop what the quest has finished with')
+    expect(name(decide(rocky.with_fields({'free_slots': 5})))).to_be('custom:drop the trial rocks')
 test('what the quest is finished with goes out before the bank hands anything over', _fn111)
 
 # Why: a random event's gift takes the slot the reed wants, and nothing is walking to a bank to be rid of it.
@@ -908,13 +942,13 @@ def _fn131():
 
     # Why: the float is drawn best-first, since every fight in this quest is one it has to outlast.
     def _fn134():
-        expect(list(LQ_FOODS)).to_equal(['Shark', 'Swordfish', 'Lobster', 'Tuna'])
-        expect(legends.sustain.foods[0]).to_be('Shark')
+        expect(LQ_FOODS[0]).to_be('Manta ray')
+        expect(list(legends.sustain.foods)).to_equal(list(LQ_FOODS))
     test('prefers shark, then swordfish, then lobster, then tuna', _fn134)
 
     # Why: a slot is bought with the worst food held, which is the opposite order. The point is to keep the heal the demon needs.
     def _fn135():
-        expect([f.name for f in FOOD_FOR_SLOT]).to_equal(['Tuna', 'Lobster', 'Swordfish', 'Shark'])
+        expect([f.name for f in FOOD_FOR_SLOT]).to_equal(list(reversed(LQ_FOODS)))
     test('buys a slot with the worst food, not the best', _fn135)
 
     def _fn136():

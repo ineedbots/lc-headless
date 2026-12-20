@@ -8,16 +8,21 @@ MELEE = ['attack', 'strength', 'defence']
 COMBAT = list(MELEE) + ['hitpoints', 'ranged', 'magic', 'prayer']
 
 
+def defer_prayer(levels, target):
+    return levels.get('prayer', 0) >= 50 and levels.get('prayer', 0) < target and any([
+        skill != 'prayer' and level > 0 and level < target for skill, level in levels.items()])
+
+
 def training_priority(levels, target):
     melee = [skill for skill in MELEE if levels.get(skill) < target]
     if len(melee):
         return Record({'label': f'Build melee stats to {target}', 'skills': melee, 'balance': True})
-    combat = [skill for skill in COMBAT if levels.get(skill) < target]
+    combat = [skill for skill in COMBAT if levels.get(skill) < target and not (skill == 'prayer' and defer_prayer(levels, target))]
     if len(combat):
         return Record({'label': f'Finish combat stats to {target}', 'skills': combat, 'balance': False})
     return Record({
         'label': f'Train remaining skills to {target}',
-        'skills': [skill for skill in list(levels.keys()) if levels.get(skill) < target],
+        'skills': [skill for skill in list(levels.keys()) if levels.get(skill) < target and not (skill == 'prayer' and defer_prayer(levels, target))],
         'balance': False,
     })
 

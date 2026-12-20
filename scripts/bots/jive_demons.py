@@ -4,7 +4,7 @@
 
 import time
 
-from bots.jivedemons.sites import SITE_OPTIONS, TAVERLEY_BLACK_DEMON, site_for
+from bots.jivedemons.sites import CAGED_GREATER_DEMONS, SITE_OPTIONS, TAVERLEY_BLACK_DEMON, site_for
 from rs2004.bank import configured_loot_names
 from rs2004.combat_tasks import ArmAutocast as SharedArmAutocast, eat_selected_food
 from rs2004.catalogs import ARROWS, BOWS, LOADOUT_SETTING, SPELL_DB, STAFFS, ContinueDialog, DeathRecovery, Record, casts_available, drop_db
@@ -292,11 +292,16 @@ class EnterLair(Task):
         return bot.site.key_item is None or inventory.count_by_id(bot.site.key_item.id) > 0
 
     def execute(self):
-        yield from enter_lair(self.bot, self.bot.site)
+        bot = self.bot
+        if bot.caged and quests.status('Watch Tower') in ['not_started', 'in_progress']:
+            bot.park_for("Complete Watch Tower to enter the Gu'Tanoth Enclave.")
+            return
+        yield from enter_lair(bot, bot.site)
 
 
 class JiveDemons(TaskBot):
     loop_delay = 600
+    caged = False
 
     def on_start(self):
         self.status = 'starting'
@@ -320,7 +325,9 @@ class JiveDemons(TaskBot):
         for i in range(len(base.safespots)):
             spots.append(site_tile(s, SPOT_KEYS[i] if i < len(SPOT_KEYS) else None, base.safespots[i]))
         self.site = base.with_changes(safespots=spots, bank=site_tile(s, 'bank_tile', base.bank))
-        self.combat_style = s.str('combat_style', 'range')
+        if self.caged:
+            self.site = CAGED_GREATER_DEMONS
+        self.combat_style = 'mage' if s.str('combat_style', 'range') == 'mage' else 'range'
         self.range_mode = parse_range_style(s.str('range_style', 'rapid'))
         self.spell = s.str('spell', 'Fire Strike')
         self.ammo = s.str('ammo', 'Iron arrow')
@@ -344,6 +351,8 @@ class JiveDemons(TaskBot):
             self.loot_set.add(self.ammo.lower())
         self.bank_common = s.bool('bank_common_junk', True)
         self.verbose = s.str('log_detail', 'Normal') == 'Verbose'
+        if self.caged and game.auto_retaliate_on():
+            game.set_auto_retaliate(False)
         self.started_at = time.time()
         self.xp_at_start = sum([skills.xp(skill) for skill in COMBAT_SKILLS])
         item = self.site.key_item
@@ -361,12 +370,18 @@ class JiveDemons(TaskBot):
 
         sustain.set(eat_if_needed)
         self.fight = Fight(self, self.site)
-        self.add(
+        tasks = [
             Parked(self), ContinueDialog(),
             DeathRecovery(self, self.site.bank, 6, on_death=self.died_now, on_recovered=self.recovered),
-            Retreat(self, self.site), Eat(self), GearEquip(self), SetAttackStyle(self), ArmAutocast(self), PanicBank(self), FreeSlot(self),
-            BankRun(self), LootCorpse(self), AcquireKey(self), EnterLair(self), WalkToSpot(self, self.site), HoldSafespot(self, self.site), self.fight,
-        )
+            Retreat(self, self.site), Eat(self), GearEquip(self), SetAttackStyle(self), ArmAutocast(self), PanicBank(self),
+        ]
+        if not self.caged:
+            tasks.append(FreeSlot(self))
+        tasks.append(BankRun(self))
+        if not self.caged:
+            tasks.append(LootCorpse(self))
+        tasks += [AcquireKey(self), EnterLair(self), WalkToSpot(self, self.site), HoldSafespot(self, self.site), self.fight]
+        self.add(*tasks)
 
     def died_now(self):
         self.died = True
@@ -514,6 +529,8 @@ class JiveDemons(TaskBot):
         return self.quiver_count() + inventory.count(self.ammo)
 
     def need_style_supplies(self):
+        if self.caged and not equipment.contains(self.weapon) and inventory.first(self.weapon) is None:
+            return True
         if self.combat_style == 'mage':
             return self.casts_left() < 1
         return self.combat_style == 'range' and self.ammo_left() == 0
@@ -537,6 +554,8 @@ class JiveDemons(TaskBot):
     def note_trip(self, food, supplies):
         self.bank_empty = not food
         self.supply_empty = not supplies
+        if self.caged and not supplies:
+            self.park_for('Restock ' + self.weapon + ' and ' + ('runes for ' + self.spell if self.combat_style == 'mage' else self.ammo) + ' at the bank before restarting.')
         if not food:
             self.park_for(f"no '{self.food}' left in the bank after a full trip. The run stopped at the booth rather than walk back to the demons "
                           + 'with no way to heal. Deposit food, or point the loadout at food the bank has, and restart.')

@@ -1,5 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/tbwt/crafting.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.catalogs.item_name import item_name
+
 from rs2004.reach import find_scene_target
 import _core
 from rs2004 import execution
@@ -32,7 +34,7 @@ def combine(use_id, target_id, product_id, log):
     use = ([i for i in inventory.items() if i.id == use_id] or [None])[0]
     target = ([i for i in inventory.items() if i.id == target_id] or [None])[0]
     if not use or not target:
-        log(f'pack is missing item {(target_id if use else use_id)}')
+        log(f'pack is missing {item_name((target_id if use else use_id))}')
         return False
     if not (use.use_on(target)):
         return False

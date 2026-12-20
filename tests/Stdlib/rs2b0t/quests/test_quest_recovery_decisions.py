@@ -45,6 +45,7 @@ def horror_key():
     expect(horror.before_the_door(snap).items[0]['id']).to_be(horror.HD_ID.BARCRAWL_CARD)
     spy_on(horror, 'sealed_area', returns=False)
     spy_on(horror, 'dungeon_kit', returns=None)
+    spy_on(horror, 'boss_kit', returns=None)
     expect(horror.inside(snap, True, lambda: None).name).to_be('enter the lighthouse')
     spy_on(horror, 'sealed_area', returns=True)
     spy_on(horror, 'in_cavern', returns=False)
@@ -143,7 +144,7 @@ test('Watchtower shamans retain food for return visits and recover crystals befo
 
 def workshop_recovery():
     snap = QuestSnapshot(journal='in_progress', stage=None, progress=None, bank_known=True,
-                         inv_ids={}, bank_ids={}, inv={}, bank={}, worn=set(), worn_ids=set())
+                         inv_ids={}, bank_ids={}, inv={}, bank={}, worn=set(), worn_ids=set(), mining=99)
     expect(workshop.decide(snap).kind).to_be('wait')
     area = spy_on(workshop, 'ew_area', returns='workshop')
     snap.stage = workshop.EW_STAGE.COMPLETE

@@ -64,12 +64,18 @@ def tiadeche_catch_leg(snap, stage):
 
 # Why: Tamayu wants a spear above bronze and Karambwan-poisoned; the poison is a poorly cooked Karambwan ground with a pestle, and his own gift is the first one.
 # Why: the paste is ground first and the shaft found second, so the hunt is a last resort.
+tamayu_market = Record({'offer': None})
+
+
 def karambwan_spear(snap):
     if kp_spear_held(snap) > 0:
         return None
     if held_id(snap, TB_ID.KARAMBWAN_POISON_PASTE) > 0:
         spear = bare_spear_held(snap)
         if not spear:
+            market = tamayu_market.offer() if held_id(snap, TB_ID.RUM) == 0 and callable(tamayu_market.offer) else None
+            if market:
+                return market
             return custom('hunt Jogres for a spear', kill_for(TB_NPC.JOGRE, TB_TILE.JOGRES, TB_SPEAR_DROPS, 'a spear', SPEAR_HUNT_KILLS))
         return custom(f'smear the Karambwan paste over the {spear.name.lower()}', poison_spear(spear))
     if held_id(snap, TB_ID.POORLY_COOKED_KARAMBWAN) > 0:

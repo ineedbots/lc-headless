@@ -6,7 +6,7 @@ from rs2004.quests.defs.watchtower.areas import CRYSTALS, RELIC_PARTS, WT_ITEM a
 from rs2004.catalogs.tables import item_db
 ITEM_DB = item_db()
 from rs2004.quests.engine.types import flag_value, has_flag
-from rs2004.quests.food import quest_food
+from rs2004.quests.food import quest_food, food_allowance
 
 __all__ = ['WATCHTOWER_FOODS', 'food_names', 'edible_names', 'food_count', 'phase_items', 'retain_watchtower_loadout', 'clear_space', 'fit_supplies']
 
@@ -124,15 +124,14 @@ def retain_watchtower_loadout(snap, inventory, configured=None, reserve=2):
         slots += (1 if id == I.COINS.id or (gear.slot if gear is not None else None) == 'quiver' else qty)
         if (gear.slot if gear is not None else None):
             occupied.add(gear.slot)
-    food = min(8, max(0, 28 - slots - reserve))
+    food = food_allowance([Record({'id': id, 'name': names.get(id), 'count': count}) for id, count in ids.items()
+                           if (names.get(id) or '') in foods], min(8, max(0, 28 - slots - reserve)))
     keep_ids = []
     limits = []
     for id, count in ids.items():
         _v9 = names.get(id)
         edible = ((_v9 if _v9 is not None else '') in foods)
-        qty = (min(count, food) if edible else (retained.get(id) if retained.get(id) is not None else 0))
-        if edible:
-            food -= qty
+        qty = food.get(id, retained.get(id, 0))
         if qty > 0:
             keep_ids.append(id)
         if qty > 0 and qty < count:

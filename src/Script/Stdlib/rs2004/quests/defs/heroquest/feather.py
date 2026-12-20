@@ -17,6 +17,8 @@ from rs2004.quests.defs.trollstronghold.combat import fight
 from rs2004.quests.exec.primitives import talk_through
 from rs2004.quests.exec.prompts import settle_scene
 from rs2004.quests.food import FOOD_FLOAT
+from rs2004.quests.armour import armour_held, armour_worn, melee_armour_choice
+from rs2004.quests.weapons import best_banked, best_held
 from rs2004.quests._rune_legs import quest_rune_legs
 from rs2004.quests.prayer import potion_step
 from rs2004.traversal import traversal
@@ -67,11 +69,24 @@ def unequip_all(_log):
 
 
 def combat_kit_step(snap):
-    legs = quest_rune_legs(snap, 'Rune platelegs')
-    leg_item = Record({'id': legs.id, 'name': legs.name, 'qty': 1,
-                       'sources': COMBAT_KIT[1].sources,
-                       'alternative': 'Rune plateskirt' if legs.id == 1079 else 'Rune platelegs'})
-    return kit_step(snap, [COMBAT_KIT[0], leg_item, COMBAT_KIT[2]])
+    for slot in ['torso', 'legs', 'hat', 'lefthand']:
+        piece = melee_armour_choice(snap, slot)
+        if piece is None or armour_worn(snap, piece):
+            continue
+        if armour_held(snap, piece):
+            return Record({'kind': 'equip', 'item': piece.name})
+        return Record({'kind': 'withdraw', 'items': [{'name': piece.name, 'id': piece.id, 'qty': 1}]})
+    owned = best_held(snap) or best_banked(snap)
+    if owned:
+        if armour_worn(snap, owned):
+            return None
+        if armour_held(snap, owned):
+            return Record({'kind': 'equip', 'item': owned.name})
+        return Record({'kind': 'withdraw', 'items': [{'name': owned.name, 'id': owned.id, 'qty': 1}]})
+    if (snap.attack if snap.attack is not None else skills.level('attack')) < 40:
+        return kit_step(snap, [Record({'id': 1323, 'name': 'Iron scimitar', 'qty': 1,
+                                      'sources': [Record({'npc': 'Zeke', 'anchor': Tile(3288, 3190, 0), 'gp': 250})]})])
+    return kit_step(snap, [COMBAT_KIT[2]])
 
 
 def ice_queen():

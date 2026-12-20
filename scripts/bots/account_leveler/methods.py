@@ -1,6 +1,15 @@
 """Ported from rs2b0t's src/bot/scripts/AccountLeveler/methods.ts (MIT, see thirdparty/rs2b0t)."""
 
 from bots.account_leveler.record import Record
+from bots.account_leveler.thieving_recovery import pickpocket_plan
+from bots.gem_cutter import GEMS
+from bots.jive_crafting import JEWELLERY, sets_per_trip
+from bots.gathering.woodcut_kit import usable_carrier_names
+from bots.gathering.tick_manip import THREE_TICK_WOODCUT
+from bots.account_leveler.offers import supply_offer, purchase_budget
+from bots.account_leveler.shopping import SHOPPING_RESERVE
+from bots.account_leveler.combat_progression import combat_level
+from bots.roguespurse.logic import IDENTIFY_LEVEL, WALL_STAGE, FARE_FLOAT
 
 from rs2004.geometry import Tile
 
@@ -9,8 +18,54 @@ __all__ = ['quest_plan', 'method_for', 'producer']
 from bots.account_leveler.combat import combat_plan, food_for
 from bots.account_leveler.equipment import gathering_tool, melee_equipment
 from bots.account_leveler.locations import locate_method, members_ready
-from bots.account_leveler.catalog import FISH, FLETCHING, WOODS, POTIONS, can_source_wood, can_catch, consumable_batch, next_milestone, smith_product
+from bots.account_leveler.catalog import FISH, FLETCHING, WOODS, GATHER_WOODS, POTIONS, can_source_wood, can_catch, consumable_batch, next_milestone, smith_product
 from bots.account_leveler.types import stock_of, requirement_key
+def crafting_tool_available(s, name):
+    if stock_of(s, name) > 0:
+        return True
+    offer = supply_offer(name)
+    return offer is not None and name.lower() not in (s.unavailable_items or []) and stock_of(s, 'Coins') >= SHOPPING_RESERVE + purchase_budget(offer, 1)
+
+
+def jewellery_plan(s, objective):
+    choices = sorted(JEWELLERY, key=lambda jewel: jewel.xp, reverse=True)
+    jewel = ([candidate for candidate in choices if candidate.level <= s.levels.get('crafting') and (not candidate.gem or stock_of(s, candidate.gem) > 0) and crafting_tool_available(s, candidate.mould)] or [None])[0]
+    if jewel is None:
+        return None
+    bars = 1 if stock_of(s, 'Gold bar') else min(sets_per_trip(jewel), stock_of(s, 'Gold ore') or float('inf'))
+    needs = [tool(jewel.mould), banked('Gold bar', bars)] + ([banked(jewel.gem, 1)] if jewel.gem else [])
+    return activity(objective, 'craft-' + jewel.label.lower().replace(' ', '-'), 'JiveCrafting', Record({'product': jewel.label}), needs)
+
+
+def stocked_crafting(s, objective):
+    choices = sorted(GEMS, key=lambda gem: gem.xp, reverse=True)
+    gem = ([candidate for candidate in choices if candidate.level <= s.levels.get('crafting') and stock_of(s, 'Uncut ' + candidate.name) > 0] or [None])[0]
+    if gem and crafting_tool_available(s, 'Chisel'):
+        return activity(objective, 'cut-' + gem.key, 'GemCutter', Record({'gems': [gem.name]}), [tool('Chisel'), banked('Uncut ' + gem.name.lower(), 1)])
+    return jewellery_plan(s, objective) if stock_of(s, 'Gold bar') else None
+
+
+def can_train_rogues_purse(s, memory):
+    return s.levels.get('herblore') >= IDENTIFY_LEVEL and (s.quests.get('Jungle Potion') or (s.jungle_stage or 0) >= WALL_STAGE) and stock_of(s, 'Coins') >= FARE_FLOAT and not (memory.cooldowns.get('rogues-purse', 0) > s.now)
+
+
+def rogues_purse_plan(s, objective):
+    from rs2004.catalogs import HERBS
+    herb = ([candidate for candidate in HERBS if candidate.level <= s.levels.get('herblore') and stock_of(s, '#' + str(candidate.unid_id)) > 0] or [None])[0]
+    if herb:
+        raw = '#' + str(herb.unid_id)
+        count = stock_of(s, raw)
+        plan = activity(objective, 'clean-' + herb.name.lower().replace(' ', '-'), 'HerbCleaner', Record({'herbs': [herb.name]}), [banked(raw, count)])
+        plan.output = Record({'item': herb.name, 'count': stock_of(s, herb.name) + count})
+        return plan
+    food = ([name for name in ['Shark', 'Swordfish', 'Lobster', 'Salmon', 'Trout', 'Shrimps'] if stock_of(s, name) >= 5] or [None])[0]
+    plan = activity(objective, 'rogues-purse', 'RoguesPurse', Record({}), [Record({'item': 'Coins', 'count': FARE_FLOAT, 'carry': FARE_FLOAT})])
+    if food:
+        plan.food = food
+        plan.needs.append(Record({'item': food, 'count': 5, 'carry': 5}))
+    return plan
+
+
 def banked(item, count=28):
     return (Record({'item': item, 'count': count}))
 
@@ -154,19 +209,26 @@ def select_method(s, objective, memory, random):
         metal = ('Iron' if s.levels.get('smithing') >= 15 and (s.levels.get('mining') >= 30 or stock_of(s, 'Iron ore') >= 28 or stock_of(s, 'Iron bar') >= 14) else 'Bronze')
         return (activity(objective, f'smith-{metal.lower()}', 'SmithingBot', Record({'bar': metal, 'product': smith_product(s.levels.get('smithing'), metal)}), [tool('Hammer'), banked(f'{metal} bar', 14)]) if stock_of(s, f'{metal} bar') >= 14 else smelt_plan(objective, metal))
     elif objective == 'crafting':
-        hide = 'Green dragon leather' if s.levels.get('crafting') >= 63 and stock_of(s, '#1745') >= 24 else ('Hard leather' if s.levels.get('crafting') >= 60 and (stock_of(s, 'Hard leather') >= 26 or stock_of(s, 'Cow hide') >= 26) else None)
-        if hide:
-            thread = consumable_batch(s, [Record({'item': 'Thread', 'count': 1})], 100)[0]
-            return activity(objective, 'craft-' + hide.lower().replace(' ', '-'), 'LeatherCrafter', Record({'leather_type': hide, 'thread_per_trip': thread.carry}), [tool('Needle'), thread, Record({'item': hide, 'id': 1745 if hide == 'Green dragon leather' else 1743, 'count': 26 if hide == 'Hard leather' else 24})])
-        thread = (consumable_batch(s, [Record({'item': 'Thread', 'count': 1})], 100) or [None])[0]
-        if s.levels.get('crafting') < 10 or stock_of(s, 'Leather') >= 26:
-            _merged5 = {}
-            for _k, _v in (activity(objective, 'craft-soft-leather', 'LeatherCrafter', Record({'leather_type': 'Leather', 'thread_per_trip': thread.carry}), [tool('Needle'), thread, banked('Leather', 26)])._fields if isinstance(activity(objective, 'craft-soft-leather', 'LeatherCrafter', Record({'leather_type': 'Leather', 'thread_per_trip': thread.carry}), [tool('Needle'), thread, banked('Leather', 26)]), Record) else activity(objective, 'craft-soft-leather', 'LeatherCrafter', Record({'leather_type': 'Leather', 'thread_per_trip': thread.carry}), [tool('Needle'), thread, banked('Leather', 26)])).items():
-                _merged5[_k] = _v
-            for _k, _v in (((Record({'prerequisite_levels': Record({'crafting': min(10, s.target)})}) if s.levels.get('crafting') < 10 else Record({})))._fields if isinstance(((Record({'prerequisite_levels': Record({'crafting': min(10, s.target)})}) if s.levels.get('crafting') < 10 else Record({}))), Record) else ((Record({'prerequisite_levels': Record({'crafting': min(10, s.target)})}) if s.levels.get('crafting') < 10 else Record({})))).items():
-                _merged5[_k] = _v
-            return Record(_merged5)
-        return with_food(s, activity(objective, 'pick-and-spin-flax', 'FlaxAIO', Record({'picking': True, 'spinning': True})))
+        stocked = stocked_crafting(s, objective)
+        if stocked:
+            return stocked
+        level = s.levels.get('crafting')
+        can_tan = max(stock_of(s, 'Cowhide'), stock_of(s, 'Cow hide')) >= 26 and stock_of(s, 'Coins') >= 100
+        soft_ready = stock_of(s, 'Leather') >= 26
+        if 10 <= level < 28 and not soft_ready and not can_tan:
+            return activity(objective, 'pick-and-spin-flax', 'FlaxAIO', Record({'picking': True, 'spinning': True}))
+        thread = consumable_batch(s, [Record({'item': 'Thread', 'count': 1})], 100)[0]
+        hide = 'Green dragon leather' if level >= 63 and max(stock_of(s, 'Green dragon leather'), stock_of(s, '#1745')) >= 24 else ('Hard leather' if level >= 28 and (stock_of(s, 'Hard leather') >= 26 or can_tan or not soft_ready) else 'Leather')
+        market = s.market_item(banked(hide, 26)) if callable(s.market_item) else None
+        if combat_level(s.levels) >= 60 and not can_tan and hide != 'Green dragon leather' and stock_of(s, hide) < 26 and market is None:
+            jewellery = jewellery_plan(s, objective)
+            if jewellery:
+                return jewellery
+        id = 'craft-soft-leather' if hide == 'Leather' else 'craft-' + hide.lower().replace(' ', '-')
+        plan = activity(objective, id, 'LeatherCrafter', Record({'leather_type': hide, 'thread_per_trip': thread.carry}), [tool('Needle'), thread, banked(hide, 24 if hide == 'Green dragon leather' else 26)])
+        if level < 10:
+            plan.prerequisite_levels = Record({'crafting': min(10, s.target)})
+        return plan
     elif objective == 'agility':
         if s.levels.get('agility') >= 15 and s.wilderness:
             food = food_for(s)
@@ -196,38 +258,7 @@ def select_method(s, objective, memory, random):
             return Record(_merged6)
         return with_food(s, activity(objective, 'gnome-course', 'GnomeCourse', Record({})))
     elif objective == 'thieving':
-        food = food_for(s)
-        farmer = s.levels.get('thieving') >= 10
-        _merged7 = {}
-        for _k, _v in (activity(objective, ('pickpocket-farmers' if farmer else 'pickpocket-men'), 'Thiever', Record({
-            'target': ('Farmer' if farmer else 'Man'),
-            'action': 'Pickpocket',
-            'banking': 'Auto',
-            'food': food,
-            'food_withdraw': 12,
-            'suicide': False,
-            'loadout': '',
-        }), [Record({'item': food, 'count': 24, 'carry': 12})])._fields if isinstance(activity(objective, ('pickpocket-farmers' if farmer else 'pickpocket-men'), 'Thiever', Record({
-            'target': ('Farmer' if farmer else 'Man'),
-            'action': 'Pickpocket',
-            'banking': 'Auto',
-            'food': food,
-            'food_withdraw': 12,
-            'suicide': False,
-            'loadout': '',
-        }), [Record({'item': food, 'count': 24, 'carry': 12})]), Record) else activity(objective, ('pickpocket-farmers' if farmer else 'pickpocket-men'), 'Thiever', Record({
-            'target': ('Farmer' if farmer else 'Man'),
-            'action': 'Pickpocket',
-            'banking': 'Auto',
-            'food': food,
-            'food_withdraw': 12,
-            'suicide': False,
-            'loadout': '',
-        }), [Record({'item': food, 'count': 24, 'carry': 12})])).items():
-            _merged7[_k] = _v
-        for _k, _v in {'travel': (Tile(2645, 3367, 0) if farmer else Tile(3221, 3219, 0)), 'food': food}.items():
-            _merged7[_k] = _v
-        return Record(_merged7)
+        return pickpocket_plan(s, objective)
     elif objective == 'herblore':
         if not s.quests.get('Druidic Ritual'):
             if s.allow_quests == False:
@@ -237,6 +268,8 @@ def select_method(s, objective, memory, random):
                 return prerequisite_combat(s, objective, memory, random, levels)
             return quest_plan(s, objective, 'druid', 'Druidic Ritual')
         _v9 = ([p for p in list(reversed(POTIONS)) if s.levels.get('herblore') >= p.level and stock_of(s, p.herb) >= 14 and stock_of(s, p.secondary) >= 14] or [None])[0]
+        if (_v9 is None or stock_of(s, 'Vial of water') < 14) and can_train_rogues_purse(s, memory):
+            return rogues_purse_plan(s, objective)
         recipe = (_v9 if _v9 is not None else POTIONS[0])
         return activity(objective, f"make-{recipe.herb.lower().replace(' ', '-')}-potions", 'PotionMaker', Record({'herb': recipe.herb, 'secondary': recipe.secondary}), [banked(recipe.herb, 14), banked('Vial of water', 14), banked(recipe.secondary, 14)])
     elif objective == 'runecraft':
@@ -269,7 +302,7 @@ def with_food(s, plan):
 def method_for(s, objective, memory, random):
     selected = select_method(s, objective, memory, random)
     plan = (locate_method(s, selected, memory, random) if selected else None)
-    next_ = next_milestone(s, objective)
+    next_ = s.target if plan and plan.script == 'RoguesPurse' else next_milestone(s, objective)
     if plan is None:
         return None
     _merged11 = {}
@@ -309,13 +342,29 @@ def cook_plan(s, objective, requested=None):
 
 
 def logs_plan(s, objective, requested=None):
-    wood = (([w for w in WOODS if w.item.lower() == requested.lower()] or [None])[0] if requested else ([w for w in list(reversed(WOODS)) if s.levels.get('woodcutting') >= w.level] or [None])[0])
-    _merged14 = {}
-    for _k, _v in (gather_settings._fields if isinstance(gather_settings, Record) else gather_settings).items():
-        _merged14[_k] = _v
-    for _k, _v in {'tree_name': wood.tree, 'location': wood.location, 'burn_mode': 'Off'}.items():
-        _merged14[_k] = _v
-    return activity(objective, f"gather-{wood.item.lower().replace(' ', '-')}", 'Woodcutter', Record(_merged14), [gathering_tool(s, 'axe')])
+    wood = ([candidate for candidate in GATHER_WOODS if candidate.item.lower() == requested.lower()] or [None])[0] if requested else ([candidate for candidate in reversed(WOODS) if candidate.level <= 30 and s.levels.get('woodcutting') >= candidate.level] or [None])[0]
+    axe = gathering_tool(s, 'axe')
+    knife = tool('Knife')
+
+    def price(need):
+        if stock_of(s, requirement_key(need)) > 0:
+            return 0
+        offer = supply_offer(need.item)
+        return purchase_budget(offer, 1) if offer else float('inf')
+
+    tick_chop = stock_of(s, 'Knife') > 0 or stock_of(s, 'Coins') >= SHOPPING_RESERVE + price(axe) + price(knife)
+    needs = [axe]
+    if tick_chop:
+        needs.append(knife)
+        carrier = ([name for name in usable_carrier_names(wood.tree, s.levels.get('fletching', 1)) if stock_of(s, name) > 0] or [None])[0]
+        if carrier:
+            needs.append(tool(carrier))
+    settings = Record({key: value for key, value in gather_settings.items()})
+    settings.tree_name = wood.tree
+    settings.location = wood.location
+    settings.burn_mode = 'Off'
+    settings.tick_manip = THREE_TICK_WOODCUT if tick_chop else 'Off'
+    return activity(objective, 'gather-' + wood.item.lower().replace(' ', '-'), 'Woodcutter', settings, needs)
 
 
 def ore_plan(s, objective, ore):
@@ -352,26 +401,42 @@ def producer(s, objective, need, memory, random):
             plan.output = Record({'item': need.item, 'id': recipe.output_id, 'count': need.count})
             return plan
     _case16 = need.item.lower()
-    if _case16 == 'law talisman':
+    if _case16 == 'flax':
+        from bots.account_leveler.economy import flax_plan
+        plan = flax_plan() if stock_of(s, 'Coins') >= 200 else None
+        if plan:
+            plan.objective = objective
+    elif _case16 == 'feather':
+        from bots.account_leveler.economy import feather_plan
+        plan = feather_plan(s, memory, random)
+        if plan:
+            plan.objective = objective
+    elif _case16 == 'law talisman':
         from bots.account_leveler.rune_training import law_talisman
         return law_talisman(s, objective, memory, random)
-    if _case16 in ['air rune', 'water rune', 'earth rune', 'fire rune', 'cosmic rune', 'nature rune', 'law rune']:
+    elif _case16 in ['air rune', 'water rune', 'earth rune', 'fire rune', 'cosmic rune', 'nature rune', 'law rune']:
         from bots.account_leveler.rune_training import rune_plan
         plan = rune_plan(s, objective, need.item, memory)
     elif _case16 == 'chaos rune':
         from bots.account_leveler.runes import can_steal_chaos
         if not can_steal_chaos(s):
             return None
-        food = food_for(s)
-        plan = activity(objective, 'pickpocket-paladins', 'Thiever', Record({'target': 'Paladin', 'action': 'Pickpocket', 'banking': 'Auto', 'food': food, 'food_withdraw': 12, 'suicide': False, 'loadout': ''}), [Record({'item': food, 'count': 24, 'carry': 12})])
-        plan['food'] = food
+        plan = pickpocket_plan(s, objective, 'Paladin')
+        plan.needs.append(Record({'item': 'Coins', 'count': 200, 'carry': 200}))
     elif _case16 in ['shrimps', 'trout', 'salmon', 'lobster', 'shark']:
         plan = (cook_plan(s, objective, need.item) if s.levels.get('cooking') >= ([f for f in FISH if f.food.lower() == need.item.lower()] or [None])[0].cooking else None)
     elif _case16 in ['raw shrimps', 'raw trout', 'raw salmon', 'raw lobster', 'raw shark']:
         fish = ([f for f in FISH if f'raw {f.food.lower()}' == need.item.lower()] or [None])[0]
         plan = (fish_plan(s, objective, need.item) if s.levels.get('fishing') >= fish.level else None)
-    elif _case16 in ['logs', 'oak logs', 'willow logs', 'maple logs', 'yew logs']:
-        plan = (logs_plan(s, objective, need.item) if s.levels.get('woodcutting') >= ([w for w in WOODS if w.item.lower() == need.item.lower()] or [None])[0].level else None)
+    elif _case16 in ['logs', 'oak logs', 'willow logs', 'maple logs', 'yew logs', 'magic logs']:
+        plan = (logs_plan(s, objective, need.item) if s.levels.get('woodcutting') >= ([w for w in GATHER_WOODS if w.item.lower() == need.item.lower()] or [None])[0].level else None)
+    elif _case16 == 'gold ore':
+        plan = ore_plan(s, objective, 'Gold') if s.levels.get('mining') >= 40 and stock_of(s, 'Coins') >= 200 else None
+    elif _case16 == 'gold bar':
+        plan = activity(objective, 'smelt-gold', 'SmelterBot', Record({'bar': 'Gold'}), [banked('Gold ore', max(1, need.count - stock_of(s, 'Gold bar')))]) if s.levels.get('smithing') >= 40 else None
+    elif _case16 in ['mithril ore', 'adamantite ore', 'runite ore']:
+        ore, level = {'mithril ore': ('Mithril', 55), 'adamantite ore': ('Adamantite', 70), 'runite ore': ('Runite', 85)}[_case16]
+        plan = ore_plan(s, objective, ore) if s.levels.get('mining') >= level else None
     elif _case16 == 'copper ore':
         plan = ore_plan(s, objective, 'Copper')
     elif _case16 == 'tin ore':

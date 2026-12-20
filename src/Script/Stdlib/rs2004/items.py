@@ -2,6 +2,7 @@
 api/equipment/Equipment.ts (MIT, see thirdparty/rs2b0t)."""
 
 import _core
+from rs2004.scene_walk_guard import interaction_allowed
 from rs2004 import execution
 from rs2004.entities import GroundItem, Loc, Npc, Player, op_index, present_ops
 
@@ -46,6 +47,8 @@ class InvItem:
         """Uses the item on another item, an NPC, a player, scenery or a ground item."""
         if isinstance(target, InvItem):
             return _core.use_item_on_item(self, target)
+        if isinstance(target, (Npc, Player, Loc, GroundItem)) and not interaction_allowed(target):
+            return False
         if isinstance(target, Npc):
             return _core.use_item_on_npc(self, target)
         if isinstance(target, Player):

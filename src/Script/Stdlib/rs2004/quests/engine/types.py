@@ -62,7 +62,7 @@ class QuestSnapshot:
     tile, prayer, levels, free slots and combat xp. no_progress counts the steps since anything changed."""
 
     FIELDS = [
-        'journal', 'inv', 'inv_ids', 'worn', 'worn_ids', 'no_progress', 'bank_coins', 'stage', 'progress', 'bank', 'bank_ids',
+        'journal', 'inv', 'inv_ids', 'worn', 'worn_ids', 'no_progress', 'bank_coins', 'stage', 'progress', 'bank', 'bank_ids', 'mining',
         'bank_known', 'tile', 'prayer', 'attack', 'ranged', 'magic', 'free_slots', 'combat_xp', 'combat_level', 'defence', 'strength', 'hitpoints', 'prayer_level',
     ]
 
@@ -76,7 +76,8 @@ class QuestSnapshot:
     def __init__(self, journal='unknown', inv=None, inv_ids=None, worn=None, worn_ids=None, no_progress=0, bank_coins=0,
                  stage=None, progress=None, bank=None, bank_ids=None, bank_known=None, tile=None, prayer=None, attack=None,
                  ranged=None, magic=None, free_slots=None, combat_xp=None,
-                 defence=None, strength=None, hitpoints=None, prayer_level=None, combat_level=None):
+                 defence=None, strength=None, hitpoints=None, prayer_level=None, combat_level=None, mining=None):
+        self.mining = mining
         self.combat_level = combat_level
         self.defence = defence
         self.strength = strength
@@ -170,7 +171,8 @@ class QuestModule:
     def __init__(self, record=None, decide=None, on_start=None, hops=None, bank=None, grind=None, food=None, gather=None,
                  tools=None, exit=None, owns_inventory=False, food_ready=None, read_stage=None, read_progress=None,
                  sustain=None, pray=None, coin_float=None, warn_readiness=None, observe=None, resume_at=None, recover=None,
-                 auto_retaliate=None, spent=None, keep_from_drop=None, food_again=None, max_near_deaths=None, tool_ids=None, pockets=None):
+                 auto_retaliate=None, spent=None, keep_from_drop=None, food_again=None, max_near_deaths=None, tool_ids=None, pockets=None, travel_area=None):
+        self.travel_area = travel_area
         self.pockets = pockets
         self.tool_ids = tool_ids
         self.spent = spent

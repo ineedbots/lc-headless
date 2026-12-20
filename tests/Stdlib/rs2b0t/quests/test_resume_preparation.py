@@ -111,7 +111,7 @@ def _fn3():
     def _fn10():
         inventory = [item(333, 'Trout', 8), item(379, 'Lobster', 20)]
         module = module_for('imp', Record({'sustain': Record({'foods': ['Lobster'], 'eat_below_hp': 0.5})}))
-        expect(resume_preparation(module, snap(), inventory, 'Trout')).to_equal(Record({'keep_ids': [333, 379], 'caps': [Record({'id': 379, 'qty': 0})]}))
+        expect(resume_preparation(module, snap(), inventory, 'Trout')).to_equal(Record({'keep_ids': [333, 379], 'caps': [Record({'id': 333, 'qty': 0}), Record({'id': 379, 'qty': 8})]}))
     test('limits mixed survival food to a shared allowance', _fn10)
 
     def _fn11():

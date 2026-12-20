@@ -255,8 +255,9 @@ def _fn1():
     # Why: hobgoblins are aggressive, so a bot that stops fighting with nothing to eat dies where it stands.
     def _fn38():
         step = decide(snap(IKOV_STAGE.SPOKEN_WINELDA, inv=[[IKOV_OBJ.PENDANT_LUCIEN, 1]], bank_coins=0))
-        expect(label(step)).to_be('custom:leave the hobgoblin camp')
-    test('no food anywhere leaves the camp rather than fighting on', _fn38)
+        expect(step.kind).to_be('wait')
+        expect(step.prepare_items[0].item).to_be('Lobster')
+    test('no food away from the camp requests preparation', _fn38)
 
     # Why: twenty unstackable roots plus coins and food fill the pack, so the withdraw cannot land on a pack still holding the dungeon kit.
     def _fn39():

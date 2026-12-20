@@ -153,7 +153,7 @@ def hand_in_fingernails(log):
 
 # Why: the wizard's part bits are a server-only varp and the journal never lists them, so after a death has taken
 # the parts the bot learns which he lacks by offering a replacement; "I already have that part" leaves it in the pack.
-relic_state = Record({'refused': set(), 'asked': set()})
+relic_state = Record({'refused': set(), 'asked': set(), 'submitted': set(), 'needs_parts': False})
 
 
 def wizard_has_part():
@@ -175,10 +175,12 @@ def give_relic_part(id, log):
     # Why: the player's "I had this given to me..." comes first, so the boxes are clicked on while watching for his reply.
     for i in range(20):
         if all([item.id != id for item in inventory.items()]):
+            relic_state.submitted.add(id)
             _result23 = yield from drive_dialog([], log)
             return _result23
         if wizard_has_part():
             relic_state.refused.add(id)
+            relic_state.submitted.add(id)
             log(f'the wizard already holds relic part {id}')
             yield from drive_dialog([], log)
             return True
@@ -258,3 +260,32 @@ def read_spell_scroll(log):
         yield from execution.delay_ticks(1)
     log('memorised the Watchtower Teleport scroll')
     return True
+
+
+
+def reset_relic_recovery():
+    relic_state.refused.clear()
+    relic_state.asked.clear()
+    relic_state.submitted.clear()
+    relic_state.needs_parts = False
+
+
+def recover_relic(log):
+    from rs2004.quests.exec.prompts import drive_boxes, clear_boxes
+    climbed = yield from climb_to_wizard(WATCHTOWER_STAGE.MADE_RELIC, log)
+    if not climbed:
+        return None
+    opened = yield from reach.npc_dialog(WT_NPC.WIZARD, WT_TILE.WIZARD_FLOOR, log=log)
+    if opened != 'done':
+        return None
+
+    def answered():
+        return inventory.count_by_id(WT_ITEM.OGRE_RELIC.id) > 0 or 'have to go back to them' in ' '.join(chat_dialog.texts()).lower()
+
+    found = yield from drive_boxes(answered, 25000,
+                                  ['I have lost the relic you gave me.', 'I have lost something the ogres gave to me.'], log)
+    if not found:
+        return None
+    result = 'relic' if inventory.count_by_id(WT_ITEM.OGRE_RELIC.id) > 0 else 'parts'
+    yield from clear_boxes()
+    return result

@@ -127,8 +127,7 @@ def decide(snap):
         return (_v10 if _v10 is not None else guarded_talk(EADGAR_TALK))
     elif stage == EADGAR_STAGE.NEEDS_PARROT:
         _v11 = prep()
-        _v12 = (_v11 if _v11 is not None else source_axe(snap))
-        _v13 = (_v12 if _v12 is not None else source_parrot(snap))
+        _v13 = (_v11 if _v11 is not None else source_parrot(snap))
         return (_v13 if _v13 is not None else guarded_talk(EADGAR_TALK))
     elif stage == EADGAR_STAGE.EXPLAINED_PLAN:
         _v14 = prep()
@@ -202,6 +201,7 @@ eadgar = QuestModule(**{
     'tools': [ER_ITEM.get(key).name.lower() for key in ER_ITEM.keys()] + [name.lower() for name in food_names()],
     'owns_inventory': True,
     'read_progress': read_eadgar_progress,
+    'travel_area': eadgar_zone,
     'sustain': Record({'foods': food_names(), 'eat_below_hp': 0.7}),
     'warn_readiness': warn_eadgar_readiness,
     'observe': observe,

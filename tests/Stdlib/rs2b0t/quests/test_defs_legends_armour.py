@@ -38,7 +38,9 @@ def rune_skipped():
 
 def worn_lower_kept():
     spy_on(skills, 'level', returns=70)
-    expect(dress_for_combat(snap({1113: 1}, None, set([1333, 1111, 1073, 1161, 1199])))).to_be_null()
+    step = dress_for_combat(snap({1113: 1}, None, set([1333, 1111, 1073, 1161, 1199])))
+    expect(step.kind).to_be('withdraw')
+    expect(step.items[0]['id']).to_be(1113)
 
 
 def carried_lower_equipped():
@@ -94,7 +96,7 @@ def names_no_bank():
 
 test('withdraws lower armor when Rune is not owned', lower_armour_withdrawn)
 test('skips banked Rune when Defence is insufficient', rune_skipped)
-test('keeps already worn lower armor rather than withdrawing Rune', worn_lower_kept)
+test('upgrades worn lower armour to banked Rune', worn_lower_kept)
 test('equips carried lower armor without scanning the bank', carried_lower_equipped)
 test('keeps withdrawn lower armor through the junk deposit', lower_armour_not_junk)
 test('waits when no protective body is owned', no_body_waits)

@@ -3,7 +3,11 @@
 from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
-from rs2004.entities import locs
+import math
+from rs2004.entities import locs, npcs
+from rs2004.game import game, direct_navigator
+from rs2004.execution import event_signal
+from rs2004.quests.defs.eadgar.patrols import safe_run, storeroom_legs
 from rs2004.items import inventory
 from rs2004.quests.defs.eadgar.areas import ER_ITEM, ER_LOC, ER_TILE
 from rs2004.quests.exec.prompts import prompt_loc, settle_scene
@@ -60,25 +64,58 @@ def unlock_storeroom(log):
     return _result4
 
 
-# Why: 8 guards patrol the crate maze and each knock costs up to 6 hitpoints and a teleport back to the antechamber, so the walk in is expected to fail several times.
+def guard_tiles(ids):
+    return {npc.id: npc.network_tile() for npc in npcs.all() if npc.id in ids}
+
+
 def take_goutweed(log):
-    """Search the Goutweed Crate, riding out the patrol knockouts."""
-    for attempt in range(12):
-        if held_id(ER_ITEM.GOUTWEED.id) > 0:
-            return True
-        got = yield from prompt_loc(Record({
-            'name': 'Goutweed Crate',
-            'op': 'Search',
-            'near': ER_TILE.GOUTWEED_CRATE,
-            'id': ER_LOC.GOUTWEED_CRATE,
-            'within': 6,
-            'expect': lambda: held_id(ER_ITEM.GOUTWEED.id) > 0,
-        }), log)
-        if got:
-            return True
-        log(f'knocked back from the goutweed crate (attempt {attempt + 1}/12)')
-        yield from execution.delay_ticks(3)
-    return False
+    """Cross one leg in a verified patrol window, then search from beside the crate."""
+    if held_id(ER_ITEM.GOUTWEED.id) > 0:
+        return True
+    here = game.tile()
+    if here is None:
+        return False
+    if storeroom_legs[2].tiles[-1].equals(here):
+        crate = locs.query().where(lambda loc: loc.id == ER_LOC.GOUTWEED_CRATE and ER_TILE.GOUTWEED_CRATE.equals(loc.tile())).action('Search').nearest()
+        if not crate or not crate.interact('Search'):
+            return False
+        found = yield from execution.delay_until_ticks(lambda: held_id(ER_ITEM.GOUTWEED.id) > 0, 8)
+        return found
+    for leg in storeroom_legs:
+        offsets = [index for index, tile in enumerate(leg.tiles) if tile.equals(here)]
+        if not offsets or offsets[0] == len(leg.tiles) - 1:
+            continue
+        remaining = leg.tiles[offsets[0]:]
+        target = remaining[-1]
+        ticks = math.ceil((len(remaining) - 1) / 2)
+        log(f'waiting for a patrol window to {target}')
+        ready = yield from execution.delay_until_ticks(lambda: game.energy() >= 2 * ticks or event_signal.pending(), 180)
+        if not ready or event_signal.pending():
+            return False
+        if not game.run_enabled():
+            if not game.set_run(True):
+                return False
+            enabled = yield from execution.delay_until_ticks(lambda: game.run_enabled(), 5)
+            if not enabled:
+                return False
+        previous = guard_tiles(leg.guards)
+        for wait in range(120):
+            yield from execution.delay_ticks(1)
+            at = game.tile()
+            if at is None or not remaining[0].equals(at) or event_signal.pending() or not game.run_enabled():
+                return False
+            current = guard_tiles(leg.guards)
+            if safe_run(leg.guards, remaining, previous, current):
+                log(f'running to {target}')
+                if not direct_navigator.walk(target, run=True):
+                    return False
+                arrived = yield from execution.delay_until_ticks(lambda: game.tile() is not None and target.equals(game.tile()), ticks + 4)
+                return arrived
+            previous = current
+        log('no safe crossing observed during the patrol watch')
+        return False
+    reached = yield from traversal.walk_resilient(storeroom_legs[0].tiles[0], radius=0, attempts=3, timeout_ms=240000, log=log)
+    return reached
 
 
 def retrieve_parrot(log):

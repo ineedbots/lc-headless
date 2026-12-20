@@ -1,5 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/regicide/bomb.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.catalogs.item_name import item_name
+
 import _core
 from rs2004 import execution
 from rs2004.catalogs.record import Record
@@ -39,7 +41,7 @@ def use_held_on_loc(item_id, loc_ids, expect, log):
     target = reachable_loc(loc_ids)
     item = ([entry for entry in inventory.items() if entry.id == item_id] or [None])[0]
     if not target or not item:
-        log(f'nothing to use {item_id} on within reach')
+        log(f'nothing to use {item_name(item_id)} on within reach')
         return False
     mark = game_messages.mark()
     if not (item.use_on(target)):
@@ -51,7 +53,7 @@ def use_held_on_loc(item_id, loc_ids, expect, log):
     said = ' / '.join([m.text for m in game_messages.since(mark)][-2:])
     at = target.tile()
     me = game.tile()
-    log(f"using {item_id} on {target.id}@({at.x},{at.z}) from ({(me.x if me is not None else None)},{(me.z if me is not None else None)}) changed nothing{(f' — it said: {said}' if said else '')}")
+    log(f"using {item_name(item_id)} on {target.id}@({at.x},{at.z}) from ({(me.x if me is not None else None)},{(me.z if me is not None else None)}) changed nothing{(f' — it said: {said}' if said else '')}")
     return False
 
 

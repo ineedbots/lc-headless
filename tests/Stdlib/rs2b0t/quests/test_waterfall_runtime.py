@@ -568,7 +568,7 @@ def heals():
 
     def eat():
         world.hp += 2
-    world.hold(wf.FOODS[0], interact=lambda op: eat() or True)
+    world.hold(wf.travel_foods()[0], interact=lambda op: eat() or True)
     expect(run_wait(wf.heal_to_full(world.log, 'test'))).to_be(True)
     expect(world.hp).to_be(10)
     world.hp = 6
@@ -971,7 +971,7 @@ def cake_fallback(mode):
         def cakes(abort, set_status, log, fill_to=None):
             expect(abort()).to_be(False)
             expect(fill_to).to_be(wf.FOOD_TARGET)
-            world.hold(wf.FOODS[0], count=8)
+            world.hold(wf.travel_foods()[0], count=8)
             return 'stocked'
             yield
         spy_on(wf, 'steal_cakes', impl=cakes)
@@ -992,9 +992,10 @@ for mode in ['stocked', 'training', 'training-failed', 'walk-failed', 'event', '
 
 
 def cake_helper_runtime():
+    stub(wf.quest_food, name='Cake')
     import rs2004.catalogs.thieving as thieving
     world = Falls()
-    world.hold(wf.FOODS[0], count=wf.FOOD_TARGET)
+    world.hold(wf.travel_foods()[0], count=wf.FOOD_TARGET)
     spy_on(wf.game, 'in_combat', returns=False)
     spy_on(wf.event_signal, 'pending', returns=False)
     spy_on(thieving, '_listen', returns=None)

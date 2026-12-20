@@ -30,15 +30,18 @@ QUEST_ORDER = [
     'squire',
     'arthur',
 ]
-DRAGON_CAMPS = ['prayer-green-dragons', 'prayer-blue-dragons']
+DRAGON_CAMPS = ['prayer-green-dragons', 'prayer-blue-dragons', 'prayer-red-dragons']
+ADULT_DRAGONS = [Record({'id': 'prayer-red-dragons', 'target': 'Red dragon', 'hide': 1749, 'supply_tier': 3}),
+                Record({'id': 'prayer-blue-dragons', 'target': 'Blue dragon', 'hide': 1751, 'supply_tier': 2}),
+                Record({'id': 'prayer-green-dragons', 'target': 'Green dragon', 'hide': 1753, 'supply_tier': -1})]
 
 
-def dragon_ready(s):
-    return all([s.levels.get(skill) >= 40 for skill in ['attack', 'strength', 'defence', 'hitpoints']])
+def dragon_ready(s, minimum=40):
+    return all([s.levels.get(skill) >= minimum for skill in ['attack', 'strength', 'defence', 'hitpoints']])
 
 
 def dragon_food_levels(s):
-    return (Record({}) if stock_of(s, 'Lobster') >= 40 else Record({'fishing': 40, 'cooking': 40}))
+    return (Record({}) if stock_of(s, 'Lobster') >= 40 or stock_of(s, 'Shark') >= 40 else Record({'fishing': 40, 'cooking': 40}))
 
 
 def dragon_planks(s):
@@ -66,45 +69,73 @@ def dragon_supply_levels(s):
     return Record(_merged4)
 
 
-def dragon_prayer(s, memory, random):
+def dragon_prayer(s, memory, random, purpose='prayer', camp_id=None):
+    from bots.account_leveler.crowding import spot_crowded
+    from bots.greendragon.armour import armour_groups
+    from rs2004.tabs import dragon_melee_style
     if not dragon_ready(s) or stock_of(s, 'Dragonfire shield') < 1:
         return None
-    candidates = [id for id in DRAGON_CAMPS if (id != DRAGON_CAMPS[0] or s.wilderness) and ((memory.cooldowns.get(id) if memory.cooldowns.get(id) is not None else 0)) <= s.now]
-    fresh = [id for id in candidates if not (id in memory.recent[-3:])]
-    choices = (fresh if len(fresh) else candidates)
-    if not len(choices):
+    stands = [Tile(3096, 3814, 0), Tile(2897, 9799, 0), Tile(3216, 3820, 0)]
+    red_armour = []
+    for group in armour_groups(s.levels.get('defence'), bool(s.quests.get('Dragon Slayer'))):
+        owned = ([piece for piece in group.candidates if stock_of(s, piece.name) > 0] or [None])[0]
+        if owned:
+            red_armour.append(Record({'item': owned.name, 'id': owned.id, 'count': 1, 'carry': 1, 'equip': True}))
+    candidates = []
+    for index, candidate in enumerate(DRAGON_CAMPS):
+        if camp_id and candidate != camp_id:
+            continue
+        if index != 1 and not s.wilderness:
+            continue
+        if index == 2 and (not dragon_ready(s, 70) or len(red_armour) != 3):
+            continue
+        if memory.cooldowns.get(candidate, 0) > s.now or spot_crowded(stands[index], memory, s.now):
+            continue
+        candidates.append(candidate)
+    fresh = [candidate for candidate in candidates if candidate not in memory.recent[-3:]]
+    choices = fresh or candidates
+    if not choices:
         return None
-    id = choices[min(len(choices) - 1, math.floor(max(0, random()) * len(choices)))]
-    green = id == DRAGON_CAMPS[0]
+    chosen = choices[min(len(choices) - 1, math.floor(max(0, random()) * len(choices)))]
+    green = chosen == DRAGON_CAMPS[0]
+    red = chosen == DRAGON_CAMPS[2]
+    wild = green or red
+    target = 'Red dragon' if red else ('Green dragon' if green else 'Blue dragon')
     gear = melee_equipment(s, False)
+    if red:
+        gear = [gear[0]] + red_armour
     weapon = gear[0].item
-    _merged5 = {}
-    for _k, _v in {
+    food = 'Shark' if stock_of(s, 'Shark') >= 40 else 'Lobster'
+    food_withdraw = min(20, 28 - len(gear) - 2)
+    settings = {
         'combat_style': 'melee',
-        'melee_style': 'strength',
+        'melee_style': dragon_melee_style('strength', weapon, [target]),
         'weapon': weapon,
         'loadout': '',
-        'food': 'Lobster',
-        'food_withdraw': 20,
+        'food': food,
+        'food_withdraw': food_withdraw,
         'use_potions': False,
         'use_special': True,
-        'bury_bones': True,
+        'bury_bones': purpose == 'prayer',
         'solve_clues': False,
         'bank_common_junk': False,
-        'loot': ['Dragon bones', 'Dragonhide'] + [item for item in DROP_DB['Green dragon' if green else 'Blue dragon'] if item in SECONDARY_LOOT],
-    }.items():
-        _merged5[_k] = _v
-    for _k, _v in (((Record({'escape': 'Flee to bank'}) if green else Record({'site': 'taverley-blue', 'leave_via': 'walk'})))._fields if isinstance(((Record({'escape': 'Flee to bank'}) if green else Record({'site': 'taverley-blue', 'leave_via': 'walk'}))), Record) else ((Record({'escape': 'Flee to bank'}) if green else Record({'site': 'taverley-blue', 'leave_via': 'walk'})))).items():
-        _merged5[_k] = _v
+        'loot': ['Dragon bones', 'Dragonhide'] + [item for item in DROP_DB[target] if item in SECONDARY_LOOT],
+    }
+    if wild:
+        settings['escape'] = 'Flee to bank'
+        settings['target'] = target
+    else:
+        settings['site'] = 'taverley-blue'
+        settings['leave_via'] = 'walk'
     return Record({
-        'id': id,
-        'objective': 'prayer',
-        'label': f"{('Green' if green else 'Blue')} dragons for Prayer",
-        'script': ('GreenDragon' if green else 'JiveDragons'),
+        'id': chosen,
+        'objective': 'prayer' if purpose == 'prayer' else 'economy',
+        'label': target + ('s for Prayer' if purpose == 'prayer' else ' hides and bones'),
+        'script': 'GreenDragon' if wild else 'JiveDragons',
         'combat': True,
-        'wilderness': green,
-        'food': 'Lobster',
-        'travel': (Tile(3094, 3493, 0) if green else Tile(2946, 3368, 0)),
-        'needs': list(gear) + [Record({'item': 'Dragonfire shield', 'count': 1, 'carry': 1, 'equip': True}), Record({'item': 'Lobster', 'count': 40, 'carry': 20}), Record({'item': 'Coins', 'count': 200, 'carry': 200})],
-        'settings': Record(_merged5),
+        'wilderness': wild,
+        'food': food,
+        'travel': Tile(2616, 3332, 0) if red else (Tile(3094, 3493, 0) if green else Tile(2946, 3368, 0)),
+        'needs': list(gear) + [Record({'item': 'Dragonfire shield', 'count': 1, 'carry': 1, 'equip': True}), Record({'item': food, 'count': 40, 'carry': food_withdraw}), Record({'item': 'Coins', 'count': 200, 'carry': 200})],
+        'settings': Record(settings),
     })

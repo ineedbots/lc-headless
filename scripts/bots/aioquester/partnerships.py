@@ -22,10 +22,8 @@ def established_quest_gang(id, stage):
         if stage >= 21 and stage <= 23:
             return 'blackarm'
     if id == 'hero':
-        if stage >= 2 and stage <= 6:
-            return 'phoenix'
-        if stage >= 7 and stage <= 13:
-            return 'blackarm'
+        from rs2004.quests.defs.heroquest.journal import journal_gang
+        return journal_gang(stage)
     return None
 
 

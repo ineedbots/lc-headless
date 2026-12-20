@@ -15,6 +15,7 @@ from rs2004.items import equipment, inventory
 from rs2004.navigation import reachability
 from rs2004.quests.data import QUESTS
 from rs2004.quests.engine.types import QuestModule
+from rs2004.quests.pickaxe import live_quest_pickaxe, quest_pickaxe
 from rs2004.quests.exec.primitives import goto_npc, talk_strict
 from rs2004.quests.journal_text import normalize_journal as journal_text
 from rs2004.tabs import quests
@@ -201,9 +202,8 @@ def hand_in_materials(log):
 
 
 def live_usable_pickaxe():
-    level = skills.level('mining')
-    _v15 = (([pickaxe for pickaxe in DORIC_PICKAXES if level >= pickaxe.level and (inventory.count_by_id(pickaxe.id) > 0 or any([item.id == pickaxe.id for item in equipment.items()]))] or [None])[0].name if ([pickaxe for pickaxe in DORIC_PICKAXES if level >= pickaxe.level and (inventory.count_by_id(pickaxe.id) > 0 or any([item.id == pickaxe.id for item in equipment.items()]))] or [None])[0] is not None else None)
-    return (_v15 if _v15 is not None else None)
+    pick = live_quest_pickaxe(carried_only=True)
+    return pick.name if pick else None
 
 
 def mining_interrupted():
@@ -369,16 +369,15 @@ def stage_ten(snap, mining_level, mining_xp):
     if held_count(snap, DORIC_ITEM.COPPER) > DORIC_ITEM.COPPER.qty:
         return Record({'kind': 'custom', 'name': 'drop one surplus training Copper ore', 'run': drop_one_copper})
     missing = [item for item in MATERIALS if held_count(snap, item) < item.qty]
-    held_pickaxe = best_usable_pickaxe(mining_level, lambda pickaxe: pick_held(snap, pickaxe))
-    if not held_pickaxe:
-        bank_pickaxe = best_usable_pickaxe(mining_level, lambda pickaxe: pick_banked(snap, pickaxe))
+    pick = quest_pickaxe(snap, mining=mining_level)
+    if not pick or not pick.carried:
         space = make_space(snap, 1, bank)
         if space:
             return space
-        if bank_pickaxe:
+        if pick:
             return Record({
                 'kind': 'withdraw',
-                'items': [{'name': bank_pickaxe.name, 'id': bank_pickaxe.id, 'qty': 1}],
+                'items': [{'name': pick.name, 'id': pick.id, 'qty': 1}],
                 'bank': bank,
             })
         return Record({
@@ -432,7 +431,7 @@ def decide_for_mining_level(snap, mining_level, mining_xp=0):
 
 
 def decide(snap):
-    return decide_for_mining_level(snap, skills.level('mining'), skills.xp('mining'))
+    return decide_for_mining_level(snap, snap.mining if snap.mining is not None else skills.effective('mining'), skills.xp('mining'))
 
 
 doric = QuestModule(**{

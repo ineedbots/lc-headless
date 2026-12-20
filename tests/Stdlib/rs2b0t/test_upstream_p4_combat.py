@@ -251,6 +251,7 @@ def giant_attacker_priority(safespot, held):
         use_spot = safespot
         bot = Fake(status='', died=False, panic_hp=0.25, need_eat=lambda: False, check_retreat=lambda: False,
                    field_giants=lambda: scene.npcs, uses_safespot=lambda: use_spot, at_safespot=lambda: True,
+                   in_attack_range=lambda target: True, use_special=False, ammo='Iron arrow',
                    find_loot=lambda: None, needs_resupply=lambda: False, bury_bones=False, retreated=False, style='range', weapon='Maple shortbow',
                    log=scene.log, target_idx=None, engaged_idx=None, kills=0)
         fight = giants.Fight(bot)

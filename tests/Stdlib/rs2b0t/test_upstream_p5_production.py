@@ -132,6 +132,39 @@ def potion_mix():
 test('mixing reacquires consumed slots, bounds refusals and yields to events', potion_mix)
 
 
+def potion_five_pairs():
+    scene = Scene()
+    spy_on(event_signal, 'pending', returns=False)
+    maker = PotionMaker()
+    maker.bind_log(scene.log)
+    pairs = []
+    for index in range(7):
+        herb = scene.item(249, 'Guam leaf')
+        vial = scene.item(227, 'Vial of water')
+        pairs.append((herb, vial))
+    calls = []
+    def mix(vial):
+        calls.append(vial)
+        return True
+    for herb, vial in pairs:
+        herb.use_on = mix
+    def resolve(cond, timeout_ms=6000):
+        count = len(calls)
+        expect(count).to_be(5 if len(scene.pack) == 14 else 2)
+        for _ in range(count):
+            scene.pack.remove([item for item in scene.pack if item.id == 249][0])
+            scene.pack.remove([item for item in scene.pack if item.id == 227][0])
+        calls.clear()
+        return cond()
+        yield
+    patch(execution, 'delay_until', resolve)
+    expect(run_wait(maker.mix_batch(249, 227, 'guam'))).to_be(True)
+    expect(len(scene.pack)).to_be(0)
+
+
+test('potion mixing dispatches five distinct pairs before waiting for the inventory update', potion_five_pairs)
+
+
 def rc_notes():
     scene = Scene(Tile(2464, 4830, 0))
     scene.item(1437, 'Rune essence', count=300)

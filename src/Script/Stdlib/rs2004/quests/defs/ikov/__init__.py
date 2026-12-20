@@ -1,6 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/ikov/index.ts (MIT, see thirdparty/rs2b0t)."""
 
 from rs2004.catalogs.record import Record
+from rs2004.quests.engine.provisioning import spillover_step
 from rs2004.game import game, skills
 from rs2004.items import equipment
 from rs2004.quests.data import quest_record
@@ -21,7 +22,7 @@ IKOV_TOOLS = ['coins', 'candle', 'tinderbox', 'knife', 'iron axe', 'yew logs', '
 WARRIOR_FOOD = 8
 WARRIOR_FOOD_FLOOR = 2
 # Why: the lava bridge weighs the pack, and stackables are free, so the trim is about the non-stackables the surface legs leave behind, the yew shortbow (3lb) and the iron axe most of all.
-BRIDGE_KEEP = ['coins', 'candle', 'tinderbox', 'knife', 'pendant', 'boots of lightness', 'ice arrows', 'lever'] + list(IKOV_FOODS)
+BRIDGE_KEEP = ['coins', 'candle', 'tinderbox', 'knife', 'pendant', 'boots of lightness', 'ice arrows', 'lever'] + [name.lower() for name in IKOV_FOODS]
 
 
 def held(snap, id):
@@ -47,7 +48,7 @@ def bridge_trim_step(snap):
     return None
 
 
-ROOTS_KEEP = ['coins', 'pendant', 'limpwurt root'] + list(IKOV_FOODS)
+ROOTS_KEEP = ['coins', 'pendant', 'limpwurt root'] + [name.lower() for name in IKOV_FOODS]
 FERRY_KEEP = ['coins', 'pendant', 'limpwurt root']
 
 
@@ -58,10 +59,7 @@ def roots_trim_step(snap, keep=None):
 
 
 def trim_step(snap, keep):
-    spare = [name for name in list(list(snap.inv.keys())) if not any([(k in name) for k in keep])]
-    if len(spare) == 0:
-        return None
-    return Record({'kind': 'deposit', 'keep': list(keep)})
+    return spillover_step(snap, keep)
 
 
 def withdraw_for(snap, wanted):
@@ -83,9 +81,20 @@ def withdraw_for(snap, wanted):
 # Why: the lava bridge fails at any non-negative weight, so the bow and the arrows stay in the bank until the ice-arrow leg is done.
 def dungeon_kit_step(snap):
     wanted = [Record({'name': IKOV_NAME.KNIFE, 'id': IKOV_OBJ.KNIFE, 'qty': 1})]
-    if held(snap, IKOV_OBJ.LIT_CANDLE) == 0:
-        wanted.extend([Record({'name': IKOV_NAME.CANDLE, 'id': IKOV_OBJ.UNLIT_CANDLE, 'qty': 1}), Record({'name': IKOV_NAME.TINDERBOX, 'id': IKOV_OBJ.TINDERBOX, 'qty': 1})])
-    return withdraw_for(snap, wanted)
+    can_light = held(snap, IKOV_OBJ.UNLIT_CANDLE) > 0 and held(snap, IKOV_OBJ.TINDERBOX) > 0
+    if not held(snap, IKOV_OBJ.LIT_CANDLE) and not can_light:
+        if held_or_banked(snap, IKOV_OBJ.LIT_CANDLE) > 0:
+            wanted.append(Record({'name': IKOV_NAME.LIT_CANDLE, 'id': IKOV_OBJ.LIT_CANDLE, 'qty': 1}))
+        else:
+            wanted.extend([Record({'name': IKOV_NAME.CANDLE, 'id': IKOV_OBJ.UNLIT_CANDLE, 'qty': 1}),
+                           Record({'name': IKOV_NAME.TINDERBOX, 'id': IKOV_OBJ.TINDERBOX, 'qty': 1})])
+    withdraw = withdraw_for(snap, wanted)
+    if withdraw:
+        return withdraw
+    if not held(snap, IKOV_OBJ.KNIFE):
+        return Record({'kind': 'grab_ground', 'item': IKOV_NAME.KNIFE, 'anchor': IKOV_TILE.KNIFE_SPAWN,
+                       'wait_if_missing': True})
+    return None
 
 
 def war_kit_step(snap):
@@ -201,7 +210,7 @@ def decide(snap, fletching_level=None):
             trim = bridge_trim_step(snap)
             if trim:
                 return trim
-            kit = dungeon_kit_step(snap)
+            kit = dungeon_kit_step(snap) if need_boots else None
             if kit:
                 return kit
             # Why: `fetchBoots` completes one descent leg at a time, so keep it as a separate step before checking the gate.
@@ -245,7 +254,7 @@ ikov = QuestModule(**{
     'food': 6,
     'grind': ['Hobgoblin', 'Fire Warrior of Lesarkus', 'Lucien'],
     'tools': IKOV_TOOLS,
-    'sustain': Record({'foods': ['Lobster', 'Swordfish', 'Tuna'], 'eat_below_hp': 0.75}),
+    'sustain': Record({'foods': IKOV_FOODS, 'eat_below_hp': 0.75}),
     'read_progress': read_progress,
     'resume_at': in_sealed_temple,
     'observe': _fn9,

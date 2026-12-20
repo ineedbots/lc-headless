@@ -931,7 +931,7 @@ def hull_errand(snap):
                 'kind': 'wait',
                 'reason': 'Mining 30 is required for coal; train Mining or obtain coal, steel bars or Nails',
             })
-        return custom(f"smith {need} nails for {planks_wanted} plank{('' if planks_wanted == 1 else 's')}" + f' ({held_id(s, DS_ID.NAILS)} carried / {banked_id(s, DS_ID.NAILS)} banked)', lambda log: smith_nails(need, log))
+        return custom(f"smith {need} nails for {planks_wanted} plank{('' if planks_wanted == 1 else 's')}" + f' ({held_id(s, DS_ID.NAILS)} carried / {banked_id(s, DS_ID.NAILS)} banked)', lambda log: smith_nails(need, log, s))
     nails = Record({
         'id': DS_ID.NAILS,
         'name': DS_ITEM.NAILS,

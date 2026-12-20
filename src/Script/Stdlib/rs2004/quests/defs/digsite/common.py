@@ -1,5 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/digsite/common.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.catalogs.item_name import item_name
+
 import _core
 from rs2004 import execution
 from rs2004.catalogs.record import Record
@@ -141,7 +143,7 @@ def use_on_npc_id(item_id, npc_id, anchor, expect, log, prefer=None):
     target = npc_by_id(npc_id, 16)
     item = ([entry for entry in inventory.items() if entry.id == item_id] or [None])[0]
     if not target or not item:
-        log(f'no npc {npc_id} or no item {item_id} near ({anchor.x},{anchor.z})')
+        log(f'no npc {npc_id} or no {item_name(item_id)} near ({anchor.x},{anchor.z})')
         return False
     # Why: `opnpcu` has the server path to the npc; a client-side chase of a wandering student burns the walk budget on a moving target.
     if not (item.use_on(target)):
@@ -230,7 +232,7 @@ def drop_spoil(log, keep_free=4):
         if not surplus and not is_spoil(item):
             continue
         if item.interact('Drop'):
-            log(f"dropped {('surplus' if surplus else 'spoil')}: {(item.name if item.name is not None else item.id)}")
+            log(f"dropped {('surplus' if surplus else 'spoil')}: {item_name(item.id, item.name)}")
             yield from execution.delay_ticks(1)
 
 

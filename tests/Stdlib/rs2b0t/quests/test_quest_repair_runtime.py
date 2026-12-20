@@ -375,6 +375,8 @@ def top_up_and_spare_key():
     scene.points = 0
     spy_on(horror.prayer, 'points', impl=lambda: scene.points)
     spy_on(horror.prayer, 'max', returns=70)
+    spy_on(horror.prayer, 'full', impl=lambda: scene.points >= 70)
+    spy_on(horror, 'casting_gear_ready', returns=True)
     scene.stats['hitpoints'] = 50
     spy_on(horror.skills, 'level', returns=85)
     scene.item(139, 'Prayer potion(3)', actions=['Drink'], effect=lambda op: setattr(scene, 'points', 70))
@@ -382,7 +384,7 @@ def top_up_and_spare_key():
     run_wait(horror.top_up(scene.log))
     expect(scene.points).to_be(70)
     expect(scene.stats['hitpoints']).to_be(85)
-    expect(scene.logged('topped up')).to_be(True)
+    expect(run_wait(horror.ready_to_summon())).to_be(True)
     scene.points = 0
     scene.pack[0]._fields['interact'] = lambda op: False
     run_wait(horror.top_up(scene.log))

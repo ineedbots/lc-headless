@@ -29,7 +29,7 @@ STEEL = DRAGON_SITES.get('brimhaven-steel')
 
 
 def every_option_resolves():
-    expect(SITE_OPTIONS).to_equal(['taverley-blue', 'taverley-black', 'heroes-blue', 'gutanoth-blue', 'brimhaven-iron', 'brimhaven-steel'])
+    expect(SITE_OPTIONS).to_equal(['taverley-blue', 'taverley-black', 'heroes-blue', 'gutanoth-blue', 'brimhaven-iron', 'brimhaven-steel', 'kbd-lair'])
     for key in SITE_OPTIONS:
         expect(site_for(key).key).to_be(key)
 

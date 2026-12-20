@@ -30,7 +30,7 @@ class Barcrawl(LoopingBot):
             _c1 = not (_w2)
         if _c1:
             self._status = 'out of coins'
-            self.request_finish('not enough coins for the tour and none in the bank')
+            raise RuntimeError('not enough coins for the tour and none in the bank')
             return
         self._status = 'touring'
 
@@ -45,7 +45,7 @@ class Barcrawl(LoopingBot):
         self._failures += 1
         if self._failures >= 3:
             self._status = 'gave up'
-            self.request_finish('the barcrawl made no progress in three passes')
+            raise RuntimeError('the barcrawl made no progress in three passes')
             return
         self.log(f'barcrawl pass failed ({self._failures}/3) — retrying')
         return 3000

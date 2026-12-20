@@ -5,6 +5,8 @@ import math
 from rs2004 import execution
 from rs2004.bank import bank
 from rs2004.catalogs.record import Record
+from rs2004.catalogs.tool_acquire import VARROCK_ANVIL_STAND
+from rs2004.quests.pickaxe import quest_pickaxe, live_quest_pickaxe
 from rs2004.quests.exec.primitives import talk_through
 from rs2004.quests.exec.steps import open_bank_leg
 from rs2004.quests.food import quest_food
@@ -33,7 +35,7 @@ SUPPLY_LOC = Record({
     'CLAY_ROCKS': Tile(3181, 3373, 0),
     'IRON_ROCKS': Tile(3040, 9773, 0),
     'COAL_ROCKS': Tile(3042, 9760, 0),
-    'ANVIL': Tile(3012, 9812, 0),
+    'ANVIL': VARROCK_ANVIL_STAND,
     'FURNACE': Tile(2974, 3369, 0),
     'POTTERS_WHEEL': Tile(3087, 3410, 0),
     'PLANK_SPAWNS': [Tile(3154, 3659, 0), Tile(3154, 3670, 0), Tile(3148, 3671, 0), Tile(3182, 3669, 0), Tile(3171, 3680, 0)],
@@ -117,7 +119,7 @@ def mine_for(rock_ids, item, want, at, log):
     """Mines until the pack holds `want` of the named ore."""
     if _material_count(item) >= want:
         return True
-    if not any([('pickaxe' in i.name.lower()) for i in inventory.items()]):
+    if live_quest_pickaxe(carried_only=True) is None:
         log('no pickaxe in the pack')
         return False
     # Why: a full pack doesn't refuse the Mine op, the rock never yields, which looks like an empty rock.
@@ -173,8 +175,24 @@ PICKAXE_SPAWNS = [Tile(3009, 3342, 0), Tile(3081, 3429, 0), Tile(2963, 3216, 0)]
 pickaxe_tried = set()
 
 
-def ensure_pickaxe(log):
-    if any([('pickaxe' in i.name.lower()) for i in inventory.items()]):
+def ensure_pickaxe(log, snap=None):
+    pick = quest_pickaxe(snap) if snap is not None else None
+    needs_bank = pick is not None and not pick.carried
+    unknown_bank = snap is not None and not snap.bank_known and live_quest_pickaxe(carried_only=True) is None
+    if needs_bank or unknown_bank:
+        opened = yield from open_bank_leg('no bank for a mining pickaxe', None, log)
+        if not opened:
+            return False
+        ready = yield from bank.wait_ready()
+        if not ready:
+            return False
+        best = live_quest_pickaxe()
+        if best is not None and not best.carried:
+            ready = yield from bank.withdraw_x_by_id(best.id, 1)
+        yield from bank.close()
+        if not ready:
+            return False
+    if live_quest_pickaxe(carried_only=True) is not None:
         pickaxe_tried.clear()
         return True
     loose = ground_items.query().name(SUPPLY_ITEM.PICKAXE).within(12).nearest()
@@ -210,7 +228,7 @@ def ensure_pickaxe(log):
     return inventory.contains(SUPPLY_ITEM.PICKAXE)
 
 
-def make_unfired_bowl(log):
+def make_unfired_bowl(log, snap=None):
     """Clay, water and a potter's wheel; the bowl is fired later or not at all."""
     if inventory.contains('Unfired bowl'):
         return True
@@ -283,15 +301,15 @@ def make_unfired_bowl(log):
             return False
         _result28 = yield from execution.delay_until(lambda: inventory.contains(SUPPLY_ITEM.JUG_WATER), 8000)
         return _result28
-    _w29 = yield from ensure_pickaxe(log)
+    _w29 = yield from ensure_pickaxe(log, snap)
     if not (_w29):
         return False
     _result30 = yield from mine_for(ROCKS.clay, SUPPLY_ITEM.CLAY, 1, SUPPLY_LOC.CLAY_ROCKS, log)
     return _result30
 
 
-def smith_nails(need, log):
-    """Nails are 2 to a steel bar and nothing sells bars: 1 iron and 2 coal per bar at the Falador furnace, then the Dwarven Mine anvil."""
+def smith_nails(need, log, snap=None):
+    """Nails are 2 to a steel bar and nothing sells bars: 1 iron and 2 coal per bar at the Falador furnace, then the Varrock west anvil."""
     # `need` is the shortfall. 2 nails to a bar.
     if need <= 0:
         return True
@@ -321,6 +339,12 @@ def smith_nails(need, log):
         'trout',
     ]
 
+    configured_food = (quest_food.name or '').strip().lower()
+
+    def should_bank(name):
+        key = name.lower()
+        return key != configured_food and not any([part in key for part in KEEP])
+
     def coal():
         return _material_count(SUPPLY_ITEM.COAL)
 
@@ -346,17 +370,17 @@ def smith_nails(need, log):
             return False
         # Why: 6 bars is 18 slots of ore, so the shopping goes in the bank until the ship needs it.
         note_ids = set([i.id for i in inventory.items() if getattr(i, 'noted', False)])
-        if note_ids or any([i.name is not None and not any([(k in i.name.lower()) for k in KEEP]) for i in inventory.items()]):
+        if note_ids or any([i.name is not None and should_bank(i.name) for i in inventory.items()]):
             log('banking the shopping to make room for ore')
             _w31 = yield from open_bank_leg('no bank to clear the pack at', None, log)
             if not (_w31):
                 return False
-            spare = [i.name for i in inventory.items() if i.id in note_ids or (i.name is not None and not any([k in i.name.lower() for k in KEEP]))]
-            yield from bank.deposit_all_matching(lambda name, id: id in note_ids or not any([(k in name.lower()) for k in KEEP]))
+            spare = [i.name for i in inventory.items() if i.id in note_ids or (i.name is not None and should_bank(i.name))]
+            yield from bank.deposit_all_matching(lambda name, id: id in note_ids or should_bank(name))
             log(f"banked {len(spare)} items for ore room: {', '.join(spare)}")
             # Why: the bank stays open since QuestEngine only re-reads it while the interface is up; a stale snapshot makes the deposit look lost and sends the bot back to Oziach for the maze key.
             return False
-        _w32 = yield from ensure_pickaxe(log)
+        _w32 = yield from ensure_pickaxe(log, snap)
         if not (_w32):
             return False
         if ore() < bars:
@@ -401,7 +425,7 @@ def smith_nails(need, log):
     if not inventory.contains('Hammer'):
         log('no hammer — an anvil will not answer without one')
         return False
-    _w41 = yield from walk(SUPPLY_LOC.ANVIL, log, 1)
+    _w41 = yield from walk(VARROCK_ANVIL_STAND, log, 0)
     _c40 = not (_w41)
     if not _c40:
         _w42 = yield from scene_loaded()
@@ -519,6 +543,6 @@ SUPPLY_GATHERS = Record({
     'unfired bowl': lambda snap, need: (Record({
     'kind': 'wait',
     'reason': 'Crafting 8 is required to make an unfired bowl; train Crafting or obtain and bank an Unfired bowl',
-}) if skills.effective('crafting') < 8 else (make_room(snap) if make_room(snap) is not None else custom('make an unfired bowl', make_unfired_bowl))),
+}) if skills.effective('crafting') < 8 else (make_room(snap) if make_room(snap) is not None else custom('make an unfired bowl', lambda log: make_unfired_bowl(log, snap)))),
     'plank': plank_supply,
 })

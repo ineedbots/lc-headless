@@ -619,20 +619,20 @@ The data comes from rs2b0t through `tools/catalogs/export_rs2b0t.ts`, run with B
 | Runecrafting | RuneCrafter, NatureCrafter, JiveRC | `rune_crafter.py`, `nature_crafter.py`, `jive_rc.py`. NatureCrafter's paint button is the `gobank` console command |
 | Agility | AgilityBot, WildyAgility, EdgevilleMonkeyBars, BrimhavenAgility | `gnome_course.py`, `wildy_agility.py`, `edgeville_monkey_bars.py`, `brimhaven_agility.py` |
 | Thieving | ThievingBot, ArdyCakes, ArdyThiever, ArdyFighter | `thiever.py`, `ardy_cakes.py`, `ardy_thiever.py`, `ardy_fighter.py`. The three Ardougne bots solve the clues they pick up |
-| Treasure Trails | ClueSolver | `clue_solver.py`: solves the clue or opens the casket in the pack, then banks the reward |
+| Treasure Trails | ClueSolver | `clue_solver.py`: solves the clue or opens the casket in the pack, then banks the reward. On World 1 it can restock the guardian kit at Seers Market, with verified receipts and bounded retries |
 | Quests | ArravSupplier | `arrav_supplier.py`, its logic in `bots/arravsupplier/`: prepares the Phoenix mission, joins both gangs, banks certificates without redeeming |
 | Quests | Barcrawl | `barcrawl.py`: obtains the card, visits all ten bars and hands it in |
 | Quests | AIOQuester | `aio_quester.py`, its logic in `bots/aioquester/`: prepares requirements and runs a queue on [`rs2004.quests`](quests.md). Console commands `skip` and `restart` control the active quest |
 | Quest supplies | DragonfireShield | `dragonfire_shield.py`: farms Duke Horacio's free shields after the Dragon Slayer shield entitlement is unlocked. `trip_secs` controls each farming window; `carry_notes` brings banked shields as notes |
 | Fighting | ChickenKiller, CowKiller, ChaosDruidKiller, HillGiant | `chicken_killer.py`, `cow_killer.py` (ChickenKiller with a cow field preset), `chaos_druid_killer.py`, `hill_giant.py` |
 | Combat | MossGiant, BrimhavenMossGiants, FireGiant, GreenDragon, RockCrab, RangingGuild, AutoFighter, JiveChests | `moss_giant.py`, `brimhaven_moss_giants.py`, `fire_giant.py`, `green_dragon.py`, `rock_crab.py`, `ranging_guild.py`, `auto_fighter.py`, `jive_chests.py`, with their logic in `bots/firegiant/`, `bots/greendragon/`, `bots/rangingguild/`, `bots/autofighter/` and `bots/jivechests/`. GreenDragon, RockCrab and AutoFighter solve the clues they pick up, on [`rs2004.clues`](clues.md) |
-| Bosses and dragons | JiveDragons, JiveDemons, JiveKBD | `jive_dragons.py`, `jive_demons.py`, `jive_kbd.py`, on [`rs2004.hunting`](hunting.md). JiveDragons solves the hard clues the dragons drop |
+| Bosses and dragons | JiveDragons, JiveDemons, CagedGreaterDemons, JiveKBD | `jive_dragons.py`, `jive_demons.py`, `caged_greater_demons.py`, `jive_kbd.py`, on [`rs2004.hunting`](hunting.md). CagedGreaterDemons trains through the Gu'Tanoth cage after Watch Tower and leaves inaccessible drops alone. JiveDragons solves the hard clues the dragons drop |
 | Duel Arena | Duel Arena Combat Trainer (DuelArena) | `duel_arena.py`, its logic in `bots/duelarena/`: two accounts duel each other to train Attack, Strength and Defence |
 | Movement and magic | WalkTo, DoorOpener, AIO Teleport, Alcher | `walk_to.py`, `door_opener.py`, `aio_teleport.py`, `alcher.py` |
 | Shops and trading | ShopBuyout, ShopRunner, MarketMaker, JiveMarketDumper, MuleTrader | `shop_buyout.py`, `shop_runner.py`, `market_maker.py` (its logic in `bots/marketmaker/`), `jive_market_dumper.py`, `mule_trader.py` |
 | Two-account | FlaxRunner, MuleCrafter | `flax_runner.py` (a runner picks, a spinner spins), `mule_crafter.py` (a crafter and its mules) |
 | Four-account | JiveKQ | `jive_kq.py`, its parts in `bots/jivekq/`: four accounts in one client kill the Kalphite Queen together, talking over `send_bot_message` |
-| Account progression | AccountLeveler | [`bots/leveler.py`](account-leveler.md), with its planner, supply adapters and controller in `bots/account_leveler/` |
+| Account progression | AccountLeveler, AutoGatherer | [`bots/leveler.py` and `bots/auto_gatherer.py`](account-leveler.md), with their planner, supply adapters and controller in `bots/account_leveler/` |
 | Minigames | ShadesOfMortton | [`bots/shades.py`](shades-of-mortton.md), with its controller and supply policies in `bots/shades_of_mortton/` |
 | Bank coordination | MuleDepot | `mule_depot.py`: dump and supply roles with per-client delivery accounting |
 | Utility | BankSorter | `bank_sorter.py` |
@@ -672,6 +672,10 @@ log. Missing kit falls back to the knife/axe ground spawns and chopping a log, i
 Other unshipped tick-manipulation profiles remain Off. Live throughput remains unmeasured.
 
 ### TickWoodcutter
+
+The ordinary Woodcutter also supports `tick_manip="3-tick knife and log"`.
+It obtains a carrier at camp when needed and preserves one usable carrier during
+banking, dropping and burning. Other unfinished manipulation profiles remain disabled.
 
 Select `bots/tick_woodcutter.py` and put this example under `script.settings`.
 The existing `Woodcutter` script still uses its own settings.

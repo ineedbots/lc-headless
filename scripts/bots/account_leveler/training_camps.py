@@ -1,6 +1,7 @@
 """Ported from rs2b0t's src/bot/scripts/AccountLeveler/trainingCamps.ts (MIT, see thirdparty/rs2b0t)."""
 
 from bots.account_leveler.record import Record
+from bots.account_leveler.herb_camps import HERB_CAMPS
 
 __all__ = ['TRAINING_CAMPS']
 
@@ -138,30 +139,6 @@ TRAINING_CAMPS = [
     'training_tier': 2,
 }),
     Record({
-    'id': 'rimmington-hobgoblins',
-    'region': 'rimmington',
-    'target': 'Hobgoblin',
-    'x': 2917,
-    'z': 3268,
-    'hp': 27,
-    'offence': 20,
-    'defence': 20,
-    'min_combat': 35,
-    'training_tier': 3,
-}),
-    Record({
-    'id': 'yanille-giants',
-    'region': 'yanille',
-    'target': 'Giant',
-    'x': 2547,
-    'z': 3146,
-    'hp': 28,
-    'offence': 20,
-    'defence': 20,
-    'min_combat': 35,
-    'training_tier': 3,
-}),
-    Record({
     'id': 'edgeville-dungeon-giants',
     'region': 'edgeville',
     'target': 'Giant',
@@ -200,18 +177,6 @@ TRAINING_CAMPS = [
     'wilderness': True,
 }),
     Record({
-    'id': 'ardougne-moss-giants',
-    'region': 'ardougne',
-    'target': 'Moss giant',
-    'x': 2553,
-    'z': 3405,
-    'hp': 35,
-    'offence': 30,
-    'defence': 30,
-    'min_combat': 40,
-    'training_tier': 3,
-}),
-    Record({
     'id': 'burthorpe-guards',
     'region': 'burthorpe',
     'target': 'Guard',
@@ -224,3 +189,5 @@ TRAINING_CAMPS = [
     'training_tier': 3,
 }),
 ]
+
+TRAINING_CAMPS.extend([camp for camp in HERB_CAMPS if camp.training_tier is not None])

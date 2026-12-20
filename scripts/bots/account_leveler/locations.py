@@ -11,7 +11,7 @@ __all__ = ['members_ready', 'locate_method']
 
 from bots.account_leveler.types import stock_of
 def travel_food(s):
-    return ([food for food in ['Lobster', 'Salmon', 'Trout', 'Shrimps'] if stock_of(s, food) >= 12] or [None])[0]
+    return ([food for food in ['Shark', 'Swordfish', 'Lobster', 'Salmon', 'Trout', 'Shrimps'] if stock_of(s, food) >= 12] or [None])[0]
 
 
 def members_travel_ready(s):
@@ -27,8 +27,42 @@ def gather(name, locations, members=False):
     return Record({'name': name, 'settings': Record({'location': name}), 'travel': location.bank_stand, 'members': members})
 
 
-def sites(plan):
+def mining_sites(plan, s):
+    from rs2004.walkgeom import wilderness_level_at
+    from bots.account_leveler.combat_progression import combat_level
+    rocks = plan.settings.get('rocks')
+    if not isinstance(rocks, list) or not rocks:
+        return []
+    preferred = [str(plan.settings.get('location'))] if 'Coal' in rocks else (['Fight Arena Mine'] if 'Iron' in rocks else []) + ['Southeast Varrock Mine', 'Rimmington Mine']
+    food = travel_food(s)
+    result = []
+    for mine in MINING_LOCATIONS:
+        if not mine.verified or not all([ore.lower() in (mine.resources or []) for ore in rocks]) or mine.name == 'Crafting Guild':
+            continue
+        wild = wilderness_level_at(mine.spot) > 0
+        desert = mine.name.startswith('Desert Mining Camp')
+        if wild and not s.wilderness or mine.name == 'Mining Guild' and s.levels.get('mining') < 60 or mine.name == 'Heroes Guild' and not s.quests.get("Hero's Quest") or mine.name == 'Grand Tree Mine' and not s.quests.get('The Grand Tree') or desert and not (s.quests.get('The Tourist Trap') or s.quests.get('Tourist Trap')):
+            continue
+        needs_food = desert or wild or combat_level(s.levels) < (mine.recommended_combat or 0)
+        if needs_food and not food:
+            continue
+        settings = {'location': mine.name}
+        if mine.name == 'North Brimhaven Mine':
+            settings['withdraw_coins'] = 200
+        if needs_food:
+            settings['food'], settings['food_withdraw'] = food, 12
+        result.append(Record({'name': mine.name, 'travel': mine.bank_stand, 'members': desert or mine.name in ['Fight Arena Mine', 'Heroes Guild', 'Coal Trucks'], 'wilderness': wild, 'fallback': mine.name not in preferred, 'settings': settings}))
+    return sorted(result, key=lambda site: preferred.index(site.name) if site.name in preferred else len(preferred))
+
+
+def sites(plan, s):
     if plan.script == 'Woodcutter':
+        if plan.settings.get('tree_name') == 'Magic tree':
+            return [gather("Sorcerer's Tower", WOODCUTTING_LOCATIONS, True)]
+        if plan.settings.get('tree_name') == 'Maple tree':
+            return [gather('Seers Maples', WOODCUTTING_LOCATIONS, True)]
+        if plan.settings.get('tree_name') == 'Yew':
+            return [gather('Edgeville Yews', WOODCUTTING_LOCATIONS), gather('Seers Yews (cemetery)', WOODCUTTING_LOCATIONS, True)]
         suffix = (Record({'Tree': '(trees)', 'Oak': 'Oaks', 'Willow': 'Willows'})).get(str(plan.settings.get('tree_name')))
         return ([
             gather(f'Seers {suffix}', WOODCUTTING_LOCATIONS, True),
@@ -44,7 +78,7 @@ def sites(plan):
             return [gather('Catherby', FISHING_LOCATIONS, True)]
         return [gather('Draynor Village', FISHING_LOCATIONS)]
     elif plan.script == 'Miner':
-        return list((([gather('Fight Arena Mine', MINING_LOCATIONS, True)] if isinstance(plan.settings.get('rocks'), list) and ('Iron' in plan.settings.get('rocks')) else []))) + [gather('Southeast Varrock Mine', MINING_LOCATIONS), gather('Rimmington Mine', MINING_LOCATIONS)]
+        return mining_sites(plan, s)
     elif plan.script == 'CookBot':
         return [(Record({
             'name': name,
@@ -108,10 +142,10 @@ def sites(plan):
         return []
 
 
-def transit(plan, food=None):
+def transit(plan, food=None, carry_fare=True):
     coins = ([need for need in plan.needs if need.item == 'Coins'] or [None])[0]
     meals = ([need for need in plan.needs if need.item == food or need.item == plan.food] or [None])[0]
-    needs = [need for need in plan.needs if need.item != 'Coins' and (not food or (need.item != food and need.item != plan.food))]
+    needs = [need for need in plan.needs if (not carry_fare or need.item != 'Coins') and (not food or (need.item != food and need.item != plan.food))]
     carried_food = ([Record({
         'item': food,
         'count': max(12, ((meals.count if meals is not None else None) if (meals.count if meals is not None else None) is not None else 0)),
@@ -134,12 +168,16 @@ def transit(plan, food=None):
         _merged4[_k] = _v
     for _k, _v in (((Record({'food': food}) if food else Record({})))._fields if isinstance(((Record({'food': food}) if food else Record({}))), Record) else ((Record({'food': food}) if food else Record({})))).items():
         _merged4[_k] = _v
-    for _k, _v in {'needs': list(needs) + list(carried_food) + [fare], 'settings': Record(_merged3)}.items():
+    for _k, _v in {'needs': list(needs) + list(carried_food) + ([fare] if carry_fare else []), 'settings': Record(_merged3)}.items():
         _merged4[_k] = _v
     return Record(_merged4)
 
 
 def locate_method(s, input, memory, random):
+    if input.script == 'JiveCrafting':
+        located = transit(input, None, stock_of(s, 'Coins') >= 200)
+        located.travel = Tile(3269, 3167, 0)
+        return located
     if input.script == 'GnomeCourse' or input.script == 'FlaxAIO':
         _merged5 = {}
         for _k, _v in (input._fields if isinstance(input, Record) else input).items():
@@ -163,9 +201,9 @@ def locate_method(s, input, memory, random):
     for _k, _v in {'id': 'pickpocket-warrior-women', 'label': 'pickpocket warrior women', 'settings': Record(_merged6)}.items():
         _merged7[_k] = _v
     plan = (Record(_merged7) if input.script == 'Thiever' and input.settings.get('target') != 'Paladin' and s.levels.get('thieving') >= 25 and ready else input)
-    options = sites(plan)
+    options = sites(plan, s)
     if not len(options):
-        return plan
+        return None if plan.script == 'Miner' else plan
 
     candidates = []
     for site in options:
@@ -176,7 +214,7 @@ def locate_method(s, input, memory, random):
         candidates.append(Record({'site': site, 'id': plan.id if original else f'{plan.id}-{slug}'}))
     if not len(candidates):
         return None
-    from bots.account_leveler.crowding import crowd_blocked
+    from bots.account_leveler.crowding import crowd_blocked, gathering_firemaking_yews
     uncrowded = []
     for candidate in candidates:
         probe = Record(plan._fields)
@@ -186,11 +224,13 @@ def locate_method(s, input, memory, random):
         probe.travel = candidate.site.travel
         if not crowd_blocked(probe, memory, s.now):
             uncrowded.append(candidate)
-    candidates = uncrowded
+    candidates = candidates if not uncrowded and gathering_firemaking_yews(plan) else uncrowded
     if not candidates:
         return None
     active = [candidate for candidate in candidates if ((memory.cooldowns.get(candidate.id) if memory.cooldowns.get(candidate.id) is not None else 0)) <= s.now]
     available = (active if len(active) else candidates)
+    preferred = [candidate for candidate in available if not candidate.site.fallback]
+    available = preferred or available
     fresh = [candidate for candidate in available if not (candidate.id in memory.recent[-3:])]
     choices = (fresh if len(fresh) else available)
     chosen = choices[min(len(choices) - 1, math.floor(max(0, random()) * len(choices)))]
@@ -210,4 +250,7 @@ def locate_method(s, input, memory, random):
     }.items():
         _merged11[_k] = _v
     located = Record(_merged11)
-    return (transit(located, plan.food or travel_food(s) or ('Shrimps' if prepare_food else None)) if stock_of(s, 'Coins') >= 200 else located)
+    located.wilderness = chosen.site.wilderness or plan.wilderness
+    food = chosen.site.settings.get('food') or plan.food or travel_food(s) or ('Shrimps' if prepare_food else None)
+    carry_fare = stock_of(s, 'Coins') >= 200
+    return transit(located, food, carry_fare) if carry_fare or chosen.site.settings.get('food') else located

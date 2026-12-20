@@ -11,7 +11,7 @@ from rs2004.items import inventory, equipment
 from rs2004.trade import shop
 from rs2004.traversal import traversal
 from bots.gathering.three_tick import AXE_SPAWN, KNIFE_SPAWN, take_ground
-from bots.gathering.tick_manip import fletching_level_for_log, is_fletchable_log_name
+from bots.gathering.tick_manip import fletching_level_for_log, is_fletchable_log_name, FLETCHABLE_LOG_NAMES
 
 AXE_NAMES = [axe.name for axe in AXES]
 TREE_LOGS = {'oak': 'Oak logs', 'willow': 'Willow logs', 'maple tree': 'Maple logs',
@@ -21,6 +21,11 @@ TREE_LOGS = {'oak': 'Oak logs', 'willow': 'Willow logs', 'maple tree': 'Maple lo
 def carrier_name(tree, level):
     name = TREE_LOGS.get(tree.strip().lower(), 'Logs')
     return name if level >= fletching_level_for_log(name) else 'Logs'
+
+
+def usable_carrier_names(tree, level):
+    preferred = carrier_name(tree, level)
+    return [preferred] + [name for name in FLETCHABLE_LOG_NAMES if name != preferred and level >= fletching_level_for_log(name)]
 
 
 def make_one(name):
@@ -64,8 +69,21 @@ def restock(bot):
         return
     ready = yield from bank.wait_ready(5000)
     if ready:
-        # Deposit the whole haul, then take back exactly one usable carrier.
-        yield from bank.deposit_all_matching(lambda name, id: is_fletchable_log_name(name))
+        ready = yield from bank.backpack_ready()
+        if not ready:
+            yield from bank.close()
+            return
+        kept = carrier(bot.active)
+        yield from bank.deposit_all_matching(lambda name, id: is_fletchable_log_name(name) and (kept is None or id != kept.id))
+        if kept and inventory.count_by_id(kept.id) > 1:
+            deposited = yield from bank.deposit_x_by_id(kept.id, inventory.count_by_id(kept.id) - 1)
+            if not deposited:
+                yield from bank.close()
+                return
+        residue = [item for item in logs() if kept is None or item.id != kept.id]
+        if residue:
+            yield from bank.close()
+            return
         yield from bank.set_note_mode(False)
         if not has_axe():
             for name in AXE_NAMES:
@@ -74,7 +92,9 @@ def restock(bot):
                     break
         if not inventory.contains('Knife') and bank.count('Knife'):
             yield from bank.withdraw_x('Knife', 1)
-        for name in [bot.active, bot.preferred, 'Logs']:
+        for name in usable_carrier_names(bot.tree_name, skills.level('fletching')):
+            if carrier(bot.active):
+                break
             if bank.count(name):
                 yield from bank.withdraw_x(name, 1)
                 break

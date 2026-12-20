@@ -9,6 +9,7 @@ import time
 import _core
 
 from rs2004.catalogs import Record, sustain
+from rs2004.catalogs.item_name import item_name
 from bots.jivekq.loadout import ARROWS, BOW, FOOD, MACE, RECOIL
 from bots.jivekq.loot import LootCollector, step_to
 from bots.jivekq.party import Party, normalize_name, parse_roster
@@ -881,7 +882,7 @@ class JiveKQ(LoopingBot):
             took = yield from execution.delay_until_ticks(lambda: inventory.count_by_id(wanted) > before, 2)
             if took:
                 count = inventory.count_by_id(wanted) - before
-                name = drop.name or str(wanted)
+                name = item_name(wanted, drop.name)
                 self.recovered_items.append(Record({'owner': casualty.name, 'id': wanted, 'count': count, 'at': now_ms()}))
                 key = f'Recovered for {casualty.name}: {name}'
                 self.loot_counts[key] = self.loot_counts.get(key, 0) + count

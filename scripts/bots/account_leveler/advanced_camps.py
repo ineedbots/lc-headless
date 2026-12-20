@@ -294,3 +294,10 @@ ADVANCED_CAMPS = [
     'supplies': [Record({'item': 'Bronze axe', 'count': 1, 'carry': 1})],
 }),
 ]
+
+ADVANCED_CAMPS.extend([
+    Record({'id': 'lava-maze-hill-giants', 'region': 'wilderness', 'target': 'Giant', 'x': 3116, 'z': 3854, 'leash_radius': 7, 'hp': 35, 'offence': 25, 'defence': 25, 'min_combat': 40, 'training_tier': 3, 'wilderness': True, 'supplies': [{'item': 'Knife', 'count': 1, 'carry': 1}]}),
+    Record({'id': 'lava-maze-black-knights', 'region': 'wilderness', 'target': 'Black Knight', 'x': 3053, 'z': 3852, 'leash_radius': 7, 'hp': 40, 'offence': 30, 'defence': 30, 'min_combat': 45, 'training_tier': 3, 'wilderness': True, 'supplies': [{'item': 'Knife', 'count': 1, 'carry': 1}]}),
+    Record({'id': 'lava-maze-lesser-demons', 'region': 'wilderness', 'target': 'Lesser demon', 'x': 3015, 'z': 3851, 'leash_radius': 6, 'hp': 50, 'offence': 45, 'defence': 45, 'min_combat': 60, 'training_tier': 4, 'wilderness': True, 'food': 'Lobster', 'prayer': False}),
+    Record({'id': 'wilderness-greater-demons', 'region': 'wilderness', 'target': 'Greater demon', 'x': 3296, 'z': 3878, 'leash_radius': 12, 'hp': 65, 'offence': 60, 'defence': 60, 'min_combat': 80, 'training_tier': 4, 'wilderness': True, 'food': 'Lobster', 'prayer': False}),
+])

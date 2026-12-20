@@ -155,7 +155,7 @@ def roots():
     expect(run_wait(ikov.farm_roots(scene.log))).to_be(True)
     scene.at = None
     expect(run_wait(ikov.farm_roots(scene.log))).to_be(True)
-    expect(run_wait(ikov.leave_the_camp(scene.log))).to_be(False)
+    expect(run_wait(ikov.leave_the_camp(scene.log))).to_be(True)
 
 
 test('root farming takes drops, respects pack capacity and handles unreachable or missing hobgoblins', roots)

@@ -15,6 +15,8 @@ from rs2004.catalogs import ARROWS, AXES, BOWS, EMPTY_VIAL, LOADOUT_SETTING, MEL
 from rs2004.catalogs import DeathRecovery, Record, best_melee_weapon, casts_available, drop_db, food_count, food_heal_amount, is_edible_food
 from rs2004.catalogs import is_food_item
 from rs2004.catalogs import known_melee_weapon, planned_potions, potion_to_sip, ranging_plan, script_food, selected_loadout
+from rs2004.hunting.food import HUNT_FOOD_SETTING, hunt_food
+from rs2004.catalogs.dragon_shield import replace_missing_dragon_shield
 from rs2004.catalogs import should_eat_to_use_food, supplies_of, sustain
 from rs2004.hunting import ANTIFIRE_DOSES, ANTIFIRE_MARGIN_TICKS, ANTIFIRE_TICKS, ANTIPOISON_DOSES, BRIMHAVEN_IRON, BRIMHAVEN_STEEL, COINS
 from rs2004.hunting import ENCLAVE_TARGET_OPTIONS, GUTANOTH_BLUE, HEROES_BLUE, MAX_STANDS, POISONED, POTION_PROTECTS, PRAYER_DOSES
@@ -102,7 +104,7 @@ SETTINGS = {
     'pray_melee': SettingDef('boolean', True, 'Pray Protect from Melee on the metal dragons', group='Combat', show_if=SHOW_MELEE,
                              help='the metal dragons stop at ten tiles and breathe, so melee walks to one and fights beside it, where it headbutts for up to 22; the overhead makes that 0 and the shield with a dose takes the close breath. Needs 43 Prayer'),
     'loadout': LOADOUT_SETTING,
-    'food': SettingDef('string', '', 'Food', group='Food & healing', help='Blank uses the selected loadout or the site default.'),
+    'food': HUNT_FOOD_SETTING,
     'food_withdraw': SettingDef('number', 20, 'Food to withdraw per bank run', 1, 27, group='Food & healing'),
     'panic_hp': SettingDef('number', 30, 'Panic-to-bank below HP%', 1, 98, group='Food & healing', help='out of food and this low, the run leaves the lair for the bank'),
     'retreat_hp': SettingDef('number', 50, 'Retreat to a safespot below HP%', 0, 99, group='Food & healing',
@@ -749,7 +751,7 @@ class JiveDragons(TaskBot):
         self.weapon_picked = self.combat_style == 'melee' and self.weapon == BEST_WEAPON
         if self.weapon_picked:
             self.weapon = melee_weapon_held() or ''
-        self.food = s.str('food', '').strip() or script_food(s, site.food or 'Lobster')
+        self.food = hunt_food(s, site.food or 'Lobster', s.num('food_withdraw', 20))
         self.leave_walk = s.str('leave_via', 'teleport') == 'walk'
         escape = 'walk out' if self.leave_walk else escape_runes_for(site.escape_teleport_id).label
         self.bury = s.bool('bury_bones', False) and site.bones != 'Ashes'
@@ -945,6 +947,12 @@ class JiveDragons(TaskBot):
 
     def food_name(self):
         return self.food
+
+    def pick_food(self, target=None):
+        self.food = hunt_food(self.settings, self.site.food or 'Lobster', self.food_withdraw_count if target is None else target)
+
+    def replace_missing_shield(self):
+        return replace_missing_dragon_shield(self.site.bank, self.food, self.log, self.park_for)
 
     def food_withdraw(self):
         return self.food_withdraw_count

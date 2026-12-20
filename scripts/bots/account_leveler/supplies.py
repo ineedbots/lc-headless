@@ -1,18 +1,27 @@
 """Ported from rs2b0t's src/bot/scripts/AccountLeveler/supplies.ts (MIT, see thirdparty/rs2b0t)."""
 
 from bots.account_leveler.record import Record
+from rs2004.execution import event_signal
+from bots.gathering.tick_manip import is_fletchable_log_name, THREE_TICK_WOODCUT
 from rs2004.catalogs.shops import unit_price
 from rs2004.bank import bank as bank_api
 from rs2004.traversal import nearest_bank_reachable
 from bots.account_leveler.travel import leveler_travel_zones
 from bots.account_leveler.zanaris import cut_travel_diamond, enter_dragon_shop, game_zanaris_port, in_dragon_market, in_zanaris, leave_zanaris, open_zanaris_bank
 
-__all__ = ['SupplyUnavailableError', 'SupplyStockError', 'stock_counts', 'game_supply_port', 'provision']
+__all__ = ['BankShortageError', 'SupplyUnavailableError', 'SupplyStockError', 'stock_counts', 'game_supply_port', 'provision']
 
 from bots.account_leveler.offers import purchase_budget, supply_offer, supply_offers
 from bots.account_leveler.shopping import SHOPPING_RESERVE, shopping_stops
 from bots.account_leveler.types import requirement_key
 from bots.account_leveler.vials import fill_supply_vials, VIAL_FOUNTAIN
+class BankShortageError(Exception):
+    def __init__(self, need, available, label):
+        self.need = need
+        self.available = available
+        super().__init__(f'Need {need.minimum if need.minimum is not None else need.count} {need.item} in bank before {label}')
+
+
 class SupplyUnavailableError(Exception):
     def __init__(self, message, items):
         Exception.__init__(self, message + '\nUnavailable items: ' + '|'.join(sorted(set([item.lower() for item in items]))))
@@ -65,11 +74,27 @@ def game_supply_port(log):
         yield from bank_api.set_note_mode(False)
         return True
 
-    def deposit():
+    def deposit(retry_closed_bank=True):
         yield from bank_api.deposit_inventory()
         emptied = yield from execution.delay_until(lambda: inventory.used() == 0, 4000)
-        if not emptied:
-            raise RuntimeError('Inventory did not empty at the bank')
+        if emptied:
+            return
+        if retry_closed_bank and not bank_api.is_open() and not event_signal.pending():
+            reopened = yield from open_bank()
+            ready = False
+            if reopened:
+                ready = yield from bank_api.backpack_ready()
+            if ready:
+                yield from deposit(False)
+                return
+        raise RuntimeError('Inventory did not empty at the bank')
+
+    def unequip(name):
+        removed = yield from equipment.unequip(name)
+        if removed:
+            return True
+        result = yield from execution.delay_until_ticks(lambda: not equipment.contains(name) and inventory.count(name) > 0, 2)
+        return result
 
     def count_held(name):
         return stock_counts(inventory.items()).get(name.lower(), 0)
@@ -127,7 +152,8 @@ def game_supply_port(log):
         'stock': lambda: stock_counts(bank_api.items()),
         'held': count_held, 'worn': count_worn,
         'equipment': lambda: [item.name for item in equipment.items() if item.name],
-        'unequip': lambda name: equipment.unequip(name), 'withdraw': withdraw,
+        'unequip': unequip, 'withdraw': withdraw,
+        'at_destination': lambda tile: game.tile() is not None and game.tile().distance_to(tile) <= 3,
         'close_bank': lambda: bank_api.close(),
         'walk': walk,
         'shop': lambda keeper: shop.open(keeper), 'shop_stock': shop_stock,
@@ -183,6 +209,13 @@ def provision(plan, port, on_progress=None, best_effort=None):
             port.log(message)
 
     report('bank:start', 'Opening bank to prepare supplies')
+    def defer_carrier(need, phase):
+        if plan.script != 'Woodcutter' or plan.settings.get('tick_manip') != THREE_TICK_WOODCUT or need.count != 1 or need.carry != 1 or not is_fletchable_log_name(need.item):
+            return False
+        plan.needs = [other for other in plan.needs if other is not need]
+        report(phase, 'Woodcutter will get a carrier log at camp', None, 'done' if phase == 'bank:start' else 'running')
+        return True
+
     yield from bank(port)
     report('bank:start', 'Depositing inventory before checking supplies')
     yield from port.deposit()
@@ -192,18 +225,25 @@ def provision(plan, port, on_progress=None, best_effort=None):
     for name in port.equipment():
         report('bank:start', f'Removing {name} before banking equipment')
         result = yield from port.unequip(name)
-        if not (result):
-            raise RuntimeError(f'Could not remove {name}')
+        if not result and (port.worn(name) or port.held(name) <= 0):
+            result = yield from port.unequip(name)
+            if not result and (port.worn(name) or port.held(name) <= 0):
+                raise RuntimeError(f'Could not remove {name}')
     report('bank:start', 'Banking equipment and checking the shopping list')
     yield from bank(port)
     yield from port.deposit()
     report('bank:start', 'Bank inventory checked', None, 'done')
+    if plan.id == 'pick-and-spin-flax' and plan.travel and callable(port.at_destination) and port.at_destination(plan.travel):
+        plan = Record(plan._fields)
+        plan.needs = [need for need in plan.needs if need.item != 'Coins']
     for need in plan.needs:
         key = requirement_key(need)
         value = port.stock().get(key.lower())
-        if ((value if value is not None else 0)) < need.count and not supply_offer(need.item):
+        if (value or 0) < (need.minimum if need.minimum is not None else need.count) and not supply_offer(need.item):
+            if defer_carrier(need, 'bank:start'):
+                continue
             if not best_effort:
-                raise RuntimeError(f'Need {need.count} {need.item} in bank before {plan.label}')
+                raise BankShortageError(need, value or 0, plan.label)
             report('bank:start', f'Skipping {need.item}: no shop available', None, 'done')
 
     def has_alternatives(need):
@@ -413,6 +453,8 @@ def provision(plan, port, on_progress=None, best_effort=None):
             result = yield from port.withdraw(key, count)
             condition = (not (result) or port.held(key) < count)
         if condition:
+            if defer_carrier(need, 'loadout'):
+                continue
             raise RuntimeError(f'Could not withdraw {count} usable {need.item}')
     result = yield from port.close_bank()
     if not (result):
@@ -423,8 +465,14 @@ def provision(plan, port, on_progress=None, best_effort=None):
         key = requirement_key(need)
         report('equip', f'Equipping {need.item}')
         result = yield from port.equip(key)
-        if not (result) or port.worn(key) < ((need.carry if need.carry is not None else 1)):
-            raise RuntimeError(f'Failed to equip {need.item}')
+        count = need.carry if need.carry is not None else 1
+        if port.worn(key) >= count:
+            continue
+        if not result and port.held(key) >= count and not event_signal.pending():
+            yield from port.equip(key)
+            if port.worn(key) >= count:
+                continue
+        raise RuntimeError(f'Failed to equip {need.item}')
     report('equip', 'Equipment ready', None, 'done')
 
 

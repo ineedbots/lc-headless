@@ -174,6 +174,7 @@ def fixture():
     stub(sheepshearer, read_stage=lambda: 0, decide=lambda snap: quest_step('custom', name='next quest', run=next_quest_run))
     stub(runemysteries, read_stage=None, decide=fixture_decide)
     engine = QuestEngine(host)
+    engine._session_start = False
     for id in ['runemysteries', 'sheep']:
         engine._provisioned.add(id)
         engine._deposited.add(id)

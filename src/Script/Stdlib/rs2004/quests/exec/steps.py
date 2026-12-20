@@ -16,6 +16,7 @@ from rs2004.quests.engine.provisioning import buy_purse_top_up
 from rs2004.quests.exec.primitives import goto_npc, talk_through
 from rs2004.trade import shop
 from rs2004.traversal import nearest_banks, traversal
+from rs2004.reach import find_scene_target
 
 __all__ = ['BANK_CANDIDATES', 'reachable_bank', 'open_bank_leg', 'ensure_at', 'run_maybe', 'rock_type_of', 'execute_step']
 
@@ -136,11 +137,16 @@ def _await_spawn(item):
 
 
 def _pick_loc(step, log):
-    before = inventory.count(step.item)
-    loc = locs.query().name(step.loc).action(step.op).within(10).nearest()
+    def find():
+        return locs.query().name(step.loc).action(step.op).within(10).nearest()
+    loc = find()
     if loc is None:
         walked = yield from ensure_at(step.anchor, 2, log)
-        return walked
+        if walked:
+            loc = yield from find_scene_target(find)
+    if loc is None:
+        return False
+    before = inventory.count(step.item)
     if not loc.interact(step.op):
         return False
     picked = yield from execution.delay_until(lambda: inventory.count(step.item) > before, 8000)

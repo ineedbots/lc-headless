@@ -159,7 +159,14 @@ test('Priest reserves a pack slot when withdrawing the next banked essence load'
 test('Priest falls back to mining when the bank cannot supply essence', essence_restock(False))
 
 
+def mining_bank():
+    spy_on(priest, 'open_bank_leg', impl=lambda *args: result(True))
+    spy_on(priest.bank, 'wait_ready', impl=lambda: result(True))
+    spy_on(priest.bank, 'close', impl=lambda: result(True))
+
+
 def mining_trip():
+    mining_bank()
     state = {'tile': priest.AUBURY_TILE, 'pick': False, 'full': False, 'operations': []}
     spy_on(priest.game, 'tile', impl=lambda: state['tile'])
     spy_on(priest, 'in_ess_mine', impl=lambda x, z: z == 10000)
@@ -170,6 +177,8 @@ def mining_trip():
         return True
         yield
     spy_on(priest, 'execute_step', impl=withdraw)
+    spy_on(priest, 'live_quest_pickaxe', impl=lambda carried_only=False: Fake(id=1265, carried=state['pick']))
+    spy_on(priest.bank, 'withdraw_x_by_id', impl=lambda id, qty: result(state.update({'pick': True}) is None))
     spy_on(priest, 'walk_to', impl=lambda *args: result(True))
     def teleport(op):
         assert op == 'Teleport'
@@ -202,12 +211,14 @@ test('Priest equips its mining trip with a banked pickaxe, teleports, fills the 
 
 
 def missing_mining_tools():
+    mining_bank()
+    spy_on(priest, 'live_quest_pickaxe', returns=None)
     spy_on(priest.game, 'tile', returns=priest.AUBURY_TILE)
     spy_on(priest.inventory, 'items', returns=[])
     attempts = spy_on(priest, 'execute_step', impl=lambda *args: result(False))
     expect(run_wait(priest.mine_essence(lambda message: None))).to_be(False)
-    expect(len(attempts.calls)).to_be(4)
-    expect(attempts.calls[3][0].kind).to_be('buy')
+    expect(len(attempts.calls)).to_be(1)
+    expect(attempts.calls[0][0].kind).to_be('buy')
 
 
 test('Priest tries Bob after all three banked pickaxe choices fail', missing_mining_tools)
@@ -683,6 +694,8 @@ test('Priest banks essence a stage-locked gate refuses, rather than carrying it 
 
 
 def mining_failures():
+    mining_bank()
+    spy_on(priest, 'live_quest_pickaxe', returns=Fake(id=1265, carried=True))
     temple = Temple(None)
     expect(run_wait(priest.mine_essence(temple.log))).to_be(False)
     temple.at = priest.AUBURY_TILE

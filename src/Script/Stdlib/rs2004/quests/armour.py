@@ -6,8 +6,10 @@ from rs2004.quests._rune_legs import quest_rune_legs
 from rs2004.catalogs.tables import item_db
 from rs2004.game import skills
 from rs2004.quests.weapons import quest_done
+from rs2004.quests.fight.itembonusdb import ITEM_BONUS_DB
 
-__all__ = ['TIERS', 'SHAPES', 'QUEST_ARMOUR', 'armour_worn', 'armour_held', 'armour_choice', 'quest_rune_legs']
+__all__ = ['TIERS', 'SHAPES', 'QUEST_ARMOUR', 'armour_worn', 'armour_held', 'armour_choice', 'quest_rune_legs',
+           'MELEE_PIECES', 'MELEE_ARMOUR_IDS', 'melee_armour_choice']
 
 TIERS = [('Rune', 40), ('Adamant', 30), ('Mithril', 20), ('Black', 10), ('Steel', 5), ('Iron', 1), ('Bronze', 1)]
 
@@ -26,7 +28,7 @@ RANGED_ARMOUR = [
 
 
 def _piece(row, defence, ranged):
-    return Record({'id': row.id, 'name': row.name, 'slot': row.slot, 'defence': defence, 'ranged': ranged})
+    return Record({'id': row.id, 'obj': row.obj, 'name': row.name, 'slot': row.slot, 'defence': defence, 'ranged': ranged})
 
 
 def _build():
@@ -41,7 +43,7 @@ def _build():
     for tier, defence in TIERS:
         for slot in SHAPES.keys():
             for shape in SHAPES[slot]:
-                row = by_name.get(f'{tier} {shape}')
+                row = by_obj.get(f'{tier.lower()}_{shape.replace(" ", "_")}')
                 if row is not None:
                     out.append(_piece(row, defence, 0))
     for obj, defence, ranged in RANGED_ARMOUR:
@@ -89,3 +91,54 @@ def armour_choice(snap, slot):
             if _banked(snap, item) > 0:
                 return item
     return None
+
+
+def protection(id):
+    bonus = ITEM_BONUS_DB.get(id)
+    return bonus.stab_defence + bonus.slash_defence + bonus.crush_defence if bonus else 0
+
+
+def _melee_pieces():
+    pieces = []
+    tiers = [tier.lower() + '_' for tier, level in TIERS]
+    metals = {}
+    for piece in QUEST_ARMOUR:
+        if any([piece.obj.startswith(prefix) for prefix in tiers]):
+            metals[piece.obj] = piece
+    for item in item_db():
+        obj = item.obj
+        base = metals.get(obj)
+        while base is None and '_' in obj:
+            obj = '_'.join(obj.split('_')[:-1])
+            base = metals.get(obj)
+        dragon = item.obj in ['dragon_chainbody', 'dragon_platelegs', 'dragon_med_helm', 'dragon_sq_shield']
+        if not item.slot or (not base and not dragon):
+            continue
+        quest = 'Dragon Slayer' if base and base.obj == 'rune_platebody' else ('Legends Quest' if item.obj == 'dragon_sq_shield' else None)
+        pieces.append(Record({'id': item.id, 'name': item.name, 'obj': item.obj, 'slot': item.slot,
+                              'defence': base.defence if base else 60, 'quest': quest}))
+    return pieces
+
+
+MELEE_PIECES = _melee_pieces()
+MELEE_ARMOUR_IDS = [piece.id for piece in MELEE_PIECES]
+
+
+def melee_armour_choice(snap, slot):
+    defence = snap.defence if snap.defence is not None else skills.level('defence')
+    best = ([item for item in item_db() if item.slot == slot and armour_worn(snap, item)] or [None])[0]
+    score = protection(best.id) if best else -1
+    priority = 3 if best else 0
+    for item in MELEE_PIECES:
+        if item.slot != slot or item.defence > defence:
+            continue
+        carried = armour_held(snap, item)
+        banked = snap.bank_known and _banked(snap, item) > 0
+        if not carried and not banked:
+            continue
+        value = protection(item.id)
+        location = 2 if carried else 1
+        if value < score or (value == score and location <= priority) or (item.quest and not quest_done(item.quest)):
+            continue
+        best, score, priority = item, value, location
+    return best

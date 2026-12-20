@@ -1,3 +1,4 @@
+from rs2004.catalogs.item_name import item_name
 """Tai Bwo Wannai Trio's legs against spied facades: the long talks and the use-ons, the four brothers' errands, the
 bait and the Karambwan, the banana and the rum, the jungle fire, the hunts, the Jogre bones, the kit, and the journal
 reader, each through its success and its failures."""
@@ -176,13 +177,13 @@ def talks_and_uses_fully():
     expect(run_wait(talk.talk_fully(TB_NPC.LUBUFU, TB_TILE.LUBUFU, [], jungle.log, 9))).to_be(9)
 
     expect(run_wait(talk.use_on_npc(TB_ID.VESSEL, TB_NPC.TINSAY, TB_TILE.TINSAY, [], jungle.log))).to_be(False)
-    expect(jungle.logged(f"no 'Tinsay' in reach, or no item {TB_ID.VESSEL} in the pack")).to_be(True)
+    expect(jungle.logged(f"no 'Tinsay' in reach, or no {item_name(TB_ID.VESSEL)} in the pack")).to_be(True)
     jungle.npc(TB_NPC.TINSAY)
     vessel = jungle.hold(TB_ID.VESSEL, use_on=lambda other: False)
     expect(run_wait(talk.use_on_npc(TB_ID.VESSEL, TB_NPC.TINSAY, TB_TILE.TINSAY, [], jungle.log))).to_be(False)
     vessel._fields['use_on'] = lambda other: True
     expect(run_wait(talk.use_on_npc(TB_ID.VESSEL, TB_NPC.TINSAY, TB_TILE.TINSAY, [], jungle.log))).to_be(False)
-    expect(jungle.logged(f"'Tinsay' did not answer item {TB_ID.VESSEL}")).to_be(True)
+    expect(jungle.logged(f"'Tinsay' did not answer {item_name(TB_ID.VESSEL)}")).to_be(True)
     vessel._fields['use_on'] = jungle.opens_chat(['continue'])
     expect(run_wait(talk.use_on_npc(TB_ID.VESSEL, TB_NPC.TINSAY, TB_TILE.TINSAY, [], jungle.log))).to_be(talk.LONG_GAP)
 
@@ -284,7 +285,7 @@ def lowers_the_vessel():
     expect(run_wait(crafting.fish_karambwan()(jungle.log))).to_be(False)
     jungle.walk_ok = True
     expect(run_wait(crafting.fish_karambwan()(jungle.log))).to_be(False)
-    expect(jungle.logged('pack is missing item')).to_be(True)
+    expect(jungle.logged('pack is missing ')).to_be(True)
     jungle.hold(TB_ID.VESSEL_LOADED)
     expect(run_wait(crafting.fish_karambwan()(jungle.log))).to_be(False)
     expect(jungle.logged("no Karambwan shoal in reach of Lubufu's stand")).to_be(True)
@@ -372,7 +373,7 @@ def cooks_on_the_fire():
     spear = TB_SPEARS[0]
     jungle.hold(spear.id)
     expect(run_wait(crafting.poison_spear(spear)(jungle.log))).to_be(False)
-    expect(jungle.logged(f'pack is missing item {TB_ID.KARAMBWAN_POISON_PASTE}')).to_be(True)
+    expect(jungle.logged(f'pack is missing {item_name(TB_ID.KARAMBWAN_POISON_PASTE)}')).to_be(True)
     for leg in [crafting.make_sandwich, crafting.paste_bones]:
         expect(run_wait(leg(jungle.log))).to_be(False)
 

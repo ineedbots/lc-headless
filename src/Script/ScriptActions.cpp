@@ -35,7 +35,7 @@ void ScriptActions::WalkPath(std::span<const Tile_s> points, bool run)
 
 bool ScriptActions::InteractNpc(u16 index, u8 op, bool walk)
 {
-    if (m_state.FindNpc(index) == nullptr)
+    if (walk && m_state.FindNpc(index) == nullptr)
     {
         return false;
     }
@@ -46,7 +46,7 @@ bool ScriptActions::InteractNpc(u16 index, u8 op, bool walk)
 
 bool ScriptActions::InteractPlayer(u16 index, u8 op, bool walk)
 {
-    if (m_state.FindPlayer(index) == nullptr)
+    if (walk && m_state.FindPlayer(index) == nullptr)
     {
         return false;
     }

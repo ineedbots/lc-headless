@@ -110,9 +110,10 @@ test('banked supplies unlock better smithing, crafting and herblore recipes', _f
 def _fn11(*_args):
     s = snapshot()
     s.levels['thieving'] = 9
-    expect(method(s, 'thieving').settings.get('target')).to_be('Man')
+    expect(method(s, 'thieving').script).to_be('ArdyThiever')
+    expect(method(s, 'thieving').settings.get('thieve_target')).to_be('Man')
     s.levels['thieving'] = 10
-    expect(method(s, 'thieving').settings).to_match_object(Record({'target': 'Farmer', 'banking': 'Auto', 'suicide': False}))
+    expect(method(s, 'thieving').settings).to_match_object(Record({'thieve_target': 'Farmer', 'solve_clues': False}))
 test('thieving advances to farmers with food and banking after level 10', _fn11)
 
 def _fn12(*_args):

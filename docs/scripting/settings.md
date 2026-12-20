@@ -55,7 +55,7 @@ Keys are used as the account file writes them, case included.
 
 ```python
 SettingDef(type=None, default=None, label=None, min=None, max=None, help=None, options=None, option_labels=None, group=None,
-           show_if=None, step=None, color=None, options_from=None, csv_toggle=None)
+           show_if=None, step=None, color=None, options_from=None, csv_toggle=None, allow_custom_option=False, show_if_all=None)
 ```
 
 One declared setting. `type` is required, and must be one of the types below, or `ValueError`.
@@ -67,6 +67,8 @@ One declared setting. `type` is required, and must be one of the types below, or
 | `label`, `help`, `group` | Text for people reading the schema |
 | `min`, `max` | Bounds for a `'number'`, both included |
 | `options` | The allowed values of a `'string'`, or of each item of a `'string[]'` |
+| `allow_custom_option` | For a `'string'` with `options`, also accept a custom value after trimming whitespace; known choices retain the schema's spelling. Defaults to `False` |
+| `show_if_all` | A list of `show_if` conditions documenting when the setting applies. Each referenced setting must exist in the same schema |
 | `option_labels` | A `dict` of option to display text, for your own use |
 | `show_if` | `{'key': name, 'any_of': [values]}`: the setting matters only while the setting `name` has one of the values, as rs2b0t's panel shows it. Nothing hides settings here, so it documents the schema; but `name` must be in the same schema, or loading fails with `ValueError` |
 | `step`, `color`, `options_from`, `csv_toggle` | Only shape rs2b0t's panel. They're kept so its schemas port unchanged |

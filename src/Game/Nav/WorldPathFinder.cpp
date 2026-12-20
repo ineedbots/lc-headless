@@ -404,7 +404,7 @@ namespace
 
         [[nodiscard]] bool EdgeAllowed(const NavEdge_s& edge) const
         {
-            if (!KindAllowed(edge.kind, m_options.policy))
+            if (Contains(m_options.policy.denyTransportNames, edge.locName) || !KindAllowed(edge.kind, m_options.policy))
             {
                 return false;
             }

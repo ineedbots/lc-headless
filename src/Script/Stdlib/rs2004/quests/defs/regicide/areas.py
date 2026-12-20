@@ -101,6 +101,7 @@ RG_TILE = Record({
     'CATAPULT': Tile(2185, 3182, 0),
     'LAZY_GUARD': Tile(2181, 3184, 0),
     'CAMP_ENTRANCE': Tile(2188, 3171, 0),
+    'CAMP_RETREAT': Tile(2217, 3166, 0),
     'CAMP_INSIDE': Tile(2188, 3168, 0),
     'TYRAS_CAMP': Tile(2188, 3162, 0),
     'FURNACE': Tile(2193, 3147, 0),

@@ -1,5 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/druidspirit/camp.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.catalogs.item_name import item_name
+
 from rs2004.reach import find_scene_target
 from rs2004.quests.exec.primitives import after_dialogue_action
 from rs2004 import execution
@@ -265,7 +267,7 @@ def use_on_stone(item_id, at, expect, log):
     stone = yield from find_scene_target(find_target)
     item = ([i for i in inventory.items() if i.id == item_id] or [None])[0]
     if not stone or not item:
-        log(f'no stone at ({at.x},{at.z}) or no item {item_id} to place on it')
+        log(f'no stone at ({at.x},{at.z}) or no {item_name(item_id)} to place on it')
         return False
     if not (item.use_on(stone)):
         return False

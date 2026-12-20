@@ -26,6 +26,7 @@ from rs2004.routeplan import teleport_by_id
 from rs2004.traversal import traversal
 from rs2004.hunting.logic import key_status, next_approach_index, shield_gate
 from rs2004.hunting.sites import needs_shield
+from rs2004.hunting.food import pick_bank_food, withdraw_hunt_food
 
 __all__ = ['FlaskPlan', 'BankOpts', 'EscapeSpell', 'SHIELD', 'POISONED', 'ANTIPOISON_LABEL', 'ANTIPOISON_DOSES', 'antipoison_plan', 'PRAYER_LABEL', 'PRAYER_DOSES', 'prayer_plan', 'ANTIFIRE_LABEL', 'ANTIFIRE_DOSES', 'antifire_plan', 'dose_to_drink', 'COINS', 'escape_runes_for', 'wait_fed', 'walk_approach', 'fee_prepaid', 'enter_lair', 'teleport_out', 'leave_lair', 'bank_routine', 'withdraw_to', 'in_cell', 'leave_cell', 'acquire_key']
 
@@ -52,7 +53,7 @@ class BankOpts:
     how the trip leaves the lair, leave_lair when None."""
 
     def __init__(self, withdraw_food=False, deposit_inventory=False, rune_casts=None, rune_buffer=None, ammo=None, escape_stock=None,
-                 heal_to=None, potions=None, flasks=None, wear=None, carry=None, leave=None):
+                 heal_to=None, potions=None, flasks=None, wear=None, carry=None, leave=None, prepare=None, pack_flasks_first=False):
         self.withdraw_food = withdraw_food
         self.deposit_inventory = deposit_inventory
         self.rune_casts = rune_casts
@@ -65,6 +66,8 @@ class BankOpts:
         self.wear = wear
         self.carry = carry
         self.leave = leave
+        self.prepare = prepare
+        self.pack_flasks_first = pack_flasks_first
 
 
 class EscapeSpell:
@@ -496,7 +499,7 @@ def open_site_bank(h, site):
     if not (_w25):
         h.log('could not open the bank. Will retry.')
         return False
-    _result26 = yield from execution.delay_until(lambda: bank.is_open() and bank.loaded(), 5000)
+    _result26 = yield from bank.wait_ready(5000)
     return _result26
 
 
@@ -517,11 +520,28 @@ def bank_routine(h, site, opts):
     # Why: the pick has to land before the deposit, or a weapon the pack already holds goes into the bank and straight back out.
     if h.style() == 'melee' and getattr(h, 'pick_weapon', None) is not None:
         h.pick_weapon([(i.name if i.name is not None else '') for i in list(bank.items()) + list(inventory.items()) + list(equipment.items())])
+    if opts.prepare:
+        prepared = yield from opts.prepare()
+        if not prepared:
+            return
     if opts.deposit_inventory:
         yield from bank.deposit_all_matching(lambda name, id: True)
     else:
         yield from deposit_loot(h, site)
-    if opts.withdraw_food:
+    yield from pick_bank_food(h)
+    replace_shield = getattr(h, 'replace_missing_shield', None)
+    if needs_shield(site, h.style()) and replace_shield:
+        replaced = yield from replace_shield()
+        if not replaced:
+            return
+    boosts = [as_flask(plan) for plan in (opts.potions or [])]
+    flasks = (list(opts.flasks or []) + boosts) if opts.pack_flasks_first else (boosts + list(opts.flasks or []))
+    if opts.pack_flasks_first:
+        needed = sum([max(0, plan.want - flasks_held(plan)) for plan in flasks])
+        if inventory.free() < needed:
+            yield from bank.deposit_all_matching(lambda name, id: is_edible_food(Record({'name': name, 'noted': False}), h.food_name()))
+        yield from withdraw_flasks(h, flasks, True)
+    elif opts.withdraw_food:
         yield from withdraw_food_to(h)
     yield from withdraw_key(h, site)
     _w29 = yield from withdraw_gear(h, site, opts.wear, opts.carry)
@@ -531,7 +551,10 @@ def bank_routine(h, site, opts):
     yield from withdraw_coins(h, site)
     yield from withdraw_style_supplies(h, opts)
     yield from withdraw_escape_runes(h, site, opts)
-    yield from withdraw_flasks(h, list([as_flask(_x) for _x in ((opts.potions if opts.potions is not None else []))]) + list(((opts.flasks if opts.flasks is not None else []))))
+    if not opts.pack_flasks_first:
+        yield from withdraw_flasks(h, flasks)
+    if opts.pack_flasks_first and opts.withdraw_food:
+        yield from withdraw_food_to(h)
     # Why: Equipment.equip shuts the bank to get the backpack ops back, so every withdrawal has to land before anything is worn.
     yield from equip_gear(h, site, opts.wear)
     _w31 = yield from heal_up(h, (opts.heal_to if opts.heal_to is not None else HEAL_TO))
@@ -540,6 +563,7 @@ def bank_routine(h, site, opts):
         _w32 = yield from open_site_bank(h, site)
         _c30 = _w32
     if _c30:
+        yield from pick_bank_food(h)
         yield from withdraw_food_to(h)
     yield from bank.close()
     h.count_bank_trip()
@@ -548,17 +572,8 @@ def bank_routine(h, site, opts):
 
 def withdraw_food_to(h):
     h.set_status(f'withdrawing {h.food_name()}')
-    want = h.food_withdraw()
-    guard = 0
-    while guard < 12 and food_count(h) < want and not inventory.is_full():
-        before = food_count(h)
-        need = want - before
-        bank.withdraw(h.food_name(), ('Withdraw-10' if need >= 10 else ('Withdraw-5' if need >= 5 else 'Withdraw-1')))
-        _w33 = yield from execution.delay_until(lambda: food_count(h) > before, 2500)
-        if not (_w33):
-            break
-        guard += 1
-    if food_count(h) == 0:
+    held = yield from withdraw_hunt_food(h.food_name(), h.food_withdraw())
+    if held == 0:
         h.log(f'WARNING: no \'{h.food_name()}\' in the bank. Deposit food to resume eating.')
 
 
@@ -591,7 +606,7 @@ def withdraw_gear(h, site, wear=None, carry=None):
         wear = []
     if carry is None:
         carry = []
-    if not bank.is_open() or not bank.loaded():
+    if not bank.ready():
         return False
     if needs_shield(site, h.style()):
         if not equipment.contains(SHIELD) and inventory.count(SHIELD) == 0 and bank.count(SHIELD) > 0 and inventory.is_full():
@@ -599,14 +614,14 @@ def withdraw_gear(h, site, wear=None, carry=None):
             used = inventory.used()
             if not (food.name if food is not None else None) or not (bank.deposit(food.name, 'Deposit-1')):
                 return False
-            _w36 = yield from execution.delay_until(lambda: bank.is_open() and bank.loaded() and inventory.used() < used, 2500)
+            _w36 = yield from execution.delay_until(lambda: bank.ready() and inventory.used() < used, 2500)
             if not (_w36):
                 return False
         yield from need_one(h, SHIELD)
     yield from need_one(h, h.weapon_name())
     for name in list(wear) + list(carry):
         yield from need_one(h, name)
-    if not bank.is_open() or not bank.loaded():
+    if not bank.ready():
         return False
     gate = shield_gate(h.style(), site.fire_at_range == True, equipment.contains(SHIELD) or inventory.count(SHIELD) > 0 or bank.count(SHIELD) > 0)
     if gate is not None:
@@ -685,14 +700,17 @@ def flasks_held(plan):
 
 
 # Why: a flask is counted across every dose form, so a part-used one carried back from the last trip is topped up rather than stocked on top of.
-def withdraw_flasks(h, plans):
+def withdraw_flasks(h, plans, use_other_doses=False):
     """Top each dose family up to its flask count."""
     for plan in plans:
         start = flasks_held(plan)
         guard = 0
         while guard < 12 and flasks_held(plan) < plan.want and not inventory.is_full():
             before = flasks_held(plan)
-            bank.withdraw(plan.flask, 'Withdraw-1')
+            choices = [name for name in plan.doses if bank.count(name) > 0] if use_other_doses and bank.count(plan.flask) <= 0 else [plan.flask]
+            if not choices:
+                break
+            bank.withdraw(choices[0], 'Withdraw-1')
             _w44 = yield from execution.delay_until(lambda: flasks_held(plan) > before, 2500)
             if not (_w44):
                 break
@@ -956,6 +974,12 @@ def acquire_key(h, site):
     if not (_w71):
         return state()
     yield from deposit_loot(h, site)
+    yield from pick_bank_food(h)
+    replace_shield = getattr(h, 'replace_missing_shield', None)
+    if needs_shield(site, h.style()) and replace_shield:
+        replaced = yield from replace_shield()
+        if not replaced:
+            return state()
     from_bank = yield from withdraw_key(h, site)
     # Why: this leg walks into the Jailer fight and on into the lair, so the gear leaves the booth with the key rather than waiting for a bank run that only comes after the first kill.
     _w72 = yield from withdraw_gear(h, site)

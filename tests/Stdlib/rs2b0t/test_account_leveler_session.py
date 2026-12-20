@@ -67,9 +67,9 @@ def _fn7(*_args):
     session.start(plan, 0, lambda: 0)
     session.observe('walked to bank', 300000)
     session.observe('walked to camp', 1200000)
-    expect(session.remaining_ms).to_be(600000)
+    expect(session.remaining_ms).to_be(36000000)
     session.work(10000)
-    expect(session.remaining_ms).to_be(590000)
+    expect(session.remaining_ms).to_be(35990000)
 test('travel and bank observation do not consume the training budget', _fn7)
 
 def _fn8(*_args):
@@ -80,9 +80,9 @@ def _fn8(*_args):
     while t <= 61000:
         session.sample_work(t, True)
         t += 600
-    expect(session.remaining_ms).to_be(540000)
+    expect(session.remaining_ms).to_be(35940000)
     session.sample_work(61600, False)
-    expect(session.remaining_ms).to_be(540000)
+    expect(session.remaining_ms).to_be(35940000)
 test('a child starting idle is charged for a full fight while its loop remains pending', _fn8)
 
 def _fn10(*_args):

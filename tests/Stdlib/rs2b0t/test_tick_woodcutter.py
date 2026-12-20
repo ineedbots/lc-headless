@@ -134,3 +134,59 @@ def batch_order(banking):
 
 
 test_each([[True], [False]])('one ordered batch without a walk, drop only in power mode: %p', batch_order)
+
+
+
+def no_xp_recovery():
+    cycle = WoodcutCycle()
+    for tick in range(101):
+        step(cycle, tick, anim=867)
+    expect(cycle.recovery).to_be(200)
+    expect(step(cycle, 101, anim=867)).to_be(None)
+    expect(cycle.working).to_be(True)
+    step(cycle, 102, gap=1300)
+    expect(cycle.resyncs).to_be(1)
+    expect(kit.usable_carrier_names('Willow', 35)).to_equal(['Willow logs', 'Logs', 'Oak logs'])
+
+
+test('a minute without XP recovers with normal chopping and reports resynchronization', no_xp_recovery)
+
+
+
+def gathering_cycle():
+    from bots.gathering import woodcut_session as session
+    from bots.gathering.tick_manip import profile_for_setting
+    from bots.gathering.bot import GatheringBot
+    scene = Scene(Tile(3200, 3200, 0))
+    scene.stats['fletching'] = 35
+    scene.stats['woodcutting'] = 40
+    calls = []
+    carrier = scene.item(1519, 'Willow logs', on_use=lambda target: calls.append('log'))
+    carrier._fields['slot'] = 1
+    spare = scene.item(1519, 'Willow logs')
+    spare._fields['interact'] = lambda op: scene.pack.remove(spare) or True
+    spare._fields['slot'] = 2
+    scene.item(946, 'Knife', on_use=lambda target: calls.append('knife'))
+    bot = Fake(target='Willow', anchor=scene.at, leash_radius=10, log=scene.log,
+               set_status=lambda value: scene.lines.append(value), status='Starting')
+    cycle = session.WoodcutSession(bot)
+    expect(cycle.carrier()).to_be(carrier)
+    tree = scene.loc('Willow', ['Chop down'], id=1308, tile=Tile(3201, 3200, 0), effect=lambda op: calls.append('chop'))
+    tree._fields['interact'] = lambda op, walk=True: calls.append('chop') or True
+    spy_on(session, 'in_reach', returns=True)
+    spy_on(session._core, 'click_button', impl=lambda id: calls.append(id) or True)
+    spy_on(session._core, 'close_interfaces', impl=lambda: calls.append('close') or True)
+    expect(cycle.batch(tree)).to_be(True)
+    expect(calls).to_equal(['knife', 8874, 'close', 'chop'])
+    bot.woodcut_cycle = cycle
+    bot.tick_manip = profile_for_setting('wc', '3-tick knife and log')
+    bot.products = lambda: [item for item in scene.pack if item.id == 1519]
+    run_wait(GatheringBot.drop_products(bot))
+    expect(cycle.carrier()).to_be(carrier)
+    expect(spare in scene.pack).to_be(False)
+    cycle.stop()
+    cycle.on_tick(Fake(tick=1))
+    expect(cycle.observation).to_be(None)
+
+
+test('gathering batches knife, Make-1, close and chop and keeps one carrier while dropping', gathering_cycle)

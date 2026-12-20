@@ -4,20 +4,22 @@ import _core
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.entities import locs
+from rs2004.execution import event_signal
 from rs2004.game import game
 from rs2004.geometry import Tile
 from rs2004.items import inventory
 from rs2004.messages import CANT_REACH, game_messages
 from rs2004.navigation import navigator, reachability
-from rs2004.quests.defs.upass.areas import CAVERN_LINKS, PLATFORM_LINKS, UP_ITEM, UP_LOC
+from rs2004.quests.defs.upass.areas import CAVERN_LINKS, PLATFORM_LINKS, UP_ITEM, UP_LOC, UP_TILE, in_dwarves_cave, in_pass_cavern, upass_area
 from rs2004.quests.defs.upass.cross import cross_once
 from rs2004.quests.defs.upass.doors import MUD_CAGE, door_stands, mud_cell_door
 from rs2004.quests.defs.upass.rank import order_seams
 from rs2004.quests.defs.upass.spent import spend_from, spent_here, spent_state_here
 from rs2004.quests.defs.upass.stand import by_side_that_lands
 from rs2004.quests.defs.upass.verdict import said_since, verdict_since
-from rs2004.quests.exec.prompts import settle_scene
-from rs2004.traversal import traversal
+from rs2004.quests.exec.prompts import drive_until, settle_scene
+from rs2004.reach import find_scene_target
+from rs2004.traversal import NAV_PURE_WALK, traversal
 
 __all__ = ['travel_to']
 
@@ -166,7 +168,7 @@ def seams_in_scene(within=None):
     for kind in HOP_KINDS:
         found.extend(list(locs.query().where(lambda loc: loc.id == kind.loc).action(kind.op).within(within).results()))
     for seam in USE_SEAMS:
-        found.extend(list(locs.query().where(lambda loc: (loc.id in seam.locs)).within(within).results()))
+        found.extend(list(locs.query().where(lambda loc: matches_use_seam(seam, loc)).within(within).results()))
     return found
 
 
@@ -352,6 +354,7 @@ def try_hops(list_, dest, from_, log, spent):
         # Why: one line per attempt: the harness surfaces a bounded number of log lines per tick, so 4 tries plus walks would arrive as the last one.
         trace = []
         stood = False
+        operated = False
         # Why: the tile the op was sent from is the side the seam is spent on, and the one the far side can't walk to.
         stand = None
         # Why: an op sent from range walks you before its script runs and the approach alone clears any distance test, so measure the crossing from where that walk stopped.
@@ -379,6 +382,7 @@ def try_hops(list_, dest, from_, log, spent):
             if not (adjacent.interact(op)):
                 trace.append('the op would not send')
                 break
+            operated = True
             # Why: the chatbox beats the tile: the script speaks in the tick the op resolves, then moves you. Waiting on the tile alone cost a refused obstacle 6 ticks plus the crossing timeout.
             _w20 = yield from settle_walk(lambda: verdict_since(mark) is not None)
             _v21 = (_w20)
@@ -436,7 +440,7 @@ def try_hops(list_, dest, from_, log, spent):
         # Why: 2 tiles because the op-click walks you before the script resolves, and a 1-tile drift toward the obstacle is the approach.
         # Why: a failed roll can move you without crossing: the ledge's failure is `p_exactmove(coord, coord + (-1,0))` into the rat pit, 1 tile west into a pocket the stand can't walk back to, which clears both tests. The script's verdict outranks anything measured after.
         verdict = verdict_since(mark)
-        if verdict == 'failed' or verdict == 'refused' or chebyshev(now, origin) < moved or not left:
+        if not operated or stand is None or verdict == 'failed' or verdict == 'refused' or chebyshev(now, origin) < moved or not left:
             # Why: a seam you couldn't stand beside is one you were in the wrong pocket for; spending it there blocks the crossing once the route gets you 3 tiles from it.
             if stood and stand:
                 spend_from(spent, key, stand)
@@ -494,20 +498,25 @@ def hop_toward(dest, log, spent):
 USE_SEAMS = [
     Record({
     'item': UP_ITEM.ROPE,
-    'locs': [UP_LOC.ROCKSWING, UP_LOC.ROCKSWING_ANCHOR],
+    'loc': UP_LOC.ROCKSWING_ANCHOR,
+    'at': UP_TILE.ROCKSWING_ANCHOR,
     'consumes': True,
-    'stand': Tile(2462, 9699, 0),
-    'landing': Tile(2466, 9699, 0),
+    'stand': UP_TILE.ROCKSWING_WEST,
+    'landing': UP_TILE.ROCKSWING_EAST,
     'label': 'rope swing',
 }),
     Record({
     'item': UP_ITEM.SPADE,
-    'locs': [UP_LOC.MUD_DIG],
+    'loc': UP_LOC.MUD_DIG,
     'consumes': False,
     'landing': Tile(2392, 9646, 0),
     'label': 'mud dig',
 }),
 ]
+
+
+def matches_use_seam(seam, loc):
+    return loc.id == seam.loc and (seam.at is None or seam.at.equals(loc.tile()))
 
 
 def use_seam_toward(dest, log):
@@ -520,7 +529,7 @@ def use_seam_toward(dest, log):
         item = ([inv for inv in inventory.items() if inv.id == seam.item.id] or [None])[0]
         if not item:
             continue
-        target = locs.query().where(lambda loc: (loc.id in seam.locs)).within(HOP_SEARCH).nearest()
+        target = locs.query().where(lambda loc: matches_use_seam(seam, loc)).within(HOP_SEARCH).nearest()
         if not target:
             passed.append(f'{seam.label}: no loc within {HOP_SEARCH}')
             continue
@@ -552,6 +561,16 @@ def use_seam_toward(dest, log):
             continue
         if verdict_since(mark) == 'refused' or verdict_since(mark) == 'failed':
             log(f"pass: the {seam.label} refused — {said_since(mark, 3)}")
+            continue
+        if seam.loc == UP_LOC.ROCKSWING_ANCHOR:
+            def landed():
+                tile = here()
+                return tile is not None and UP_TILE.ROCKSWING_EAST.distance_to(tile) <= 1
+
+            yield from execution.delay_until(lambda: landed() or verdict_since(mark) == 'failed', CROSS_TIMEOUT_MS)
+            if landed():
+                log('pass: crossed the rope swing to the grid shelf')
+                return True
             continue
         _w38 = yield from settle_walk(lambda: verdict_since(mark) is not None)
         _v39 = (_w38)
@@ -666,6 +685,9 @@ def cross_by_route(from_, dest, log):
     yield from settle_scene()
     _v47 = here()
     now = (_v47 if _v47 is not None else after)
+    if on_platforms and now.level != before.level:
+        log(f'pass: fell from the bridge to ({now.x},{now.z}); returning to the quest route')
+        return 'fell'
     if chebyshev(now, before) < 2:
         log(f'pass: the routed bridge at ({bridge.tile().x},{bridge.tile().z}) did not carry anyone')
         return False
@@ -688,17 +710,32 @@ def sweep_probes(from_):
 def sweep_pocket(dest, log, spent):
     """Walk to the pocket's edge in each direction, looking for a crossing that was out of sight."""
     from_ = here()
-    if not from_:
-        return False
+    if not in_pass_cavern(from_):
+        return 'interrupted'
+    origin = Tile.from_tile(from_)
+
+    def interrupted():
+        now = here()
+        return not in_pass_cavern(now) or origin.distance_to(now) > SWEEP_SEARCH + 8 or event_signal.pending()
+
+    def walk(tile, radius, attempts, timeout_ms):
+        if interrupted():
+            return 'interrupted'
+        reached = yield from traversal.walk_resilient(tile, radius=radius, attempts=attempts, timeout_ms=timeout_ms, log=log, **NAV_PURE_WALK)
+        return 'interrupted' if interrupted() or (not reached and traversal.last_outcome == 'interrupted') else reached
     # Why: a compass probe follows where the pocket extends, which in the main cavern is a corridor away from the bridge 15 tiles north. Walking at a seam the scene can see but not reach carries the build area to it.
     # Why: the client's flood called the collapsed bridge walled off from 29 tiles inside the same pocket, which the collision pack says is one walk, so every seam in the scene gets walked at with the budget of that walk.
     skipped = 0
     for loc in sorted(seams_in_scene(SWEEP_SEARCH), key=lambda a: chebyshev(a.tile(), dest)):
+        if interrupted():
+            return 'interrupted'
         _v48 = here()
         if not pack_route_beside((_v48 if _v48 is not None else from_), loc.tile()):
             skipped += 1
             continue
-        _w50 = yield from traversal.walk_resilient(loc.tile(), radius=8, attempts=2, timeout_ms=60000)
+        _w50 = yield from walk(loc.tile(), 8, 2, 60000)
+        if _w50 == 'interrupted':
+            return 'interrupted'
         if not (_w50):
             continue
         log(f'pass: closed on {(loc.name if loc.name is not None else loc.id)} at ({loc.tile().x},{loc.tile().z}) — now at ({(here().x if here() is not None else None)},{(here().z if here() is not None else None)})')
@@ -711,7 +748,9 @@ def sweep_pocket(dest, log, spent):
     probes = sorted(sweep_probes(from_), key=lambda a: chebyshev(a, dest))
     log(f'pass: sweeping {len(probes)} edge(s) of the pocket at ({from_.x},{from_.z})')
     for probe in probes:
-        _w53 = yield from traversal.walk_resilient(probe, radius=4, attempts=1, timeout_ms=30000, log=log)
+        _w53 = yield from walk(probe, 4, 1, 30000)
+        if _w53 == 'interrupted':
+            return 'interrupted'
         if not (_w53):
             continue
         log(f'pass: swept to ({(here().x if here() is not None else None)},{(here().z if here() is not None else None)}) looking for a crossing out of sight')
@@ -725,7 +764,34 @@ def sweep_pocket(dest, log, spent):
 spent_by_dest = {}
 
 
-def travel_to(dest, radius, log):
+def ascend_from_dwarves(log):
+    entrance = UP_TILE.TUNNEL_FROM_DWARVES
+    reached = yield from traversal.walk_resilient(entrance, radius=3, attempts=2, log=log, **NAV_PURE_WALK)
+    if not reached:
+        return False
+    def find_tunnel():
+        at = entrance
+        return locs.query().where(lambda loc: loc.id == UP_LOC.TUNNEL_UP and at.equals(loc.tile())).nearest()
+
+    tunnel = yield from find_scene_target(find_tunnel)
+    op = (tunnel.actions() or [None])[0] if tunnel else None
+    if not tunnel or not op or not tunnel.interact(op):
+        log('could not enter the wall tunnel up from the dwarf camp')
+        return False
+    arrived = yield from drive_until(lambda: upass_area(game.tile()) == 'witch', [], log, 15000)
+    return arrived
+
+
+def travel_to(dest, radius, log, stage=3):
+    start = here()
+    if start is None:
+        return False
+    if not in_pass_cavern(start):
+        if in_pass_cavern(dest):
+            log('pass: enter the cave before walking to an underground destination')
+            return False
+        reached = yield from traversal.walk_resilient(dest, radius=radius, attempts=2, log=log)
+        return reached
     dest_key = f'{dest.x},{dest.z},{dest.level}'
     if not (dest_key in spent_by_dest):
         spent_by_dest.clear()
@@ -733,10 +799,19 @@ def travel_to(dest, radius, log):
     spent = spent_by_dest.get(dest_key)
     # Why: once the navigator says there's no route, asking again costs a full walk timeout per obstacle; only a crossing changes the answer.
     nav_worth_trying = True
-    start = here()
     log(f'pass: leg to ({dest.x},{dest.z},{dest.level}) r{radius} from ({(start.x if start is not None else None)},{(start.z if start is not None else None)}) — {len(spent)} seam(s) already spent this leg')
     for hop in range(MAX_HOPS):
+        if event_signal.pending():
+            return False
         at = here()
+        if not in_pass_cavern(at):
+            return False
+        if dest.level == 1 and in_pass_cavern(dest) and in_dwarves_cave(upass_area(at)):
+            ascended = yield from ascend_from_dwarves(log)
+            if not ascended:
+                return False
+            nav_worth_trying = True
+            continue
         if at and at.level == dest.level and dest.distance_to(at) <= radius:
             spent_by_dest.pop(dest_key, None)
             log(f'pass: arrived at ({at.x},{at.z}), within {radius} of ({dest.x},{dest.z}) after {hop} crossing(s)')
@@ -748,10 +823,17 @@ def travel_to(dest, radius, log):
             if _w55:
                 log(f'pass: walked the rest of the way to ({dest.x},{dest.z})')
                 return True
+            if traversal.last_outcome == 'interrupted' or event_signal.pending():
+                return False
+            at = here()
+            if not in_pass_cavern(at):
+                return False
             nav_worth_trying = False
         # Why: the derived route first. Every crossing has a fixed stand and landing that `tools/nav/upass-areas.ts` reads off the map and scripts, so the area you stand in names the action. The free search below stays for legs that aren't loc ops: the fire arrow, the spiked grid, the orb corridor.
         if at and at.level == dest.level:
-            took = yield from cross_once(dest, log)
+            took = yield from cross_once(dest, log, stage)
+            if took == 'refused' or event_signal.pending():
+                return False
             if took == 'crossed':
                 _v56 = here()
                 nav_worth_trying = pack_route((_v56 if _v56 is not None else at), dest)
@@ -768,6 +850,8 @@ def travel_to(dest, radius, log):
         _c57 = at and at.level == dest.level
         if _c57:
             _w58 = yield from cross_by_route(at, dest, log)
+            if _w58 == 'fell':
+                return False
             _c57 = (_w58)
         if _c57:
             _v59 = here()
@@ -777,6 +861,9 @@ def travel_to(dest, radius, log):
         _c60 = not (_w61)
         if _c60:
             _w62 = yield from sweep_pocket(dest, log, spent)
+            if _w62 == 'interrupted':
+                log('pass: pocket search interrupted, checking the current quest step')
+                return False
             _c60 = not (_w62)
         if _c60:
             stuck = here()

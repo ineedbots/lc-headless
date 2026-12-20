@@ -8,6 +8,8 @@ __all__ = ['describe_activity', 'activity_actions', 'ActionQueue']
 from bots.account_leveler.offers import supply_offer
 from bots.account_leveler.types import requirement_key, stock_of
 def describe_activity(plan):
+    if plan.script == 'MarketSeller' or (plan.script == 'ArdyThiever' and not plan.output):
+        return plan.label
     if plan.output:
         return f'Collect {plan.output.count} {plan.output.item} for {plan.objective}'
     if plan.quest:

@@ -1,6 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/horror/index.ts (MIT, see thirdparty/rs2b0t)."""
 
-from rs2004.quests.defs.horror.supplies import prayer_kit
+from rs2004.quests.defs.horror.boss_kit import boss_kit
+from rs2004.quests.defs.horror.food import BOSS_FOOD
 from rs2004 import execution
 from rs2004.tabs import quests
 from rs2004.catalogs.record import Record
@@ -10,7 +11,7 @@ from rs2004.quests.data import quest_record
 from rs2004.quests.defs.horror.areas import GUNNJORN, HD_ID, HD_ITEM, HD_STAGE, HD_TILE, LARRISSA
 from rs2004.quests.defs.horror.barcrawl import barcrawl_funds
 from rs2004.quests.defs.horror.dungeon import exit_after_quest, in_cavern, in_lighthouse, in_postquest_cavern, open_wall_and_descend
-from rs2004.quests.defs.horror.fight import fight_junior, fight_mother
+from rs2004.quests.defs.horror.fight import fight_junior, fight_mother, cavern_boss_present
 from rs2004.quests.defs.horror.journal import HD_FLAG, read_horror_progress
 from rs2004.quests.defs.horror.lighthouse import climb_to_light, descend_to_basement, enter_lighthouse, in_basement, in_quest_lighthouse, repair_bridge, repair_light
 from rs2004.quests.defs.horror.supplies import HORROR_TOOLS, NAILS_NEEDED, PLANKS_NEEDED, banked_id, dungeon_kit, food_want, hammer, held_id, kit, make_room, nails, planks, rune_kit, sealed_area, warn_horror_readiness
@@ -92,17 +93,22 @@ def before_the_door(snap):
     short = dungeon_kit(snap, True)
     if short:
         return short
-    return Record({'kind': 'talk', 'stop': LARRISSA})
+    prepared = boss_kit(snap, True, False)
+    return prepared if prepared is not None else Record({'kind': 'talk', 'stop': LARRISSA})
 
 
 # Why: the lighthouse, basement and cavern are sealed pockets linked by scripted teleports, and a death drops you on the mainland mid-stage, so every branch starts by locating the pocket.
 def inside(snap, need_light, at_depth, fight=None):
     """Route a branch by which sealed pocket the character is in; `fight` names the cavern fights still ahead, if any."""
-    if not sealed_area(snap.tile):
-        _v7 = dungeon_kit(snap, need_light)
-        short = (_v7 if _v7 is not None else ((prayer_kit(snap, fight.junior_first) if fight else None)))
-        if short:
-            return short
+    sealed = sealed_area(snap.tile)
+    if in_cavern(snap.tile) and cavern_boss_present():
+        return at_depth()
+    short = dungeon_kit(snap, need_light) if not sealed else None
+    if short is None:
+        short = boss_kit(snap, fight.junior_first if fight else True, sealed)
+    if short:
+        return short
+    if not sealed:
         return custom('enter the lighthouse', enter_lighthouse)
     return at_depth()
 
@@ -150,7 +156,8 @@ def decide(snap):
         room = make_room(snap, stage)
         if room:
             return room
-        float_ = kit(snap, food_want(snap, stage))
+        travel = stage < HD_STAGE.ENTERED_LIGHTHOUSE and not (has_flag(snap.progress, HD_FLAG.BRIDGE) and held_id(snap, HD_ID.KEY))
+        float_ = kit(snap, food_want(snap, stage) if travel else None)
         if float_:
             return float_
     if stage == HD_STAGE.NOT_STARTED:
@@ -178,7 +185,7 @@ horror = QuestModule(**{
     'bank': 'nearest',
     'tools': list(HORROR_TOOLS),
     'owns_inventory': True,
-    'sustain': Record({'foods': ['Shark', 'Swordfish', 'Lobster', 'Tuna'], 'eat_below_hp': 0.6}),
+    'sustain': Record({'foods': [item.name for item in BOSS_FOOD], 'eat_below_hp': 0.6}),
     'warn_readiness': warn_horror_readiness,
     'read_progress': read_horror_progress,
     'recover': lambda tile: custom('leave the lighthouse for the mainland', exit_after_quest) if in_postquest_cavern(tile) or (in_lighthouse(tile) and quests.status('Horror from the Deep') == 'complete') else None,

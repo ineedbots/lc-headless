@@ -1,6 +1,6 @@
 """JiveDemons' site: rs2b0t's scripts/JiveDemons/sites.ts (MIT, see thirdparty/rs2b0t)."""
 
-from rs2004.hunting.sites import TAVERLEY_BLUE, in_box
+from rs2004.hunting.sites import GUTANOTH_BLUE, TAVERLEY_BLUE, in_box
 
 # Why: the pocket sits behind the dusty-key gate on the far side of the blue lair, so the gate, the key, the bank,
 # the escape and the walk out are the blue site's, and only the tiles past the passage are its own.
@@ -28,3 +28,17 @@ SITE_OPTIONS = list(DEMON_SITES.keys())
 def site_for(key):
     site = DEMON_SITES.get(key)
     return site if site is not None else TAVERLEY_BLACK_DEMON
+
+
+CAGED_GREATER_DEMONS = GUTANOTH_BLUE.with_changes(
+    key='gutanoth-caged-demons',
+    label="Gu'Tanoth caged greater demons",
+    target='Greater demon',
+    bones='',
+    key_item=None,
+    gate=None,
+    target_pen=in_box(2610, 2621, 9415, 9429, 0),
+    approach=[Tile(2612, 9429, 0)],
+    safespots=[Tile(2612, 9429, 0), Tile(2612, 9430, 0), Tile(2613, 9430, 0)],
+    melee_anchor=Tile(2612, 9429, 0),
+)

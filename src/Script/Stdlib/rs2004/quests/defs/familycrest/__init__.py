@@ -14,6 +14,8 @@ from rs2004.quests.defs.familycrest.chronozon import BLASTS, SAFESPOT, combine_c
 from rs2004.quests.defs.familycrest.journal import describe_journal, parse_family_crest_journal, read_family_crest_progress
 from rs2004.quests.defs.familycrest.mine import PERFECT_ORE_NEEDED, craft_perfect_jewellery, enter_gold_mine, leave_gold_mine, mine_perfect_gold, mine_region, smelt_perfect_bars
 from rs2004.quests.defs.familycrest.supplies import ANTIPOISON_GP, BLAST_RUNES, CALEB_FISH, CREST_KEEP_IDS, FC_FOODS, FC_OFFICIAL_SKILLS, LEG_BANK, MOULD_GP, RUBY_GP, RUNE_GP, SHOP, TELEPORT_KIT, banked_antipoison, best_bank_pickaxe, coin_top_up, deposit, food_top_up, from_bank, has_pickaxe, has_weapon, held, held_antipoison, held_food, held_name, teleport_kit_plan, teleport_kit_top_up, warn_family_crest_readiness, wield_weapon
+from rs2004.quests.defs.familycrest.supplies import CREST_PART_IDS
+from rs2004.quests.pickaxe import quest_pickaxe
 from rs2004.quests.exec.primitives import NpcStop
 from rs2004.quests.exec.prompts import drive_choice, settle_scene
 from rs2004.reach import reach
@@ -82,6 +84,12 @@ def cure_johnathon(log):
 
 def crest_parts(snap):
     return len([id for id in [FC_ID.CREST_FROM_CALEB, FC_ID.CREST_FROM_AVAN, FC_ID.CREST_FROM_CHRONOZON] if held(snap, id) > 0])
+
+
+def collect_crest(snap, ids, name):
+    if (snap.free_slots if snap.free_slots is not None else 28) < len(ids):
+        return deposit([])
+    return Record({'kind': 'withdraw', 'items': [{'id': id, 'name': name, 'qty': 1} for id in ids]})
 
 
 def missing_fish(snap):
@@ -189,19 +197,31 @@ def decide(snap):
     # The endgame outranks the stage: Chronozon's drop is the only evidence stage 10 finished, and the restored crest the only evidence of the combine.
     if held(snap, FC_ID.FAMILY_CREST) > 0:
         return Record({'kind': 'talk', 'stop': DIMINTHEIS_FINISH})
-    if crest_parts(snap) == 3:
+    missing = [id for id in CREST_PART_IDS if held(snap, id) == 0]
+    if not missing:
         return custom('combine the three crest parts', combine_crest)
-    # Why: a missing fragment was lost to a death or banked; both brothers hand theirs over again and Chronozon drops his again.
-    if stage >= FC_STAGE.CALEB_WHERE and held(snap, FC_ID.CREST_FROM_CALEB) == 0:
+    stock = snap.bank_ids or {}
+    if snap.bank_known and stock.get(FC_ID.FAMILY_CREST, 0) > 0:
+        return collect_crest(snap, [FC_ID.FAMILY_CREST], FC_ITEM.FAMILY_CREST)
+    unaccounted = [id for id in missing if not snap.bank_known or stock.get(id, 0) == 0]
+    if not unaccounted:
+        return collect_crest(snap, missing, FC_ITEM.CREST_PART)
+    need_caleb = stage >= FC_STAGE.CALEB_WHERE and FC_ID.CREST_FROM_CALEB in unaccounted
+    need_avan = stage >= FC_STAGE.SPOKEN_JOHNATHON and FC_ID.CREST_FROM_AVAN in unaccounted
+    fight_pending = stage == FC_STAGE.CURED_JOHNATHON and FC_ID.CREST_FROM_CHRONOZON in unaccounted
+    if fight_pending and in_chronozon_lair(snap.tile):
+        return custom('kill Chronozon with the four blasts', fight_chronozon)
+    if not snap.bank_known and (need_caleb or need_avan or fight_pending):
+        return Record({'kind': 'scan_bank'})
+    if need_caleb:
         return Record({'kind': 'talk', 'stop': CALEB_LOST})
     # Why: at stage 8 `switch_int(%crestquest)` sends `crest_avan_piece` to `avan_where`, which has no "I have lost the fragment" branch; that lives in `avan_pieces` from stage 9 on.
-    if stage >= FC_STAGE.SPOKEN_JOHNATHON and held(snap, FC_ID.CREST_FROM_AVAN) == 0:
+    if need_avan:
         return custom('ask Avan to replace the fragment', lambda log: talk_to_avan(['I have lost the fragment you gave me.'], log))
     if stage == FC_STAGE.NOT_STARTED:
         return Record({'kind': 'talk', 'stop': DIMINTHEIS_START})
     # Why: one bank trip before the first long leg when nav teleports are on, since A* won't plan a hop the live inventory can't pay for and nothing else here carries law.
     # Why: skipped while Chronozon stands, since the wilderness deposit banks the kit on purpose and re-fetching walks 30 law and a ring of dueling back into the fight.
-    fight_pending = stage == FC_STAGE.CURED_JOHNATHON and held(snap, FC_ID.CREST_FROM_CHRONOZON) == 0
     if not fight_pending:
         tele_kit = teleport_kit_top_up(snap, LEG_BANK.start)
         if tele_kit:
@@ -254,9 +274,11 @@ def decide(snap):
             # Why: scan before deciding "buy from Nurmof", or the bot crosses the map for a pickaxe that was in the bank.
             if not snap.bank_known and (not has_pickaxe(snap) or not has_weapon(snap) or held_food(snap) == 0):
                 return Record({'kind': 'scan_bank', 'bank': LEG_BANK.mine})
-            pickaxe = (None if has_pickaxe(snap) else ((from_bank(snap, best_bank_pickaxe(snap), 1, LEG_BANK.mine) if best_bank_pickaxe(snap) else Record({'kind': 'buy', 'item': 'Steel pickaxe', 'qty': 1, 'shop': SHOP.NURMOF, 'est_gp': 2000}))))
-            if pickaxe:
-                return pickaxe
+            pickaxe = quest_pickaxe(snap)
+            if not pickaxe:
+                return Record({'kind': 'buy', 'item': 'Steel pickaxe', 'qty': 1, 'shop': SHOP.NURMOF, 'est_gp': 2000})
+            if not pickaxe.carried:
+                return from_bank(snap, pickaxe, 1, LEG_BANK.mine)
             food = food_top_up(snap, 10, LEG_BANK.mine)
             if food:
                 return food

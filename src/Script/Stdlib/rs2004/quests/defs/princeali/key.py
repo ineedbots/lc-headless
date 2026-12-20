@@ -1,6 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/princeali/key.ts (MIT, see thirdparty/rs2b0t)."""
 
 from rs2004 import execution
+from rs2004.quests.pickaxe import quest_pickaxe
 from rs2004.catalogs.record import Record
 from rs2004.quests.defs.princeali.areas import KELI_PRINT, LEELA_STOP, OSMAN_FORGE, PA_ITEM, PA_SHOP, PA_TILE
 from rs2004.quests.defs.princeali.journal import PRINCE_STAGE
@@ -54,8 +55,13 @@ def source_water(snap):
 
 
 def source_pickaxe(snap):
-    if soft_clay_done(snap) or owned(snap, PA_ITEM.CLAY.id) > 0 or has_any_pickaxe(snap):
+    if soft_clay_done(snap) or owned(snap, PA_ITEM.CLAY.id) > 0:
         return None
+    pick = quest_pickaxe(snap)
+    if pick and pick.carried:
+        return None
+    if pick:
+        return withdraw_from([{'id': pick.id, 'name': pick.name, 'qty': 1}])
     return grab_item(snap, PA_ITEM.PICKAXE, PA_TILE.PICKAXE_SPAWN)
 
 

@@ -6,6 +6,9 @@ from rs2004.game import skills
 from rs2004.geometry import Tile
 from rs2004.quests.defs.elementalworkshop.areas import EW_ITEM, PICKAXES, SEERS_BANK
 from rs2004.quests.weapons import MELEE_WEAPONS, best_banked, best_held, pack_weapon, wielded_weapon
+from rs2004.quests.food import QUEST_RATIONS
+from rs2004.quests.pickaxe import quest_pickaxe
+from rs2004.quests.engine.quest_steps import prepare_item
 
 __all__ = ['COAL_NEED', 'FOOD_WITHDRAW', 'EW_OFFICIAL_SKILLS', 'EW_PROVEN_COMBAT_FLOOR', 'EW_FAILED_COMBAT', 'EW_PROBE_COMBAT', 'EW_TESTED_COMBAT', 'EW_RECOMMENDED_COMBAT', 'warn_elemental_workshop_readiness', 'held', 'banked', 'owned', 'held_name', 'has_pickaxe', 'has_held_slash_tool', 'has_slash_tool', 'has_weapon', 'best_held_pickaxe', 'best_bank_pickaxe', 'best_bank_weapon', 'scan_bank', 'withdraw', 'from_bank', 'surface_loadout']
 
@@ -78,7 +81,7 @@ def _worn_id(snap, id):
 
 
 def has_pickaxe(snap):
-    return any([held(snap, p.id) > 0 or _worn_id(snap, p.id) for p in PICKAXES])
+    return best_held_pickaxe(snap) is not None
 
 
 def is_slash_name(name):
@@ -125,11 +128,12 @@ def has_weapon(snap):
 
 
 def best_held_pickaxe(snap):
-    return ([p for p in PICKAXES if held(snap, p.id) > 0 or _worn_id(snap, p.id)] or [None])[0]
+    return quest_pickaxe(snap, carried_only=True)
 
 
 def best_bank_pickaxe(snap):
-    return ([p for p in PICKAXES if banked(snap, p.id) > 0] or [None])[0]
+    pick = quest_pickaxe(snap)
+    return pick if pick and not pick.carried else None
 
 
 def best_bank_weapon(snap):
@@ -155,7 +159,7 @@ def from_bank(snap, item, qty=1):
 
 
 def keep_names_for_entry():
-    return ['battered book', 'battered key', 'knife', 'hammer', 'needle', 'thread', 'leather', 'coal', 'bronze pickaxe', 'iron pickaxe', 'steel pickaxe', 'mithril pickaxe', 'adamant pickaxe', 'rune pickaxe', 'elemental ore', 'elemental metal', 'elemental shield', 'a stone bowl', 'coins', 'lobster', 'swordfish', 'salmon', 'trout'] + list([w.name.lower() for w in MELEE_WEAPONS])
+    return ['battered book', 'battered key', 'knife', 'hammer', 'needle', 'thread', 'leather', 'coal', 'bronze pickaxe', 'iron pickaxe', 'steel pickaxe', 'mithril pickaxe', 'adamant pickaxe', 'rune pickaxe', 'elemental ore', 'elemental metal', 'elemental shield', 'a stone bowl', 'coins'] + [name.lower() for name in QUEST_RATIONS] + [w.name.lower() for w in MELEE_WEAPONS]
 
 
 def bank_count_by_name(snap, name):
@@ -168,23 +172,22 @@ def gather_coal(snap, mining_level=None):
     in_bank = banked(snap, EW_ITEM.COAL.id)
     if short <= in_bank:
         return None
-    mining = mining_level if mining_level is not None else skills.level('mining')
-    picks = [pick for pick in PICKAXES if any([tool.name == pick.name and mining >= tool.level for tool in MINING_PICKS])]
-    pick = ([pick for pick in picks if held(snap, pick.id) > 0 or _worn_id(snap, pick.id)] or [None])[0]
+    mining = mining_level if mining_level is not None else (snap.mining if snap.mining is not None else skills.effective('mining'))
+    pick = quest_pickaxe(snap, mining=mining)
+    carried = pick is not None and pick.carried
     free = snap.free_slots if snap.free_slots is not None else 28
-    if free < short + (0 if pick else 1):
+    if free < short + (0 if carried else 1):
         keep = [EW_ITEM.BATTERED_BOOK, EW_ITEM.BATTERED_KEY, EW_ITEM.ELEMENTAL_ORE,
-                EW_ITEM.ELEMENTAL_METAL, EW_ITEM.ELEMENTAL_SHIELD, EW_ITEM.COAL] + ([pick] if pick else [])
+                EW_ITEM.ELEMENTAL_METAL, EW_ITEM.ELEMENTAL_SHIELD, EW_ITEM.COAL] + ([pick] if carried else [])
         return Record({'kind': 'deposit', 'keep': [item.name for item in keep], 'keep_ids': [item.id for item in keep],
                        'bank': SEERS_BANK, 'exact_keep': True})
     if in_bank > 0:
         return withdraw([{'name': EW_ITEM.COAL.name, 'id': EW_ITEM.COAL.id, 'qty': min(short, in_bank)}])
     if mining < 30:
         return Record({'kind': 'wait', 'reason': f'need Mining 30 to mine Coal, or {short} Coal in the bank'})
-    if pick is None:
-        bank_pick = ([pick for pick in picks if banked(snap, pick.id) > 0] or [None])[0]
-        if bank_pick:
-            return withdraw([{'name': bank_pick.name, 'id': bank_pick.id, 'qty': 1}])
+    if not carried:
+        if pick:
+            return withdraw([{'name': pick.name, 'id': pick.id, 'qty': 1}])
         return Record({'kind': 'grab_ground', 'item': 'Bronze pickaxe', 'anchor': Tile(2963, 3216, 0), 'wait_if_missing': True})
     return Record({'kind': 'mine_rock', 'rock': 'Coal', 'item': EW_ITEM.COAL.name, 'qty': short, 'anchor': Tile(2581, 3480, 0)})
 
@@ -232,7 +235,7 @@ def surface_loadout(snap, need_bellows_fix, need_smelt):
             w = best_bank_weapon(snap)
             if w:
                 needed.append({'name': w.name, 'id': w.id, 'qty': 1})
-    if need_smelt and not has_pickaxe(snap):
+    if need_smelt:
         pick = best_bank_pickaxe(snap)
         if pick:
             needed.append({'name': pick.name, 'id': pick.id, 'qty': 1})
@@ -250,19 +253,12 @@ def surface_loadout(snap, need_bellows_fix, need_smelt):
         push_missing(EW_ITEM.LEATHER, 1)
         push_missing(EW_ITEM.NEEDLE, 1)
     # Combat food for the Earth elemental + traversal sustain.
-    food_held = held_name(snap, 'lobster') + held_name(snap, 'swordfish') + held_name(snap, 'salmon') + held_name(snap, 'trout')
+    food_held = sum([held_name(snap, name) for name in QUEST_RATIONS])
     if food_held < 3:
-        foods = [
-            Record({'name': 'Lobster', 'bank_key': 'lobster'}),
-            Record({'name': 'Swordfish', 'bank_key': 'swordfish'}),
-            Record({'name': 'Salmon', 'bank_key': 'salmon'}),
-            Record({'name': 'Trout', 'bank_key': 'trout'}),
-        ]
-        for f in foods:
-            n = bank_count_by_name(snap, f.bank_key)
-            if n > 0:
-                needed.append({'name': f.name, 'qty': min(FOOD_WITHDRAW, n)})
-                break
+        foods = [name for name in QUEST_RATIONS if bank_count_by_name(snap, name) > 0]
+        if foods:
+            name = foods[0]
+            needed.append({'name': name, 'qty': min(FOOD_WITHDRAW - food_held, bank_count_by_name(snap, name))})
     # Weapon for the elemental if we only have a knife for the book.
     if need_smelt and not has_weapon(snap):
         w = best_bank_weapon(snap)
@@ -281,11 +277,11 @@ def surface_loadout(snap, need_bellows_fix, need_smelt):
         return withdraw(needed)
     # Hard waits when bank is known empty of critical tools.
     if need_smelt and not has_pickaxe(snap) and not best_bank_pickaxe(snap):
-        return Record({'kind': 'wait', 'reason': 'need a pickaxe in the bank for Elemental ore'})
+        return Record({'kind': 'grab_ground', 'item': 'Bronze pickaxe', 'anchor': Tile(2963, 3216, 0), 'wait_if_missing': True})
     if held(snap, EW_ITEM.HAMMER.id) == 0 and banked(snap, EW_ITEM.HAMMER.id) == 0:
         return Record({'kind': 'wait', 'reason': 'need a Hammer in the bank to smith the Elemental shield'})
     if need_bellows_fix and held(snap, EW_ITEM.THREAD.id) < THREAD_NEED and banked(snap, EW_ITEM.THREAD.id) == 0:
-        return Record({'kind': 'wait', 'reason': 'need Thread in the bank to fix the bellows'})
+        return prepare_item(EW_ITEM.THREAD.name, THREAD_NEED)
     if need_smelt and not has_weapon(snap) and not best_bank_weapon(snap):
         return Record({'kind': 'wait', 'reason': 'need a melee weapon in the bank for the Earth elemental'})
     # source_knife falls back to the ground knife spawn, so there's no wait for one here.

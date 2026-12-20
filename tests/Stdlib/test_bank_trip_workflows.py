@@ -79,6 +79,19 @@ def test_bank_trip_local_and_preset_failed_walks_do_not_open():
             assert world.interactions == []
 
 
+def test_distant_visible_booth_routes_to_its_bank_standing_tile():
+    for walked in [True, False]:
+        with TripWorld() as world:
+            booth = AccessTarget(world, distance=24)
+            booth.position = Tile(3024, 3000)
+            world.objects = [booth]
+            world.nearest = world.bank_place(3022)
+            world.walk_ok = walked
+            assert world.run(vault.banking.open(log=world.logs.append)) is walked
+            assert world.walks == [Tile(3022, 3000)]
+            assert bool(world.interactions) is walked
+
+
 def test_bank_trip_locked_preset_and_locked_scene_booth_are_not_used():
     with TripWorld() as world:
         world.locked = world.bank_place()

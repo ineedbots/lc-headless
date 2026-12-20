@@ -9,6 +9,14 @@ from bots.greendragon.logic import AT_BANK_RADIUS, RETURN_HOLD_MS, LootFilter, e
 from bots.greendragon.logic import is_grind_foreign, pack_forces_bank, slot_freeing_action, under_player_attack, wants_ground_item
 from rs2004 import bank_teleport
 from rs2004.tabs import dragon_melee_style
+from rs2004.catalogs.dragon_shield import dragon_shield_worn, replace_missing_dragon_shield
+from rs2004.hunting.food import HUNT_FOOD_SETTING, hunt_food, withdraw_hunt_food
+from bots.greendragon.red_dragons import red_target, red_retreat_tile
+from bots.greendragon.armour import prepare_hunt_armour, wearing_hunt_armour
+from bots.greendragon.field_route import walk_to_red_field, safe_field_click
+from rs2004.scene_walk_guard import SceneWalkGuard
+from bots.greendragon.red_cannon import RedCannon, PARTS as CANNON_PARTS, AMMO as CANNON_AMMO
+from bots.greendragon.market_supply import stock_armour
 from rs2004.bank import configured_loot_names
 from rs2004.combat_tasks import ArmAutocast as SharedArmAutocast, eat_selected_food
 from rs2004.bot import is_generator
@@ -37,9 +45,11 @@ SHOW_MAGE = {'key': 'combat_style', 'any_of': ['mage']}
 SHOW_MELEE = {'key': 'combat_style', 'any_of': ['melee']}
 
 DROPS = drop_db().get(TARGET) or []
+RED_DROPS = drop_db().get('Red dragon') or []
 DEFAULT_LOOT = [n for n in DROPS if n.lower() != 'bass']
 
 SETTINGS = {
+    'target': SettingDef('string', 'Green dragon', 'Wilderness dragon', options=['Green dragon', 'Red dragon']),
     'combat_style': SettingDef('string', 'melee', 'Combat style', options=['melee', 'mage'], help='range is unavailable — a bow blocks the anti-dragon shield slot'),
     'melee_style': SettingDef('string', 'strength', 'Melee style', options=COMBAT_STYLE_OPTIONS, group='Combat', show_if=SHOW_MELEE),
     'use_special': SettingDef('boolean', True, 'Use special attacks', group='Combat', show_if=SHOW_MELEE,
@@ -53,7 +63,7 @@ SETTINGS = {
     'use_potions': SettingDef('boolean', True, 'Drink super attack / strength', group='Combat', show_if=SHOW_MELEE,
                               help="sips a dose mid-fight once the boost decays to within a tenth of the base level; the loadout's carry list sets the dose form and how many flasks per trip, otherwise one Super attack(3) and one Super strength(3)"),
     'loadout': LOADOUT_SETTING,
-    'food': SettingDef('string', '', 'Food', group='Food & healing', help='Blank uses the selected loadout or the site default.'),
+    'food': HUNT_FOOD_SETTING,
     'food_withdraw': SettingDef('number', 20, 'Food to withdraw per bank run', 1, 27, group='Food & healing'),
     'panic_hp': SettingDef('number', 30, 'Escape below HP%', 1, 98, group='Food & healing', help='when out of food and this low, escape to the bank'),
     'food_reserve': SettingDef('number', 4, 'Food kept back from slot-freeing', 0, 27, group='Food & healing',
@@ -61,13 +71,16 @@ SETTINGS = {
     'solve_clues': SettingDef('boolean', True, 'Solve clue drops', group='Clues', help='green dragons drop hard clues — the trail runs out of the wilderness and back'),
     'escape': SettingDef('string', 'Flee to bank', 'Escape mode', options=['Flee to bank', 'Teleport to Varrock'], group='Wilderness',
                          help='Teleport brings Varrock runes and runs south to level 20 to cast (teleports are blocked above level 20 wilderness)'),
-    'loot': SettingDef('string[]', DEFAULT_LOOT, 'Loot to pick up (drop table)', options=DROPS, group='Banking & loot',
+    'loot': SettingDef('string[]', DEFAULT_LOOT, 'Loot to pick up (drop table)', options=sorted(set(DROPS + RED_DROPS)), group='Banking & loot',
                        help='Dragon bones + Dragonhide + the rest of the green dragon table; everything picked up is banked.'),
     'bury_bones': SettingDef('boolean', False, 'Bury dragon bones', group='Banking & loot',
                              help=f'bury {BONE_NAME} for Prayer xp instead of banking them (always looted when on) — they are the most valuable drop, so this trades gold for xp'),
     'bank_common_junk': SettingDef('boolean', True, 'Also grab shared gems/junk', group='Banking & loot'),
     'anchor_tile': SettingDef('tile', DEFAULT_ANCHOR, 'Dragon field tile', group='Location'),
     'bank_tile': SettingDef('tile', DEFAULT_BANK, 'Bank stand tile (Edgeville)', group='Location'),
+    'use_cannon': SettingDef('boolean', False, 'Use dwarf multicannon', group='Location', show_if={'key': 'target', 'any_of': ['Red dragon']},
+                             help='Leaves the deployed cannon in place during bank trips and escapes; reclaims decayed parts from Nulodion.'),
+    'cannonballs': SettingDef('number', 200, 'Cannonballs per trip', 1, 10000, group='Location', show_if={'key': 'target', 'any_of': ['Red dragon']}),
     'log_detail': SettingDef('string', 'Normal', 'Log detail', options=['Normal', 'Verbose'], group='Diagnostics',
                              help='Verbose adds task-switch and decision traces (pack census, loot skips, slot freeing, escape reasons)'),
 }
@@ -273,6 +286,10 @@ class BankRun(Task):
         bot = self.bot
         if bot.under_attack():
             return False
+        if not dragon_shield_worn():
+            return True
+        if bot.target == 'Red dragon' and not wearing_hunt_armour():
+            return True
         if bot.needs_resupply():
             return True
         foreign = bot.foreign_kit()
@@ -400,7 +417,59 @@ class ReturnToField(Task):
         bot = self.bot
         bot.status = 'returning to the dragon field'
         bot.log(f'returning to the field at {bot.anchor}')
-        yield from traversal.walk_resilient(bot.anchor, radius=4, attempts=6, timeout_ms=300000, log=lambda m: bot.log(f'  {m}'))
+        yield from bot.walk_to_field()
+
+
+class SeparateRedDragons(Task):
+    def __init__(self, bot):
+        Task.__init__(self, label='separate red dragons')
+        self.bot = bot
+        self.until = 0
+        self.last_aggro = {}
+
+    def validate(self):
+        if self.bot.target != 'Red dragon' or cannon_group(self.bot):
+            return False
+        now = now_ms()
+        reds = self.bot.live_dragons()
+        for dragon in reds:
+            if dragon.targets_me():
+                self.last_aggro[dragon.index] = now
+        for index, seen in list(self.last_aggro.items()):
+            if now - seen > 1800 or not any([dragon.index == index and not dragon.targets_another_player() for dragon in reds]):
+                self.last_aggro.pop(index, None)
+        if len(self.last_aggro) > 1:
+            self.until = now + 2400
+        return now < self.until
+
+    def execute(self):
+        bot = self.bot
+        here = game.tile()
+        if not here or len(self.last_aggro) < 2:
+            return
+        bot.status = 'moving away from multiple red dragons'
+        tile = red_retreat_tile(here, bot.live_dragons())
+        if tile and direct_navigator.walk(tile):
+            return
+        yield from traversal.walk_to(bot.bank_tile, radius=3, timeout_ms=8000, policy={'deny_transport_names': ['Spirit Tree']})
+
+
+def cannon_group(bot):
+    cannon = getattr(bot, 'cannon', None)
+    return cannon is not None and cannon.group_combat() and not cannon.needs_bank() and dragon_shield_worn() and bot.has_food() and skills.hp_fraction() > bot.panic_hp
+
+
+class ServiceCannon(Task):
+    def __init__(self, bot):
+        Task.__init__(self, label='service red-dragon cannon')
+        self.bot = bot
+
+    def validate(self):
+        bot = self.bot
+        return bot.cannon is not None and not bot.under_attack() and dragon_shield_worn() and bot.has_food() and skills.hp_fraction() > bot.panic_hp and bot.cannon.needs_service()
+
+    def execute(self):
+        yield from self.bot.cannon.service()
 
 
 class Fight(Task):
@@ -411,7 +480,7 @@ class Fight(Task):
 
     def validate(self):
         bot = self.bot
-        return not bot.under_attack() and skills.hp_fraction() >= bot.panic_hp and len(bot.field_dragons()) > 0
+        return dragon_shield_worn() and (bot.target != 'Red dragon' or wearing_hunt_armour()) and not bot.under_attack() and skills.hp_fraction() >= bot.panic_hp and len(bot.field_dragons()) > 0
 
     def execute(self):
         bot = self.bot
@@ -420,10 +489,17 @@ class Fight(Task):
         while now_ms() < deadline:
             if event_signal.pending() or bot.died or chat_dialog.can_continue() or bot.under_attack():
                 return
+            if bot.target == 'Red dragon' and bot.red_retreat.validate():
+                yield from bot.red_retreat.execute()
+                yield from execution.delay_ticks(1)
+                continue
             # This loop owns the bot for up to two minutes, long enough to die without food, so it hands back for
             # the bank run.
             if bot.needs_resupply():
                 bot.vlog('out of supplies mid-fight — yielding to the bank run')
+                return
+            cannon = getattr(bot, 'cannon', None)
+            if cannon is not None and cannon.needs_service():
                 return
             if bot.need_eat():
                 yield from bot.eat_once()
@@ -469,7 +545,10 @@ class Fight(Task):
             dragons.sort(key=lambda d: d.distance())
             if not dragons:
                 return
-            dragon = dragons[0]
+            dragon = red_target(game.tile(), dragons, bot.live_dragons()) if bot.target == 'Red dragon' and not cannon_group(bot) else dragons[0]
+            if dragon is None:
+                yield from execution.delay_ticks(1)
+                continue
             bot.vlog(f'attacking green dragon #{dragon.index} at {dragon.distance()} tiles')
             dragon.interact('Attack')
             self.target_idx = dragon.index
@@ -478,8 +557,11 @@ class Fight(Task):
 
 class GreenDragon(TaskBot):
     loop_delay = 600
+    target = TARGET
+    cannon = None
 
     def on_start(self):
+        self.field_guard = SceneWalkGuard(safe_field_click)
         self.status = 'starting'
         self.kills = 0
         self.looted = 0
@@ -498,6 +580,7 @@ class GreenDragon(TaskBot):
         self.died = False
         yield from execution.delay_until(lambda: game.ingame() and game.tile() is not None, 0)
         s = self.settings
+        self.target = s.str('target', TARGET)
         self.style = s.str('combat_style', 'melee')
         self.melee_style = parse_combat_style(s.str('melee_style', 'strength'))
         self.spell = s.str('spell', 'Fire Strike')
@@ -506,15 +589,29 @@ class GreenDragon(TaskBot):
         self.use_special = s.bool('use_special', True)
         self.started_at = time.time()
         self.xp_at_start = sum([skills.xp(skill) for skill in GRIND_SKILLS])
-        self.food_name = s.str('food', '').strip() or script_food(s, 'Lobster')
+        self.food_name = hunt_food(s, 'Lobster', s.num('food_withdraw', 20))
         self.panic_hp = s.num('panic_hp', 30) / 100
         self.runes_withdraw = s.num('runes_withdraw', 150)
         self.food_withdraw = s.num('food_withdraw', 20)
         self.loot_set = set(configured_loot_names([n.lower() for n in s.list('loot', DEFAULT_LOOT)]))
+        if self.target == 'Red dragon' and s.list('loot', DEFAULT_LOOT) == DEFAULT_LOOT:
+            self.loot_set = set(configured_loot_names([name.lower() for name in RED_DROPS]))
         self.bank_common = s.bool('bank_common_junk', True)
         self.tele_escape = s.str('escape', 'Flee to bank') == 'Teleport to Varrock'
         self.anchor = s.tile('anchor_tile', DEFAULT_ANCHOR)
         self.bank_tile = s.tile('bank_tile', DEFAULT_BANK)
+        if self.target == 'Red dragon':
+            if self.anchor.equals(DEFAULT_ANCHOR):
+                self.anchor = Tile(3216, 3820, 0)
+            if self.bank_tile.equals(DEFAULT_BANK):
+                self.bank_tile = Tile(2616, 3332, 0)
+        self.cannon = None
+        if self.target == 'Red dragon' and s.bool('use_cannon', False):
+            yield from execution.delay_until(lambda: quests.status('Dwarf Cannon') != 'unknown', 5000)
+            if quests.status('Dwarf Cannon') != 'complete':
+                raise RuntimeError('Cannon mode requires Dwarf Cannon to show as complete in the quest list.')
+            self.cannon = RedCannon(self.anchor, game.world(), self.log)
+        self.cannonballs = s.num('cannonballs', 200)
         self.food_reserve = s.num('food_reserve', 4)
         self.bury_bones = s.bool('bury_bones', False)
         self.solve_clues = s.bool('solve_clues', True)
@@ -538,10 +635,12 @@ class GreenDragon(TaskBot):
                  + f"escape '{escape}', clues {'on' if self.solve_clues else 'off'}{burying}, potions {potions}, field {self.anchor}, bank {self.bank_tile}")
         self.vlog(f"verbose logging on — loot set [{', '.join(sorted(self.loot_set))}], common junk {'on' if self.bank_common else 'off'}")
         traced = lambda name, task: Traced(self, name, task)
+        self.red_retreat = SeparateRedDragons(self)
         self.add(
             traced('ContinueDialog', ContinueDialog()),
             traced('DeathRecovery', DeathRecovery(self, self.bank_tile, 6, on_death=self.died_now, on_recovered=self.recovered)),
             traced('Escape', Escape(self)),
+            traced('SeparateRedDragons', self.red_retreat),
             traced('Eat', Eat(self)),
             traced('GearEquip', GearEquip(self)),
             traced('SetAttackStyle', SetAttackStyle(self)),
@@ -552,6 +651,7 @@ class GreenDragon(TaskBot):
             traced('SolveClue', self.solve_clue),
             traced('FreeSlot', FreeSlot(self)),
             traced('BankRun', BankRun(self)),
+            traced('ServiceCannon', ServiceCannon(self)),
             traced('LootCorpse', LootCorpse(self)),
             traced('Fight', Fight(self)),
             traced('ReturnToField', ReturnToField(self)),
@@ -562,6 +662,10 @@ class GreenDragon(TaskBot):
         self.status = 'died — recovering'
         self.solve_clue.note_death()
         self.log('died! recovering')
+
+    def on_chat_message(self, event):
+        if self.cannon is not None and event.type == 'game' and not event.username:
+            self.cannon.message(event.text or '')
 
     def recovered(self):
         self.died = False
@@ -580,7 +684,7 @@ class GreenDragon(TaskBot):
         self.status = text
 
     def grind_targets(self):
-        return [TARGET.lower()]
+        return [self.target.lower()]
 
     def on_progress_report(self):
         minutes = (time.time() - self.started_at) / 60
@@ -686,7 +790,7 @@ class GreenDragon(TaskBot):
         return ate
 
     def effective_melee_style(self):
-        return dragon_melee_style(self.melee_style, self.weapon, ['Green dragon'])
+        return dragon_melee_style(self.melee_style, self.weapon, [self.target])
 
     def wielded_names(self):
         return [i.name or '' for i in equipment.items()]
@@ -699,6 +803,8 @@ class GreenDragon(TaskBot):
 
     def needs_resupply(self):
         """Out of the consumables the grind runs on; only the bank fixes this."""
+        if self.cannon is not None and (self.cannon.needs_bank() or not self.has_food()):
+            return True
         return (not self.has_food() and not self.bank_empty) or (self.need_style_supplies() and not self.supply_empty)
 
     def potion_dose_names(self):
@@ -713,6 +819,8 @@ class GreenDragon(TaskBot):
         if self.tele_escape:
             extra.extend([rune for rune, count in VARROCK_TELE_RUNES])
         extra.extend(self.potion_dose_names())
+        if self.cannon is not None:
+            extra.extend(CANNON_PARTS + [CANNON_AMMO])
         return combat_keep_names(self.food_name, self.style, spell=self.spell, extra=extra)
 
     def loot_filter(self):
@@ -730,7 +838,25 @@ class GreenDragon(TaskBot):
         return self.anchor.distance_to(tile) <= FIELD_RADIUS
 
     def field_dragons(self):
-        return npcs.query().name(TARGET).where(lambda n: self.in_field(n.tile()) and not n.targets_another_player()).results()
+        return [dragon for dragon in self.live_dragons() if self.in_field(dragon.tile()) and not dragon.targets_another_player()]
+
+    def live_dragons(self):
+        return npcs.query().name(self.target).where(lambda dragon: dragon.health != 0 or dragon.max_health <= 0).results()
+
+    def on_stop(self, reason=None):
+        guard = getattr(self, 'field_guard', None)
+        if guard is not None:
+            guard.close()
+
+    def walk_to_field(self):
+        if not dragon_shield_worn() or self.target == 'Red dragon' and not wearing_hunt_armour():
+            self.log('Equip the Dragonfire shield before returning to the dragon field.')
+            return False
+        if self.target == 'Red dragon':
+            arrived = yield from walk_to_red_field(self.anchor, self.log, self.field_guard)
+            return arrived
+        arrived = yield from traversal.walk_resilient(self.anchor, radius=4, attempts=6, timeout_ms=300000, log=self.log)
+        return arrived
 
     def find_loot(self):
         loot = self.loot_filter()
@@ -854,11 +980,34 @@ class GreenDragon(TaskBot):
             self.log('could not open the bank — will retry')
             return
         yield from bank.deposit_all_matching(deposit_all_except(self.keep_names()))
+        if self.target == 'Red dragon':
+            armour = yield from prepare_hunt_armour(self.food_name, self.log)
+            if armour.status == 'missing':
+                stocked = yield from stock_armour(armour.groups, self.log)
+                if stocked:
+                    armour = yield from prepare_hunt_armour(self.food_name, self.log)
+            if armour.status != 'ready':
+                raise RuntimeError(armour.reason or 'Could not prepare red-dragon armour.')
+            for piece in armour.kit:
+                if piece.name not in self.tracked_gear:
+                    self.tracked_gear.append(piece.name)
         self.status = f'withdrawing {self.food_name}'
+        replaced = yield from replace_missing_dragon_shield(self.bank_tile, self.food_name, self.log, self.request_finish)
+        if not replaced:
+            return
+        if self.cannon is not None:
+            needed_slots = len([part for part in self.cannon.parts_needed() if not inventory.contains(part)]) + (1 if not inventory.contains(CANNON_AMMO) else 0)
+            if inventory.free() < needed_slots:
+                yield from bank.deposit_all_matching(lambda name, item_id: is_food_item(name, self.food_name))
+            stocked = yield from self.cannon.stock(self.cannonballs, withdraw_to)
+            if not stocked:
+                return
         yield from self.withdraw_food()
         self.bank_empty = self.food_count() == 0
         if self.food_count() == 0:
             self.log(f"WARNING: no '{self.food_name}' in the bank — deposit food to resume eating.")
+            if self.cannon is not None:
+                raise RuntimeError('Cannon trips require food and an equipped Dragonfire shield.')
         yield from self.withdraw_style_supplies()
         # Why: eating spends the load withdrawn, so heal first and top the food back up after; walking back on panic
         # hp forces another trip, or a death on the way in.
@@ -869,7 +1018,7 @@ class GreenDragon(TaskBot):
                 yield from self.withdraw_food()
         self.bank_trips += 1
         self.status = 'restocked — walking back to the dragons'
-        yield from traversal.walk_resilient(self.anchor, radius=4, attempts=6, timeout_ms=300000, log=say)
+        yield from self.walk_to_field()
 
     def eat_to_full(self):
         """Heals up before walking back."""
@@ -898,14 +1047,8 @@ class GreenDragon(TaskBot):
         return ate
 
     def withdraw_food(self):
-        for _ in range(12):
-            if self.food_count() >= self.food_withdraw or inventory.is_full():
-                break
-            before = self.food_count()
-            bank.withdraw(self.food_name, withdraw_op(self.food_withdraw - before))
-            landed = yield from execution.delay_until(lambda: self.food_count() > before, 2500)
-            if not landed:
-                break
+        self.food_name = hunt_food(self.settings, self.food_name, self.food_withdraw)
+        yield from withdraw_hunt_food(self.food_name, self.food_withdraw)
         self.vlog(f'food after withdrawal: {self.food_count()}/{self.food_withdraw}')
 
     def withdraw_style_supplies(self):

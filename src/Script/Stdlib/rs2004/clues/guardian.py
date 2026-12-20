@@ -255,7 +255,7 @@ def stock_hard_weapon(entrana, remember, preferred_weapon=None, minimum_sharks=1
     return True
 
 
-def stock_hard_supplies(reserve_slots, bankable_items, minimum_sharks=15):
+def stock_hard_supplies(reserve_slots, bankable_items, minimum_sharks=15, optional_items=None):
     """At an open bank: a Superantipoison dose and the hard trail's sharks."""
     if not bank.ready():
         return False
@@ -279,6 +279,11 @@ def stock_hard_supplies(reserve_slots, bankable_items, minimum_sharks=15):
     available = min(minimum_sharks, inventory.count('Shark') + bank.count_by_id(SHARK_ID))
     if (target() or 0) < available:
         yield from bank.deposit_all_matching(lambda name, id: name in bankable_items)
+    for name in optional_items or []:
+        if target() is not None:
+            break
+        if inventory.count(name) > 0:
+            yield from bank.deposit_all_matching(lambda item, id: item == name)
     want = target()
     if want is None:
         return False

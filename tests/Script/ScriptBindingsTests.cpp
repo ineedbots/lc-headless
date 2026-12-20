@@ -540,7 +540,6 @@ assert _core.cast_on_ground_item(1, ground) is False
 assert _core.cast_on_item(1, item) is False
 assert _core.talk_to_npc(npc) is False
 assert _core.interact_player(player, 1) is False
-assert _core.interact_player(player, 1, walk=False) is False
 assert _core.interact_ground_item(ground, 3, walk=False) is False
 assert _core.take_ground_item(ground) is False
 )python"));
@@ -571,13 +570,43 @@ make_item = _core.get_inventory_item_by_id(526, com=701)
     REQUIRE_NOTHROW(fixture.Run("assert _core.get_inventory_item_by_id(526).slot == 2\n"));
 }
 
-TEST_CASE("Native named NPC actions return false after the target disappears", "[ScriptBindings][ActionBindingCoverage]")
+TEST_CASE("Native named NPC menu lookup returns false after the target disappears", "[ScriptBindings][ActionBindingCoverage]")
 {
     auto fixture = BindingFixture{};
     fixture.Run("import _core\nnpc = npcs.query().first()\n");
     fixture.state.npcs.clear();
     REQUIRE_NOTHROW(fixture.Run("assert _core.interact_npc(npc, 'Attack') is False\n"));
-    REQUIRE_NOTHROW(fixture.Run("assert npc.interact('Attack', walk=False) is False\n"));
+    REQUIRE_NOTHROW(fixture.Run("assert _core.interact_npc(npc, 'Attack', walk=False) is False\n"));
+}
+
+TEST_CASE("NPC and player actions without walking send indices absent from the local state", "[ScriptBindings][GameActions]")
+{
+    const auto [setup, walking, direct, packet, index] = GENERATE(
+        std::tuple{"target = npcs.query().first()", "_core.interact_npc(target, 2)", "_core.interact_npc(target, 2, walk=False)", ClientProt_e::OpNpc2, 7},
+        std::tuple{"target = npcs.query().first()", "_core.interact_npc(target, 2)", "target.interact('Attack', walk=False)", ClientProt_e::OpNpc2, 7},
+        std::tuple{"target = players.query().first()", "_core.interact_player(target, 1)", "_core.interact_player(target, 1, walk=False)", ClientProt_e::OpPlayer1, 20},
+        std::tuple{"target = players.query().first()", "_core.interact_player(target, 1)", "target.interact('Trade with', walk=False)", ClientProt_e::OpPlayer1, 20});
+    auto server = FakeGameServer{TestWorld::Send};
+    auto fixture = BindingFixture{Revision_e::Rev289, false, std::make_shared<const Config_s>(server.MakeConfig())};
+    fixture.Login();
+    fixture.state.playerOps[0] = PlayerOp_s{.text = "Trade with"};
+    fixture.Run("import _core\n");
+    fixture.Run(setup);
+    fixture.state.npcs.clear();
+    fixture.state.players.clear();
+    REQUIRE(fixture.client.GetState().FindNpc(static_cast<u16>(index)) == nullptr);
+    REQUIRE(fixture.client.GetState().FindPlayer(static_cast<u16>(index)) == nullptr);
+    REQUIRE_NOTHROW(fixture.Run(std::format("assert {} is False\n", walking)));
+    REQUIRE_NOTHROW(fixture.Run(std::format("assert {}\n", direct)));
+    fixture.client.Pump();
+
+    REQUIRE(server.WaitForPacket(packet));
+
+    const auto packets = server.GetPackets(packet);
+    REQUIRE(packets.size() == 1);
+    CHECK(packets.front().payload == std::vector<u8>{0, static_cast<u8>(index)});
+    CHECK(server.GetPackets(ClientProt_e::MoveOpClick).empty());
+    CHECK_FALSE(fixture.client.GetState().walkDestination.has_value());
 }
 
 TEST_CASE("NPC actions can omit the client approach walk", "[ScriptBindings][GameActions]")

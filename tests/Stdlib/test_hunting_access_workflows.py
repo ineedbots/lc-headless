@@ -185,7 +185,7 @@ class AccessWorld(SupplyWorld):
             self.stock = [Item(1, 'Bank placeholder', 1)]
         actual = self.bank
         proxy = FakeModule(open_nearest=self.open_bank)
-        for name in ['items', 'count', 'count_by_id', 'is_open', 'loaded', 'withdraw', 'withdraw_by_id',
+        for name in ['items', 'count', 'count_by_id', 'is_open', 'loaded', 'ready', 'wait_ready', 'withdraw', 'withdraw_by_id',
                      'deposit', 'deposit_all_matching', 'close', 'withdraw_x']:
             setattr(proxy, name, getattr(actual, name))
         self.patch('bank', proxy)
@@ -422,6 +422,7 @@ def test_hunt_bank_open_checks_travel_open_and_loaded_state():
             world.bank_opens = failure != 'open'
             if failure == 'loaded':
                 world.stock = []
+                world.bank_ready = False
             assert world.run(supply.open_site_bank(world.host, world.site)) == (failure == 'none')
 
 
@@ -443,6 +444,65 @@ def test_hunt_bank_routine_failed_open_does_not_count_trip():
         world.bank_opens = False
         world.run(supply.bank_routine(world.host, world.site, supply.BankOpts()))
         assert world.trips == 0
+
+
+def test_hunt_bank_preparation_and_replacement_stop_before_an_incomplete_trip():
+    for failure in ['prepare', 'shield', 'gear', 'none']:
+        with AccessWorld() as world:
+            world.banking()
+            calls = []
+            def answer(value):
+                return value
+                yield
+            def prepare():
+                calls.append('prepare')
+                return failure != 'prepare'
+                yield
+            def shield():
+                calls.append('shield')
+                return failure != 'shield'
+                yield
+            world.host.style = lambda: 'melee'
+            world.host.pick_weapon = lambda names: calls.append('weapon')
+            world.host.replace_missing_shield = shield
+            world.patch('needs_shield', lambda *args: True)
+            world.patch('withdraw_gear', lambda *args: answer(failure != 'gear'))
+            world.patch('equip_gear', lambda *args: answer(True))
+            world.patch('withdraw_style_supplies', lambda *args: answer(True))
+            opts = supply.BankOpts(prepare=prepare, escape_stock=0)
+            world.run(supply.bank_routine(world.host, world.site, opts))
+            assert calls[:2] == ['weapon', 'prepare']
+            assert ('shield' in calls) == (failure != 'prepare')
+            assert world.trips == (1 if failure == 'none' else 0)
+            if failure in ['gear', 'none']:
+                assert not world.open
+
+
+class CapacityAccessWorld(AccessWorld):
+    def advance(self):
+        self.arrival_limit = self.free_slots
+        AccessWorld.advance(self)
+        self.free_slots = max(0, 28 - sum([item.count if item.name in ['Lobster', 'Antifire potion(4)'] else 1 for item in self.pack]))
+
+
+def test_hunt_bank_protection_flasks_reserve_space_before_food():
+    with CapacityAccessWorld() as world:
+        world.banking()
+        world.stock = [Item(841, 'Shortbow', 1), Item(882, 'Bronze arrow', 100),
+                       Item(2452, 'Antifire potion(4)', 3), Item(379, 'Lobster', 40)]
+        world.food(28)
+        for index, item in enumerate(world.pack):
+            item._ops = ['Deposit All', 'Eat']
+            item.noted = False
+            item.slot = index
+        world.free_slots = 0
+        world.host.food_withdraw = lambda: 28
+        opts = supply.BankOpts(withdraw_food=True, escape_stock=0, pack_flasks_first=True,
+                               flasks=[supply.antifire_plan(3)])
+        world.run(supply.bank_routine(world.host, world.site, opts))
+        assert world.count('Antifire potion(4)') == 3
+        assert world.count('Lobster') <= 25
+        assert world.trips == 1 and not world.open
 
 
 def test_hunt_gate_exit_unacknowledged_movement_is_failure():

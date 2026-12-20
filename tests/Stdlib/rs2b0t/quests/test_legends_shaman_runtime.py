@@ -69,6 +69,51 @@ def through_flames():
 test('Ungadulu must be spoken to outside the flames and asked who he is', through_flames)
 
 
+def water_topic_recovery():
+    for first, second, caves, expected in [
+        ('goal', None, False, True), ('nodialog', 'goal', False, True),
+        ('nodialog', 'nodialog', False, False), ('menu', None, False, False),
+        ('menu', 'goal', True, True), ('menu', 'nodialog', True, False),
+        ('menu', 'menu', True, False),
+    ]:
+        scene = world()
+        replies = [first, second]
+        def talk(log):
+            return replies.pop(0)
+            yield
+        patch(shaman, 'gujuo_water_talk', talk)
+        cave = spy_on(shaman, 'speak_to_ungadulu', answer(caves))
+        expect(run_wait(shaman.ask_gujuo_for_water(scene.log))).to_be(expected)
+        expect(len(cave.calls)).to_be(1 if first == 'menu' else 0)
+
+
+test('Gujuo retries absent dialogue locally and visits Ungadulu only when the water topic is missing', water_topic_recovery)
+
+
+def bravery_mixture_acknowledgement():
+    from rs2004.catalogs.record import Record
+    from rs2004.quests.defs.legends import scene as scenes
+    herb = Record({'id': 90001})
+    mixture_id = 90002
+    for mode in ['held', 'missing-herb', 'missing-mixture', 'refused', 'silent', 'made']:
+        scene = world()
+        patch(scenes, 'clear_boxes', answer(True))
+        if mode == 'held':
+            scene.item(LQ_ID.BRAVERY_POTION, 'Bravery potion')
+        def mix(target):
+            if mode == 'made':
+                scene.item(LQ_ID.BRAVERY_POTION, 'Bravery potion')
+            return mode != 'refused'
+        if mode != 'missing-herb':
+            scene.item(herb.id, 'Herb', on_use=mix)
+        if mode != 'missing-mixture':
+            scene.item(mixture_id, 'Mixture')
+        expect(run_wait(shaman.finish_bravery_potion(herb, mixture_id, scene.log))).to_be(mode in ['held', 'made'])
+
+
+test('the final bravery mixture requires both ingredients and acknowledged potion production', bravery_mixture_acknowledgement)
+
+
 def prayer_and_blessing():
     scene = world()
     expect(run_wait(shaman.top_up_prayer(scene.log))).to_be(True)
@@ -217,10 +262,11 @@ def demon_and_seeds():
     offer.mock_implementation(answer(True))
     scene.later(lambda: scene.npc(LQ_NPC.NEZIKCHENED))
     expect(run_wait(shaman.summon_demon(scene.log))).to_be(True)
-    scene.talk_status = 'unreachable'
+    scene.npcs = []
+    scene.npc(LQ_NPC.UNGADULU, ['Talk-to'], effect=lambda op: False)
     expect(run_wait(shaman.ask_for_seeds(scene.log))).to_be(False)
-    scene.talk_status = 'done'
-    scene.later(lambda: scene.item(LQ_ID.YOMMI_SEEDS, 'Seeds'))
+    scene.npcs = []
+    scene.npc(LQ_NPC.UNGADULU, ['Talk-to'], effect=lambda op: scene.item(LQ_ID.YOMMI_SEEDS, 'Seeds'))
     expect(run_wait(shaman.ask_for_seeds(scene.log))).to_be(True)
     expect(run_wait(shaman.ask_for_seeds(scene.log))).to_be(True)
     expect(run_wait(shaman.germinate_seeds(scene.log))).to_be(False)

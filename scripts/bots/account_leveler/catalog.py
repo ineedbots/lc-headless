@@ -1,6 +1,9 @@
 """Ported from rs2b0t's src/bot/scripts/AccountLeveler/catalog.ts (MIT, see thirdparty/rs2b0t)."""
 
 from bots.account_leveler.record import Record
+from bots.account_leveler.thieving_recovery import THIEVING_MILESTONES
+from bots.gem_cutter import GEMS
+from bots.jive_crafting import JEWELLERY
 
 __all__ = ['refresh_consumables', 'consumable_batch', 'WOODS', 'FLETCHING', 'FISH', 'MILESTONES', 'can_source_wood', 'next_milestone', 'POTIONS', 'smith_product', 'can_catch']
 
@@ -69,6 +72,7 @@ WOODS = [
     Record({'level': 45, 'item': 'Maple logs', 'tree': 'Maple tree', 'location': 'Seers Maples'}),
     Record({'level': 60, 'item': 'Yew logs', 'tree': 'Yew', 'location': 'Edgeville Yews'}),
 ]
+GATHER_WOODS = list(WOODS) + [Record({'level': 75, 'item': 'Magic logs', 'tree': 'Magic tree', 'location': "Sorcerer's Tower"})]
 FLETCHING = [
     Record({'level': 1, 'item': 'Logs', 'product': 'Arrow shafts'}),
     Record({'level': 5, 'item': 'Logs', 'product': 'Short bow'}),
@@ -125,16 +129,18 @@ FISH = [
 }),
 ]
 MILESTONES = Record({
+    'runecraft': [5, 9, 14, 27, 44, 54],
     'agility': [15, 60],
-    'thieving': [10, 25, 60],
+    'thieving': THIEVING_MILESTONES,
+    'crafting': sorted(list(set([10, 28, 60, 63] + [gem.level for gem in GEMS] + [jewel.level for jewel in JEWELLERY]))),
     'herblore': [5, 12, 22, 30, 38, 45, 48, 55, 66, 69],
     'mining': [6, 21, 30, 31, 41],
     'woodcutting': [15, 30, 45, 60],
-    'fishing': [20, 30, 40],
-    'cooking': [15, 25, 40],
+    'fishing': [20, 30, 40, 60, 76],
+    'cooking': [15, 25, 40, 60, 80],
     'firemaking': [15, 30, 45, 60],
     'fletching': [5, 10, 20, 25, 35, 40, 50, 55, 65, 70],
-    'smithing': [15, 30, 40, 50, 60, 70],
+    'smithing': [15, 20, 30, 40, 50, 60, 70, 85],
     'attack': [5, 20, 30, 40],
     'defence': [5, 20, 30, 40],
     'ranged': [5, 20, 30, 40],
@@ -143,7 +149,7 @@ MILESTONES = Record({
 
 
 def can_source_wood(s, item):
-    wood = ([w for w in WOODS if w.item == item] or [None])[0]
+    wood = ([w for w in GATHER_WOODS if w.item == item] or [None])[0]
     from bots.account_leveler.locations import members_ready
     return stock_of(s, item) >= 28 or bool(wood) and s.levels.get('woodcutting') >= wood.level and (item != 'Maple logs' or members_ready(s))
 

@@ -94,6 +94,7 @@ def handoff_step(handoff, gang):
     return Record({
         'kind': 'custom',
         'cooperative': True,
+        'handoff_at': SOA_TILE.RENDEZVOUS,
         'name': f'{handoff} with {arrav_config.partner}',
         'run': lambda log: run_handoff(handoff, gang, log),
     })

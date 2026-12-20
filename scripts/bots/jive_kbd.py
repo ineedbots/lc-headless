@@ -9,6 +9,16 @@ from bots.jivekbd.entry import enter_kbd_lair, leave_kbd_lair
 from bots.jivekbd.logic import ANTIPOISON_DOSES, POISONED, antipoison_plan, dose_to_drink
 from bots.jivekbd.sites import KBD_LAIR, KBD_ROUTE, SITE_OPTIONS, site_for
 from rs2004.bank import configured_loot_names
+from rs2004.hunting.food import HUNT_FOOD_SETTING, hunt_food
+from rs2004.catalogs import MELEE_WEAPONS
+from rs2004.catalogs.dragon_shield import replace_missing_dragon_shield
+from rs2004.tabs import parse_combat_style
+from bots.greendragon.armour import prepare_hunt_armour, wearing_hunt_armour
+from bots.greendragon.market_supply import buy_missing, stock_armour
+from rs2004.clues.plan import SUPERANTI
+from rs2004.hunting.supply import ANTIFIRE_DOSES, antifire_plan
+from rs2004.hunting.logic import ANTIFIRE_TICKS, antifire_due, antifire_lapsed, SHIELD_ABSORBS, POTION_PROTECTS
+from rs2004.market import live_catalog, resolve_by_name
 from rs2004.combat_tasks import ArmAutocast as SharedArmAutocast, eat_selected_food
 from rs2004.catalogs import LOADOUT_SETTING, SPELL_DB, STAFFS, ContinueDialog, DeathRecovery, Record, casts_available, drop_db, food_count
 from rs2004.catalogs import food_forms, food_heal_amount, is_food_item, script_food, should_eat_to_use_food, sustain
@@ -30,6 +40,10 @@ STYLE = 'mage'
 DROPS = drop_db().get(KBD_LAIR.target) or []
 
 SETTINGS = {
+    'combat_style': SettingDef('string', 'mage', 'Combat style', options=['mage', 'melee'], group='Combat'),
+    'weapon': SettingDef('string', 'Rune scimitar', 'Melee weapon', options=MELEE_WEAPONS, group='Combat', show_if={'key': 'combat_style', 'any_of': ['melee']}),
+    'melee_style': SettingDef('string', 'strength', 'Melee style', options=COMBAT_STYLE_OPTIONS, group='Combat', show_if={'key': 'combat_style', 'any_of': ['melee']}),
+    'use_special': SettingDef('boolean', True, 'Use special attacks', group='Combat', show_if={'key': 'combat_style', 'any_of': ['melee']}),
     'staff': SettingDef('string', 'Staff of fire', 'Staff', options=STAFFS, group='Combat',
                         help='one-handed, so the Dragonfire shield goes in the other hand. The shield caps the far fire at 15 and the run wears it every trip'),
     'spell': SettingDef('string', 'Fire Strike', 'Autocast spell', options=list(SPELL_DB.keys()), group='Combat'),
@@ -37,10 +51,14 @@ SETTINGS = {
     'rune_buffer': SettingDef('number', 300, 'Spare runes per type', 0, 2000, group='Combat',
                               help='withdrawn on top of the cast budget. The dragon drops air, fire, blood, law and death runes'),
     'loadout': LOADOUT_SETTING,
+    'food': HUNT_FOOD_SETTING,
     'food_withdraw': SettingDef('number', 20, 'Food to withdraw per bank run', 1, 27, group='Food & healing',
                                 help='the far fire lands about once every fourteen ticks under sustained casting, for up to 15 through the shield'),
     'doses_withdraw': SettingDef('number', 1, 'Superantipoison flasks per trip', 1, 4, group='Food & healing',
                                  help='one dose goes down on the surface before the ladder, since the poison spiders spawn on the lever tiles, and another whenever the poison line prints. A four-dose flask covers four trips'),
+    'antifire_flasks': SettingDef('number', 3, 'Antifire potion flasks per trip', 0, 6, group='Food & healing',
+                                 help='Refreshes protection before it lapses; 0 carries none and food covers the remaining dragonfire.'),
+    'leave_via': SettingDef('string', 'teleport', 'Leave the lair by', options=['teleport', 'walk'], group='Location'),
     'panic_hp': SettingDef('number', 30, 'Panic-to-bank below HP%', 1, 98, group='Food & healing', help='out of food and this low, the run teleports out for the bank'),
     'retreat_hp': SettingDef('number', 50, 'Retreat to a safespot below HP%', 0, 99, group='Food & healing',
                              help='off the safespot and this hurt, the run walks back to the alcove and heals there. An empty pack sends it back whatever the HP. 0 turns off both'),
@@ -174,7 +192,7 @@ class GearEquip(Task):
 
 class ArmAutocast(SharedArmAutocast):
     def __init__(self, bot):
-        SharedArmAutocast.__init__(self, bot, enabled=lambda: True)
+        SharedArmAutocast.__init__(self, bot, enabled=lambda: (getattr(bot, 'combat_style', None) or STYLE) == 'mage')
 
 
 class PanicBank(Task):
@@ -218,9 +236,11 @@ class BankRun(Task):
             return False
         if not bot.shield_ready() and inventory.count(SHIELD) == 0:
             return True
+        if getattr(bot, 'combat_style', None) == 'melee' and not wearing_hunt_armour():
+            return True
         if not bot.has_food() and not bot.bank_empty:
             return True
-        if bot.casts_left() < 1 and not bot.supply_empty:
+        if (getattr(bot, 'combat_style', None) or STYLE) == 'mage' and bot.casts_left() < 1 and not bot.supply_empty:
             return True
         return inventory.is_full() and bot.food_count() <= bot.food_reserve
 
@@ -253,7 +273,8 @@ class EnterLair(Task):
 
     def validate(self):
         bot = self.bot
-        return not bot.parked and bot.shield_ready() and not bot.site.in_area(game.tile()) and skills.hp_fraction() >= bot.panic_at
+        armour_ready = getattr(bot, 'combat_style', None) != 'melee' or wearing_hunt_armour()
+        return not bot.parked and bot.shield_ready() and armour_ready and not bot.site.in_area(game.tile()) and skills.hp_fraction() >= bot.panic_at
 
     def execute(self):
         yield from enter_kbd_lair(self.bot, self.bot.site, KBD_ROUTE)
@@ -261,6 +282,8 @@ class EnterLair(Task):
 
 class JiveKBD(TaskBot):
     loop_delay = 600
+    combat_style = STYLE
+    armour_kit = []
 
     def on_start(self):
         self.status = 'starting'
@@ -269,6 +292,8 @@ class JiveKBD(TaskBot):
         self.looted = 0
         self.doses_drunk = 0
         self.last_dose_tick = None
+        self.antifire_until = 0
+        self.antifire_mark = game_messages.mark()
         self.loot_counts = {}
         self.loot_skip = {}
         self.safespot_idx = 0
@@ -285,9 +310,13 @@ class JiveKBD(TaskBot):
         for i in range(len(base.safespots)):
             spots.append(site_tile(s, SPOT_KEYS[i] if i < len(SPOT_KEYS) else None, base.safespots[i]))
         self.site = base.with_changes(safespots=spots, bank=site_tile(s, 'bank_tile', base.bank))
-        self.weapon = s.str('staff', 'Staff of fire')
+        self.combat_style = s.str('combat_style', STYLE)
+        self.melee_style = parse_combat_style(s.str('melee_style', 'strength'))
+        self.use_special = s.bool('use_special', True)
+        self.armour_kit = []
+        self.weapon = s.str('staff', 'Staff of fire') if self.combat_style == 'mage' else s.str('weapon', 'Rune scimitar')
         self.spell = s.str('spell', 'Fire Strike')
-        self.food = script_food(s, 'Lobster')
+        self.food = hunt_food(s, 'Lobster', s.num('food_withdraw', 20))
         escape = escape_runes_for(self.site.escape_teleport_id).label
         self.panic_at = s.num('panic_hp', 30) / 100
         self.retreat_at = s.num('retreat_hp', 50) / 100
@@ -296,6 +325,8 @@ class JiveKBD(TaskBot):
         self.food_withdraw_count = s.num('food_withdraw', 20)
         self.food_reserve = s.num('food_reserve', 4)
         self.doses = s.num('doses_withdraw', 1)
+        self.antifire_flasks = s.num('antifire_flasks', 3)
+        self.leave_via = s.str('leave_via', 'teleport')
         self.escape_stock = s.num('tele_stock', 2)
         self.heal_to = s.num('heal_to', 90) / 100
         self.loot_set = set(configured_loot_names([n.lower() for n in s.list('loot', DROPS)]))
@@ -313,6 +344,8 @@ class JiveKBD(TaskBot):
         def eat_if_needed():
             if self.need_eat():
                 yield from self.eat_once()
+            if self.antifire_flasks > 0 and self.antifire_due():
+                yield from self.sip_antifire()
 
         sustain.set(eat_if_needed)
         self.fight = Fight(self, self.site)
@@ -376,7 +409,19 @@ class JiveKBD(TaskBot):
         self.log(f'PARKED: {reason}')
 
     def style(self):
-        return STYLE
+        return self.combat_style
+
+    def pick_food(self):
+        self.food = hunt_food(self.settings, 'Lobster', self.food_withdraw_count)
+
+    def replace_missing_shield(self):
+        replaced = yield from replace_missing_dragon_shield(self.site.bank, self.food, self.log, self.park_for)
+        return replaced
+
+    def arm_special(self):
+        if self.combat_style != 'melee' or not self.use_special or special.armed() or not special.ready(self.weapon) or not equipment.contains(self.weapon):
+            return
+        yield from special.arm()
 
     def food_name(self):
         return self.food
@@ -394,10 +439,30 @@ class JiveKBD(TaskBot):
         return self.spell
 
     def keep_extra(self):
-        return [SHIELD] + ANTIPOISON_DOSES
+        return [SHIELD] + ANTIPOISON_DOSES + ANTIFIRE_DOSES + self.armour_kit
 
     def leave_by_walk(self):
-        return False
+        return getattr(self, 'leave_via', 'teleport') == 'walk'
+
+    def antifire_due(self):
+        if antifire_lapsed(game_messages.saw_since(self.antifire_mark, SHIELD_ABSORBS), game_messages.saw_since(self.antifire_mark, POTION_PROTECTS)):
+            self.antifire_until = 0
+        self.antifire_mark = game_messages.mark()
+        return antifire_due(self.site.in_area(game.tile()), game.tick(), self.antifire_until)
+
+    def sip_antifire(self):
+        name = dose_to_drink(lambda item: inventory.count(item), ANTIFIRE_DOSES)
+        dose = inventory.first(name) if name is not None else None
+        if dose is None:
+            return False
+        before = inventory.count(name)
+        if not dose.interact('Drink'):
+            return False
+        drank = yield from execution.delay_until(lambda: inventory.count(name) < before, 3000)
+        if drank:
+            self.antifire_until = game.tick() + ANTIFIRE_TICKS
+            self.log('Drank ' + name + ' before the next dragonfire lapse.')
+        return drank
 
     def hp_fraction(self):
         return skills.hp_fraction()
@@ -478,14 +543,54 @@ class JiveKBD(TaskBot):
     def bank_opts(self):
         """Every setting bank_routine reads."""
         return BankOpts(withdraw_food=True, rune_casts=self.rune_casts, rune_buffer=self.rune_buffer, escape_stock=self.escape_stock, heal_to=self.heal_to,
-                        potions=[], flasks=[antipoison_plan(self.doses)], wear=[SHIELD], leave=lambda h, site: leave_kbd_lair(self, site, KBD_ROUTE))
+                        potions=[], flasks=[antipoison_plan(self.doses)] + ([antifire_plan(self.antifire_flasks)] if self.antifire_flasks > 0 else []),
+                        wear=[SHIELD], leave=lambda h, site: leave_kbd_lair(self, site, KBD_ROUTE),
+                        prepare=self.prepare_supplies, pack_flasks_first=True)
+
+    def prepare_supplies(self):
+        try:
+            ready = yield from self._prepare_supplies()
+        except Exception as error:
+            if event_signal.pending():
+                raise
+            self.park_for(str(error))
+            return False
+        return ready
+
+    def _prepare_supplies(self):
+        if self.parked:
+            return False
+        if self.combat_style == 'melee':
+            armour = yield from prepare_hunt_armour(self.food, self.log)
+            if armour.status == 'missing':
+                stocked = yield from stock_armour(armour.groups, self.log)
+                if stocked:
+                    armour = yield from prepare_hunt_armour(self.food, self.log)
+            if armour.status != 'ready':
+                self.park_for(armour.reason or 'Stock the KBD melee armour kit or use World 1 Seers Market.')
+                return False
+            self.armour_kit = [piece.name for piece in armour.kit]
+        choices = [Record({'id': dose['id'], 'name': dose['name']}) for dose in SUPERANTI]
+        stocked = yield from buy_missing(choices, 100, self.log, choices[:2])
+        if not stocked:
+            self.park_for('Stock Superantipoison for the lever spiders or use World 1 Seers Market.')
+            return False
+        if self.antifire_flasks > 0:
+            choices = []
+            for name in ANTIFIRE_DOSES:
+                choices += resolve_by_name(live_catalog(), name, exact_only=True)
+            stocked = yield from buy_missing(choices, 50, self.log, [piece for piece in choices if piece.name.endswith('(4)') or piece.name.endswith('(3)')])
+            if not stocked:
+                self.park_for('Stock Antifire potions or set antifire_flasks to 0 before the KBD trip.')
+                return False
+        return True
 
     def bank_trip(self):
         """Takes the trip, and notes what it came back with when it finished."""
         before = self.bank_trips
         yield from bank_routine(self, self.site, self.bank_opts())
         if self.bank_trips > before:
-            self.note_trip(self.has_food(), self.casts_left() > 0)
+            self.note_trip(self.has_food(), self.combat_style != 'mage' or self.casts_left() > 0)
 
     def note_trip(self, food, supplies):
         self.bank_empty = not food
@@ -575,7 +680,7 @@ class JiveKBD(TaskBot):
 BOT = define_bot(
     name='JiveKBD',
     create=JiveKBD,
-    description='King Black Dragon with magic from the alcove beside the lair exit lever, wearing the Dragonfire shield against the far fire. Walks the wilderness from Edgeville to the Lava Maze ladder, drinks a Superantipoison before the lever spiders, and teleports to Varrock to bank.',
+    description='King Black Dragon with magic from the alcove or melee in an owned armour kit, wearing the Dragonfire shield. Stocks protection potions, drinks Superantipoison before the lever spiders, and returns to the bank by teleport or on foot.',
     category='Combat',
     tags=['kbd', 'dragon', 'safespot', 'wilderness', 'members', 'banking'],
     settings_schema=SETTINGS,

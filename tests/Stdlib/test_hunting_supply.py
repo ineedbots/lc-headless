@@ -1,6 +1,7 @@
 """Hunt restocking over delayed bank updates, plus healing and escape failures."""
 
 import rs2004.hunting.supply as supply
+import rs2004.hunting.food as hunt_food
 from rs2004.geometry import Tile
 from helpers import FakeModule
 from test_bank_workflows import BankWorld, Item
@@ -52,6 +53,8 @@ class SupplyWorld(BankWorld):
                                    effective=lambda name: self.hp, hp_fraction=lambda: self.hp / 100)
         supply.game = FakeModule(tile=lambda: self.position, teleport=self.teleport)
         supply._core = self
+        self.food_saved = (hunt_food.bank, hunt_food.inventory)
+        hunt_food.bank, hunt_food.inventory = self.bank, self
         # The fixture has no navigation cache; provide one catalog entry, with real rune requirements.
         supply.teleport_by_id = lambda id: {'label': 'Varrock', 'requires': {
             'skills': [{'name': 'magic', 'level': 25}],
@@ -60,6 +63,7 @@ class SupplyWorld(BankWorld):
         return self
 
     def __exit__(self, *args):
+        hunt_food.bank, hunt_food.inventory = self.food_saved
         (supply.bank, supply.inventory, supply.equipment, supply.skills,
          supply.game, supply._core, supply.teleport_by_id) = self.supply_saved
         BankWorld.__exit__(self, *args)
@@ -94,6 +98,31 @@ class SupplyWorld(BankWorld):
             return False
         self.eat_pending = item
         return True
+
+
+def test_bank_food_selection_deposits_previous_meals_only_when_the_choice_changes():
+    with SupplyWorld() as world:
+        choice = ['Lobster']
+        world.host.food_name = lambda: choice[0]
+        def pick():
+            choice[0] = 'Shark'
+        world.host.pick_food = pick
+        world.pack = [Item(379, 'Lobster', 1, ops=['Deposit All']), Item(385, 'Shark', 1, slot=1, ops=['Deposit All'])]
+        world.run(hunt_food.pick_bank_food(world.host))
+        assert world.count('Lobster') == 0 and world.count('Shark') == 1
+        clicks = len(world.clicks)
+        world.run(hunt_food.pick_bank_food(world.host))
+        assert len(world.clicks) == clicks
+
+
+def test_best_hunt_food_ignores_notes_and_unnamed_items():
+    with SupplyWorld() as world:
+        notes = Item(386, 'Shark', 100)
+        notes.noted = True
+        world.stock = [notes, Item(99999, None, 100), Item(379, 'Lobster', 20)]
+        world.stock[-1].noted = False
+        settings = FakeModule(str=lambda key, default: hunt_food.BEST_FOOD)
+        assert hunt_food.hunt_food(settings, 'Trout', 20) == 'Lobster'
 
 
 def test_withdraw_to_tops_up_instead_of_withdrawing_the_target_again():
@@ -318,6 +347,7 @@ def test_gear_does_not_withdraw_from_a_closed_or_unloaded_bank():
         with SupplyWorld() as world:
             world.open = not closed
             world.stock = [Item(841, 'Shortbow', 1)] if closed else []
+            world.bank_ready = closed
             assert world.run(supply.withdraw_gear(world.host, world.site)) is False
             assert world.clicks == []
 

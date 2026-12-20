@@ -11,16 +11,17 @@ from bots.aioquester.supply_producers import quest_supply_producer
 
 
 def copy_record(value, **fields):
-    data = {key: getattr(value, key) for key in value.keys()}
+    data = {key: entry for key, entry in value._fields.items()}
     data.update(fields)
     return Record(data)
 
 
 class PreparationPlanner:
-    def __init__(self, snapshot, memory, choose):
+    def __init__(self, snapshot, memory, choose, reserved=None):
         self.snapshot = copy_record(snapshot, allow_quests=False)
         self.memory = memory
         self.choose = choose
+        self.reserved = reserved or []
 
     def blocked(self, reason):
         return Record({'kind': 'blocked', 'reason': reason})
@@ -43,12 +44,19 @@ class PreparationPlanner:
             return self.blocked('Preparation dependency cycle: ' + ' -> '.join(chain + [plan.id]))
         budget = 0
         for need in plan.needs:
-            missing = need.count - stock_of(s, requirement_key(need))
+            empty_vials = max(0, stock_of(s, 'Vial') - max([0] + [entry.count for entry in plan.needs if entry.item == 'Vial'])) if need.item == 'Vial of water' else 0
+            missing = need.count - stock_of(s, requirement_key(need)) - empty_vials
             if missing <= 0:
                 continue
-            if need.item.lower() in (s.unavailable_items or []):
-                return self.blocked(f'Supplier unavailable for {need.item}')
+            unavailable = need.item.lower() in (s.unavailable_items or [])
             offer = supply_offer(need.item)
+            funds = max([200] + [entry.count for entry in plan.needs if entry.item == 'Coins'])
+            can_buy = offer and budget + purchase_budget(offer, missing) + funds <= stock_of(s, 'Coins')
+            if need.item == 'Vial of water' and (unavailable or not can_buy):
+                vials = Record({'id': 'quest-empty-vials', 'label': 'Collect empty vials on Entrana', 'objective': 'supplies', 'script': 'QuestGroundSupply', 'travel': Tile(2808, 3343, 0), 'settings': {'item': 'Vial'}, 'needs': [], 'output': {'item': 'Vial', 'count': stock_of(s, 'Vial') + min(27, missing)}})
+                return Record({'kind': 'activity', 'plan': vials, 'queue': [vials, plan]})
+            if unavailable:
+                return self.blocked(f'Supplier unavailable for {need.item}')
             if offer:
                 budget += purchase_budget(offer, missing)
                 funds = [n.count for n in plan.needs if n.item == 'Coins']
@@ -66,8 +74,8 @@ class PreparationPlanner:
                     levels['cooking'] = fish[0].cooking
             elif wood:
                 levels['woodcutting'] = wood[0].level
-            elif need.item.lower() in ['iron ore', 'iron bar', 'cake', 'agility potion(3)']:
-                targets = {'iron ore': ('mining', 30), 'iron bar': ('smithing', 15), 'cake': ('thieving', 5), 'agility potion(3)': ('herblore', 34)}
+            elif need.item.lower() in ['iron ore', 'iron bar', 'cake', 'agility potion(3)', 'prayer potion(3)', 'unpowered orb', 'lockpick', 'gold bar', 'gold ore']:
+                targets = {'iron ore': ('mining', 30), 'iron bar': ('smithing', 15), 'cake': ('thieving', 5), 'agility potion(3)': ('herblore', 34), 'prayer potion(3)': ('herblore', 38), 'unpowered orb': ('crafting', 46), 'lockpick': ('agility', 57), 'gold bar': ('smithing', 40), 'gold ore': ('mining', 40)}
                 skill, level = targets[need.item.lower()]
                 levels[skill] = level
             deficits = [(skill, level) for skill, level in levels.items() if s.levels.get(skill, 0) < level]
@@ -83,7 +91,7 @@ class PreparationPlanner:
                 else:
                     dependency = self.resolve(Record({'id': 'fishing-travel-food', 'label': 'Food for coastal fishing travel', 'objective': plan.objective, 'script': '', 'settings': {}, 'needs': [{'item': 'Shrimps', 'count': 12, 'carry': 0}]}), next_chain)
             else:
-                child = quest_supply_producer(s, need, self.memory, self.choose) or producer(s, plan.objective, need, self.memory, self.choose)
+                child = quest_supply_producer(s, need, self.memory, self.choose, self.reserved) or producer(s, plan.objective, need, self.memory, self.choose)
                 if child is None:
                     return self.blocked(f'Cannot source {need.count} {need.item} for {plan.label}')
                 if child.script == 'CookBot' and fish and not raw:
@@ -99,7 +107,7 @@ class PreparationPlanner:
 def plan_preparation(snapshot, request, memory, choose=None):
     if not snapshot.bank_ready:
         return Record({'kind': 'refresh'})
-    planner = PreparationPlanner(snapshot, memory, choose or random.random)
+    planner = PreparationPlanner(snapshot, memory, choose or random.random, request.items)
     for target in request.skills or []:
         if not isinstance(target.level, int) or target.level < 1 or target.level > 99:
             return planner.blocked(f'Invalid target {target.skill} {target.level}')

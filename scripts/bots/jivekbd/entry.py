@@ -83,7 +83,8 @@ def enter_kbd_lair(h, site, route):
             if drank:
                 h.log('drank a Superantipoison before the lever spiders')
             else:
-                h.log('WARNING: no Superantipoison to drink before the lever spiders. Going in uncured.')
+                h.log('could not drink Superantipoison before the lever spiders. Staying above the ladder.')
+                return False
         down = yield from _use_stop(h, route.ladder, 'ladder', 'climbing down into the Lava Maze dungeon', lambda: route.in_dungeon(game.tile()))
         if not down:
             return False
@@ -101,15 +102,19 @@ def leave_kbd_lair(h, site, route):
     """Teleports home from the lair, or pulls the exit lever and climbs out when the cast won't fire. Use with
     yield from."""
     if route.in_dungeon(game.tile()):
+        if h.leave_by_walk():
+            climbed = yield from _use_stop(h, route.up_ladder, 'ladder', 'climbing out of the Lava Maze dungeon', lambda: not route.in_dungeon(game.tile()))
+            return climbed
         inside = yield from _use_stop(h, route.lever, 'lever', 'pulling the lever into the lair to teleport', lambda: site.in_area(game.tile()))
         if not inside:
             return False
     if not site.in_area(game.tile()):
         return True
-    why = yield from teleport_out(h, site)
-    if why is None:
-        return True
-    h.log(f'the {escape_runes_for(site.escape_teleport_id).label} will not fire ({why}). Walking out by the exit lever and the ladder instead.')
+    if not h.leave_by_walk():
+        why = yield from teleport_out(h, site)
+        if why is None:
+            return True
+        h.log(f'the {escape_runes_for(site.escape_teleport_id).label} will not fire ({why}). Walking out by the exit lever and the ladder instead.')
     out = yield from _use_stop(h, route.out_lever, 'exit lever', 'pulling the exit lever', lambda: route.in_dungeon(game.tile()))
     if not out:
         return False

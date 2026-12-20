@@ -302,7 +302,9 @@ def _fn28():
 
     def _fn31():
         dry = snapshot(stage=WATERFALL_STAGE.ENTERED_WATERFALL, inv=[[ITEM.FOOD, 1]], bank=[])
-        expect((source_food(dry).kind if source_food(dry) is not None else None)).to_be('custom')
+        expect(source_food(dry).kind).to_be('wait')
+        expect(source_food(dry).prepare_food.item).to_be('Trout')
+        expect(source_food(dry).prepare_food.count).to_be(8)
     test('an empty bank falls back to gathering cakes', _fn31)
 
 

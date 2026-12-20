@@ -11,6 +11,29 @@ RUNE_SCIM = 1333
 STEEL_PICK = 1269
 
 
+def banked_crest_recovery():
+    from rs2004.quests.defs.familycrest import crest_parts
+    ids = [FC_ID.CREST_FROM_CALEB, FC_ID.CREST_FROM_AVAN, FC_ID.CREST_FROM_CHRONOZON]
+    complete = snap(Record({'stage': FC_STAGE.CURED_JOHNATHON, 'drop_fragments': True,
+                            'bank_ids': [[FC_ID.FAMILY_CREST, 1]]}))
+    expect(decide(complete).kind).to_be('withdraw')
+    expect(decide(complete).items[0]['id']).to_be(FC_ID.FAMILY_CREST)
+    fragments = snap(Record({'stage': FC_STAGE.CURED_JOHNATHON, 'drop_fragments': True,
+                             'bank_ids': [[item_id, 1] for item_id in ids]}))
+    expect([item['id'] for item in decide(fragments).items]).to_equal(ids)
+    fragments.free_slots = 0
+    expect(decide(fragments).kind).to_be('deposit')
+    fragments.free_slots = 28
+    fragments.bank_known = False
+    expect(decide(fragments).kind).to_be('scan_bank')
+    fragments.inv_ids = {item_id: 1 for item_id in ids}
+    expect(crest_parts(fragments)).to_be(3)
+    expect(decide(fragments).name).to_contain('combine')
+
+
+test('Family Crest recovers a banked crest or all missing fragments before repeating quest legs', banked_crest_recovery)
+
+
 def snap(options=None):
     if options is None:
         options = Record({})
@@ -36,6 +59,7 @@ def snap(options=None):
         'bank_known': (options.bank_known if options.bank_known is not None else True),
         'tile': (VARROCK if options.tile is None else options.tile),
         'attack': (options.attack if options.attack is not None else 60),
+        'mining': 40,
         'free_slots': (options.free_slots if options.free_slots is not None else 20),
     })
 

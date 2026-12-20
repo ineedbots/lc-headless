@@ -9,6 +9,8 @@ from rs2004.dialogue import chat_dialog
 from rs2004.entities import locs, npcs
 from rs2004.game import game, skills
 from rs2004.items import inventory
+from rs2004.execution import event_signal
+from rs2004.quests.food import QUEST_RATIONS
 from rs2004.quests.defs.regicide.areas import RG_ITEM, RG_LOC, RG_NPC, RG_TILE
 from rs2004.quests.defs.regicide.journal import RG_STAGE
 from rs2004.quests.defs.regicide.pockets import pocket_at, travel_tirannwn
@@ -136,6 +138,10 @@ def soldier_near():
 
 # Why: the soldier is level 110 with 110 hitpoints, 95 strength and a halberd, against an account this quest only asks 56 Agility of. `Sustain.run()` is not a background task: `Traversal` calls it on every walk and a step that stands still fighting never does, so the fight runs start to finish without eating.
 # Why: one `Attack` click isn't enough either. A halberd out-ranges you, so the walk in and every knockback break the interaction off, and an un-renewed fight is a character being hit for free.
+def should_retreat():
+    return skills.hp_fraction() < BAIL_HP and not any([inventory.count(name) > 0 for name in QUEST_RATIONS])
+
+
 def fight_soldier(log):
     """Fight until the soldier is gone, eating every tick and renewing the attack whenever it lapses."""
     log("fighting one of King Tyras's men")
@@ -147,8 +153,17 @@ def fight_soldier(log):
             return True
         yield from sustain.run()
         # Why: an empty pack is the one thing this step has to notice for itself: carrying on from here ends the run at a Lumbridge grave with its kit on the far side of the palisade.
-        if skills.hp_fraction() < BAIL_HP and inventory.count(RG_ITEM.SHARK.name) == 0:
+        if event_signal.pending():
+            return False
+        if should_retreat():
             log(f'breaking off the fight at {round(skills.hp_fraction() * 100)}% with no food left')
+            if game.auto_retaliate_on():
+                game.set_auto_retaliate(False)
+            pocket = pocket_at(game.tile())
+            if pocket == 'old-camp-west':
+                yield from walk_to(RG_TILE.TRACKER, 3, RG_STAGE.SPOKEN_TRACKER2, log)
+            elif pocket == 'catapult':
+                yield from walk_to(RG_TILE.CAMP_RETREAT, 1, RG_STAGE.SPOKEN_TRACKER2, log)
             return False
         if _core.step_time() >= renew_at:
             if not (target.interact('Attack')):
@@ -164,6 +179,8 @@ def kill_soldier(log):
     if soldier_near():
         _result13 = yield from fight_soldier(log)
         return _result13
+    if should_retreat():
+        return False
     stage = RG_STAGE.SPOKEN_TRACKER2
     if pocket_at(game.tile()) != 'old-camp-west':
         _w14 = yield from walk_to(RG_TILE.OLD_CAMP_WEST, 1, stage, log)

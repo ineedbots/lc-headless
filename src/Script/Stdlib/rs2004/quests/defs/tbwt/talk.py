@@ -1,5 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/tbwt/talk.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.catalogs.item_name import item_name
+
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.catalogs.tasks import sustain
@@ -78,7 +80,7 @@ def use_on_npc(item_id, npc, anchor, prefer, log, quiet_ticks=None):
         target = npcs.query().name(npc).within(12).nearest()
         item = ([entry for entry in inventory.items() if entry.id == item_id] or [None])[0]
         if not target or not item:
-            log(f'no \'{npc}\' in reach, or no item {item_id} in the pack')
+            log(f'no \'{npc}\' in reach, or no {item_name(item_id)} in the pack')
             return False
         if not (item.use_on(target)):
             return False
@@ -87,5 +89,5 @@ def use_on_npc(item_id, npc, anchor, prefer, log, quiet_ticks=None):
             _result7 = yield from drive_fully(prefer, log, quiet_ticks)
             return _result7
         yield from execution.delay_ticks(3)
-    log(f'\'{npc}\' did not answer item {item_id}')
+    log(f'\'{npc}\' did not answer {item_name(item_id)}')
     return False

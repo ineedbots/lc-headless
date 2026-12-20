@@ -20,6 +20,19 @@ from rs2004.quests.data import quest_record
 from rs2004.quests.engine.types import QuestModule
 from rs2004.quests.exec.fund_coins import earn_quest_coins_step
 from rs2004.quests.food import quest_food
+from rs2004.quests.pickaxe import live_quest_pickaxe, quest_pickaxe, quest_pickaxes
+
+PICKAXE_NAMES = [pick.name for pick in quest_pickaxes]
+
+
+def carried_camp_pick():
+    pick = live_quest_pickaxe(wield=True, carried_only=True)
+    return pick.name if pick else None
+
+
+def wearing_camp_pick(snap):
+    pick = quest_pickaxe(snap, wield=True, carried_only=True)
+    return bool(pick and (worn(snap, pick.name) or (snap.worn_ids is not None and pick.id in snap.worn_ids)))
 
 WATERSKINS = ['Waterskin(4)', 'Waterskin(3)', 'Waterskin(2)', 'Waterskin(1)', 'Waterskin(0)']
 from rs2004.quests.journal_text import normalize_journal as journal_text
@@ -583,11 +596,11 @@ def scan_bank():
 
 
 def preparation_keep():
-    return [lower(_x) for _x in [ITEM.COINS, ITEM.PICKAXE, ITEM.KEBAB] + list(configured_food_forms()) + list(DESERT_OUTFIT) + list(SLAVE_OUTFIT) + [ITEM.BAR, ITEM.FEATHER, ITEM.HAMMER, ITEM.PASS, ITEM.DISCLAIMER, ITEM.CELL_KEY, ITEM.METAL_KEY, ITEM.BEDABIN_KEY, ITEM.PLANS, ITEM.DART_TIP, ITEM.DART, ITEM.PINEAPPLE, ITEM.BARREL, ITEM.ANA_BARREL]]
+    return [lower(_x) for _x in [ITEM.COINS] + PICKAXE_NAMES + [ITEM.KEBAB] + list(configured_food_forms()) + list(DESERT_OUTFIT) + list(SLAVE_OUTFIT) + [ITEM.BAR, ITEM.FEATHER, ITEM.HAMMER, ITEM.PASS, ITEM.DISCLAIMER, ITEM.CELL_KEY, ITEM.METAL_KEY, ITEM.BEDABIN_KEY, ITEM.PLANS, ITEM.DART_TIP, ITEM.DART, ITEM.PINEAPPLE, ITEM.BARREL, ITEM.ANA_BARREL]]
 
 
 def rescue_keep():
-    return [lower(_x) for _x in [ITEM.COINS, ITEM.PICKAXE, ITEM.KEBAB] + list(configured_food_forms()) + list(DESERT_OUTFIT) + list(SLAVE_OUTFIT) + [ITEM.PASS, ITEM.DISCLAIMER, ITEM.METAL_KEY, ITEM.PINEAPPLE, ITEM.BARREL, ITEM.ANA_BARREL]]
+    return [lower(_x) for _x in [ITEM.COINS] + PICKAXE_NAMES + [ITEM.KEBAB] + list(configured_food_forms()) + list(DESERT_OUTFIT) + list(SLAVE_OUTFIT) + [ITEM.PASS, ITEM.DISCLAIMER, ITEM.METAL_KEY, ITEM.PINEAPPLE, ITEM.BARREL, ITEM.ANA_BARREL]]
 
 
 def has_preparation_spillover(snap):
@@ -737,10 +750,10 @@ def preparation_acquisition_step(snap):
         if coins:
             return coins
         return earn_quest_coins_step(1000, 'Tourist Trap')
-    if owned_now(snap, ITEM.PICKAXE) < 1:
-        bank_pick = withdraw_banked_shortage(snap, ITEM.PICKAXE, 1)
-        if bank_pick:
-            return bank_pick
+    pick = quest_pickaxe(snap, wield=True)
+    if not pick or not pick.carried:
+        if pick:
+            return make_preparation_space(snap, 1) or bank_step([{'name': pick.name, 'qty': 1}])
         space = make_preparation_space(snap, 1)
         return (space if space is not None else Record({'kind': 'buy', 'item': ITEM.PICKAXE, 'qty': 1, 'shop': BOB_AXES, 'est_gp': 2}))
     selected_food = configured_food_name()
@@ -808,23 +821,23 @@ def ensure_equipment(required, allowed, log):
 
 
 def wear_desert_loadout(log):
-    _result30 = yield from ensure_equipment(list(DESERT_OUTFIT) + [ITEM.PICKAXE], list(DESERT_OUTFIT) + [ITEM.PICKAXE], log)
+    _result30 = yield from ensure_equipment(list(DESERT_OUTFIT) + [carried_camp_pick() or ITEM.PICKAXE], list(DESERT_OUTFIT) + PICKAXE_NAMES, log)
     return _result30
 
 
 def wear_desert_outfit_for_space(log):
-    _result31 = yield from ensure_equipment(DESERT_OUTFIT, list(DESERT_OUTFIT) + [ITEM.PICKAXE], log)
+    _result31 = yield from ensure_equipment(DESERT_OUTFIT, list(DESERT_OUTFIT) + PICKAXE_NAMES, log)
     return _result31
 
 
 def wear_slave_loadout(log):
     # A pickaxe is the one weapon the camp equipment search allows.
-    _result32 = yield from ensure_equipment(list(SLAVE_OUTFIT) + [ITEM.PICKAXE], list(SLAVE_OUTFIT) + [ITEM.PICKAXE], log)
+    _result32 = yield from ensure_equipment(list(SLAVE_OUTFIT) + [carried_camp_pick() or ITEM.PICKAXE], list(SLAVE_OUTFIT) + PICKAXE_NAMES, log)
     return _result32
 
 
 def wear_slave_disguise_only(log):
-    _result33 = yield from ensure_equipment(SLAVE_OUTFIT, list(SLAVE_OUTFIT) + [ITEM.PICKAXE], log)
+    _result33 = yield from ensure_equipment(SLAVE_OUTFIT, list(SLAVE_OUTFIT) + PICKAXE_NAMES, log)
     return _result33
 
 
@@ -918,7 +931,7 @@ def leave_camp(log):
     # Why: the outer gate only rejects slave clothing, so swap to the full desert outfit if it survived and otherwise strip the slave disguise before leaving.
     has_full_desert_outfit = all([equipment.contains(item) or inventory.contains(item) for item in DESERT_OUTFIT])
     required = DESERT_OUTFIT if has_full_desert_outfit else []
-    safely_dressed = yield from ensure_equipment(required, list(DESERT_OUTFIT) + [ITEM.PICKAXE], log)
+    safely_dressed = yield from ensure_equipment(required, list(DESERT_OUTFIT) + PICKAXE_NAMES, log)
     if not safely_dressed:
         return False
     _w50 = yield from interact_loc(LOC.CAMP_GATE, 'Open', CAMP_GATE, log, [], lambda: tourist_trap_area(game.tile()) == 'desert')
@@ -1267,7 +1280,7 @@ def recover_slave_outfit_from_rowdy(log):
 
 def free_punishment_rock_slots(log):
     rock_slots = max(0, 15 - punishment_rock_count())
-    if not equipment.contains(ITEM.PICKAXE) and not inventory.contains(ITEM.PICKAXE):
+    if not carried_camp_pick():
         _c96 = inventory.free() < 1
         if _c96:
             _w91 = yield from drop_punishment_junk_until(1, log)
@@ -1281,12 +1294,15 @@ def free_punishment_rock_slots(log):
         _w92 = yield from execution.delay_until(lambda: inventory.contains(ITEM.PICKAXE), 8000)
         if not (_w92):
             return False
-    _c99 = not equipment.contains(ITEM.PICKAXE)
+    pick = carried_camp_pick()
+    if pick is None:
+        return False
+    _c99 = not equipment.contains(pick)
     if _c99:
-        _w94 = yield from equipment.equip(ITEM.PICKAXE)
+        _w94 = yield from equipment.equip(pick)
         _c99 = not (_w94)
     if _c99:
-        log('could not wield the punishment-mine Bronze pickaxe')
+        log('could not wield the punishment-mine pickaxe')
         return False
     _c101 = inventory.free() >= rock_slots
     if _c101:
@@ -1302,7 +1318,7 @@ def escape_underground_jail(log):
         _c103 = not (_w98)
     if _c103:
         return False
-    if not equipment.contains(ITEM.PICKAXE) or (punishment_rock_count() < 15 and inventory.free() < 15 - punishment_rock_count()):
+    if not equipment.contains(carried_camp_pick() or ITEM.PICKAXE) or (punishment_rock_count() < 15 and inventory.free() < 15 - punishment_rock_count()):
         _w99 = yield from free_punishment_rock_slots(log)
         if not (_w99):
             return False
@@ -1478,6 +1494,10 @@ def forge_prototype_tip(log):
 
 
 def fletch_prototype_dart(log):
+    # The journal close lands at tick end and cancels an immediately opened feather dialogue.
+    yield from execution.delay_ticks(2)
+    if event_signal.pending():
+        return False
     feathers = inventory.first(ITEM.FEATHER)
     tip = inventory.first(ITEM.DART_TIP)
     if not feathers or not tip or inventory.count(ITEM.FEATHER) < 10:
@@ -1584,7 +1604,7 @@ def safe_recovery_route(area):
 def critical_slot_keep():
     # Kebabs are the rations only when no food is configured; otherwise they're the first thing to bank.
     rations = [] if configured_food_name() else [ITEM.KEBAB]
-    return [lower(_x) for _x in [ITEM.COINS, ITEM.PICKAXE] + rations + list(configured_food_forms()) + list(WATERSKINS) + list(DESERT_OUTFIT) + list(SLAVE_OUTFIT) + [ITEM.BAR, ITEM.FEATHER, ITEM.HAMMER, ITEM.PASS, ITEM.METAL_KEY, ITEM.BEDABIN_KEY, ITEM.PLANS, ITEM.DART_TIP, ITEM.DART, ITEM.PINEAPPLE, ITEM.BARREL, ITEM.ANA_BARREL]]
+    return [lower(_x) for _x in [ITEM.COINS] + PICKAXE_NAMES + rations + list(configured_food_forms()) + list(WATERSKINS) + list(DESERT_OUTFIT) + list(SLAVE_OUTFIT) + [ITEM.BAR, ITEM.FEATHER, ITEM.HAMMER, ITEM.PASS, ITEM.METAL_KEY, ITEM.BEDABIN_KEY, ITEM.PLANS, ITEM.DART_TIP, ITEM.DART, ITEM.PINEAPPLE, ITEM.BARREL, ITEM.ANA_BARREL]]
 
 
 def bank_food_down_to(count, log):
@@ -2216,7 +2236,8 @@ def source_desert_outfit_copies(snap, target):
 
 
 def source_pickaxe(snap):
-    if owned_now(snap, ITEM.PICKAXE) > 0:
+    pick = quest_pickaxe(snap, wield=True)
+    if pick and pick.carried:
         return None
     route = safe_recovery_route(tourist_trap_area(snap.tile))
     if route:
@@ -2230,9 +2251,9 @@ def source_pickaxe(snap):
         space = make_critical_item_space(snap)
         if space:
             return space
-    if banked(snap, ITEM.PICKAXE) > 0:
+    if pick:
         space = make_preparation_space(snap, 1)
-        return (space if space is not None else bank_step([{'name': ITEM.PICKAXE, 'qty': 1}]))
+        return (space if space is not None else bank_step([{'name': pick.name, 'qty': 1}]))
     coins = source_coins(snap, 2, 'replace the Tourist Trap pickaxe')
     if coins:
         return coins
@@ -2250,7 +2271,7 @@ def ensure_desert_exterior_loadout(snap):
     south = route_south(snap)
     if south:
         return south
-    if not all([worn(snap, item) for item in DESERT_OUTFIT]) or not worn(snap, ITEM.PICKAXE):
+    if not all([worn(snap, item) for item in DESERT_OUTFIT]) or not wearing_camp_pick(snap):
         return custom('wear the camp-safe desert loadout', wear_desert_loadout)
     return None
 
@@ -2329,7 +2350,7 @@ def ensure_mine_entrance(snap):
         return camp
     if not has_outfit(snap, SLAVE_OUTFIT):
         return custom('replace the slave disguise', replace_lost_slave_outfit)
-    if not all([worn(snap, item) for item in SLAVE_OUTFIT]) or not worn(snap, ITEM.PICKAXE):
+    if not all([worn(snap, item) for item in SLAVE_OUTFIT]) or not wearing_camp_pick(snap):
         return custom('wear the slave disguise', wear_slave_loadout)
     return custom('open the slave-only mine doors', enter_mine)
 
@@ -2466,7 +2487,7 @@ def observe_tourist_trap(snap, step):
     slave_owned = len([n for n in SLAVE_OUTFIT if owned_now(snap, n) > 0])
     lines = [
         f"tt: stage={(snap.stage if snap.stage is not None else '?')} journal={snap.journal} area={area} tile={tile} free={(snap.free_slots if snap.free_slots is not None else '?')} bankKnown={snap.bank_known == True}",
-        f"tt: food={(food if food is not None else '(disabled)')}:{configured_food_count(snap)} " + f'pass={held_count(snap, ITEM.PASS)} coins={held_count(snap, ITEM.COINS)} ' + f'pick={owned_now(snap, ITEM.PICKAXE)} metalKey={held_count(snap, ITEM.METAL_KEY)} ' + f'bedabinKey={held_count(snap, ITEM.BEDABIN_KEY)} pineapple={held_count(snap, ITEM.PINEAPPLE)} ' + f'anaBarrel={held_count(snap, ITEM.ANA_BARREL)} barrel={held_count(snap, ITEM.BARREL)}',
+        f"tt: food={(food if food is not None else '(disabled)')}:{configured_food_count(snap)} " + f'pass={held_count(snap, ITEM.PASS)} coins={held_count(snap, ITEM.COINS)} ' + f'pick={quest_pickaxe(snap, wield=True, carried_only=True)} metalKey={held_count(snap, ITEM.METAL_KEY)} ' + f'bedabinKey={held_count(snap, ITEM.BEDABIN_KEY)} pineapple={held_count(snap, ITEM.PINEAPPLE)} ' + f'anaBarrel={held_count(snap, ITEM.ANA_BARREL)} barrel={held_count(snap, ITEM.BARREL)}',
         f'tt: desertWorn={desert_worn}/{len(DESERT_OUTFIT)} slaveOwned={slave_owned}/{len(SLAVE_OUTFIT)} ' + f'kebabs={held_count(snap, ITEM.KEBAB)} plans={held_count(snap, ITEM.PLANS)} ' + f'dartTip={held_count(snap, ITEM.DART_TIP)} dart={held_count(snap, ITEM.DART)}',
         f'tt: decide→ {step_label(step)}',
     ]
@@ -2509,7 +2530,7 @@ def decide(snap):
         prep = preparation_step(snap)
         if prep:
             return prep
-        if not all([worn(snap, item) for item in DESERT_OUTFIT]) or not worn(snap, ITEM.PICKAXE):
+        if not all([worn(snap, item) for item in DESERT_OUTFIT]) or not wearing_camp_pick(snap):
             return custom('wear the desert quest loadout', wear_desert_loadout)
         south = route_south(snap)
         return (south if south is not None else custom('start Tourist Trap with Irena', start_with_irena))

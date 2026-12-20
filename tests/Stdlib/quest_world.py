@@ -6,6 +6,7 @@ from rs2004 import execution
 from rs2004.entities import EntityQuery
 from rs2004.geometry import Tile
 import rs2004.quests.exec.prompts as prompts
+import rs2004.quests.pickaxe as pickaxe
 
 
 class QuestObject:
@@ -91,6 +92,8 @@ class QuestWorld(PatchWorld):
         self.patch(prompts, 'sustain', FakeModule(run=lambda: self.reply()))
         self.patch(prompts, 'prayer_upkeep', lambda: self.reply(False))
         self.install(prompts)
+        self.install(pickaxe)
+        self.patch(pickaxe, 'bank', FakeModule(ready=lambda: False, count_by_id=lambda id: 0))
         return self
 
     def saw_since(self, mark, pattern):
@@ -104,7 +107,7 @@ class QuestWorld(PatchWorld):
                             ('event_signal', FakeModule(pending=lambda: self.interrupted)),
                             ('skills', FakeModule(level=lambda n: self.level, effective=lambda n: self.level,
                                                   xp=lambda n: 1000)),
-                            ('equipment', FakeModule(items=lambda: self.worn)),
+                            ('equipment', FakeModule(items=lambda: self.worn, contains=lambda name: any([item.name == name for item in self.worn]))),
                             ('game_messages', FakeModule(mark=lambda: len(self.messages), saw_since=self.saw_since,
                                 since=lambda mark: [FakeModule(text=m) for m in self.messages[mark:]])),
                             ('reachability', FakeModule(can_reach=lambda *a, **kw: True))]:
@@ -121,6 +124,8 @@ class QuestWorld(PatchWorld):
         return sum([i.count for i in self.pack if i.id == id])
 
     def hold(self, name, count=1, id=1, effect=None):
+        if name == 'Bronze pickaxe' and id == 1:
+            id = 1265
         item = QuestObject(self, name, id, effect=effect)
         item.count = count
         self.pack.append(item)

@@ -1,6 +1,8 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/legends/guild.ts (MIT, see thirdparty/rs2b0t)."""
 
 from rs2004 import execution
+from rs2004.dialogue import chat_dialog
+from rs2004.quests.exec.steps import open_bank_leg
 from rs2004.catalogs.record import Record
 from rs2004.game import game
 from rs2004.quests.defs.legends.areas import LEGENDS_QUEST, LQ_ID, LQ_LOC, LQ_LOC_ID, LQ_NPC, LQ_TILE
@@ -136,7 +138,13 @@ def replace_map(log):
         log('Radimus Erkle never opened a dialogue for the replacement map')
         return False
     _result9 = yield from drive_until(lambda: held_id(LQ_ID.MAP) > 0, LOST_MAP_PREFER, log, 60000)
-    return _result9
+    if _result9:
+        return True
+    if "I've completed the quest." not in chat_dialog.options():
+        return False
+    log('Radimus says you already own the notes. Checking the bank.')
+    result = yield from open_bank_leg('cannot reach a bank to check for Radimus notes', None, log)
+    return result
 
 
 # Why: the cupboard is a shut loc that becomes an open one, and only the open half carries Search.

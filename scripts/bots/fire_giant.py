@@ -38,6 +38,7 @@ DROPS = drop_db().get(TARGET) or []
 DEFAULT_LOOT = DROPS
 
 SETTINGS = {
+    'use_special': SettingDef('boolean', True, 'Use special attacks', group='Combat', show_if={'key': 'combat_style', 'any_of': ['melee', 'range']}),
     'combat_style': SettingDef('string', 'melee', 'Combat style', options=['melee', 'mage', 'range']),
     'melee_style': SettingDef('string', 'strength', 'Melee style', options=COMBAT_STYLE_OPTIONS, group='Combat', show_if=SHOW_MELEE,
                               help='which melee stat to train; re-applied each login since com_mode is not saved'),
@@ -454,6 +455,31 @@ class Fight(Task):
         self.engaged_at = 0
         self.engaged_health = -1
         self.skip = {}
+        self.special_retry_at = 0
+
+    def _attack(self, giant, continuing=False):
+        bot = self.bot
+        send = not continuing
+        if bot.use_special and now_ms() >= self.special_retry_at and bot.in_attack_range(giant):
+            weapon = special.wielded()
+            armed = special.armed()
+            quiver = sum([item.count for item in equipment.items() if (item.name or '').lower() == bot.ammo.lower()])
+            if weapon.lower() == 'magic shortbow' and quiver < 2:
+                if armed:
+                    disarmed = yield from special.disarm()
+                    send = send or disarmed
+            elif not armed and special.ready(weapon):
+                armed_now = yield from special.arm()
+                if armed_now:
+                    bot.log('special armed with ' + weapon)
+                else:
+                    self.special_retry_at = now_ms() + RE_ENGAGE_MS
+        if not send:
+            return True
+        if bot.died or event_signal.pending() or bot.need_eat() or bot.uses_safespot() and not bot.at_safespot():
+            return False
+        current = ([candidate for candidate in bot.field_giants() if candidate.index == giant.index and not candidate.targets_another_player() and bot.in_attack_range(candidate)] or [None])[0]
+        return current.interact('Attack') if current else False
 
     def validate(self):
         bot = self.bot
@@ -475,7 +501,10 @@ class Fight(Task):
         while now_ms() < deadline:
             if event_signal.pending() or bot.died or chat_dialog.can_continue():
                 return
-            if bot.needs_resupply():
+            giants = bot.field_giants()
+            killed = self.target_idx is not None and not any([giant.index == self.target_idx for giant in giants])
+            recover_arrows = killed and bot.style == 'range' and bot.ammo.lower().endswith(' arrow') and not inventory.is_full()
+            if bot.needs_resupply() and not (recover_arrows and bot.has_food()):
                 return
             if bot.need_eat():
                 yield from bot.eat_once()
@@ -487,12 +516,24 @@ class Fight(Task):
                 # costs another task hop.
                 yield from bot.quick_return_to_safespot()
                 continue
-            giants = bot.field_giants()
-            if self.target_idx is not None and len([g for g in giants if g.index == self.target_idx]) == 0:
+            if killed:
                 bot.kills += 1
                 bot.log(f'fire giant down — {bot.kills} kills')
                 self._drop_target()
                 bot.clear_retreat()
+                if recover_arrows:
+                    yield from bot.loot_burst(True)
+                    if event_signal.pending() or bot.died or skills.hp_fraction() < bot.panic_hp:
+                        return
+                    if not bot.at_safespot():
+                        returned = yield from bot.quick_return_to_safespot()
+                        if not returned:
+                            return
+                    if inventory.count(bot.ammo) > 0:
+                        equipped = yield from bot.equip_projectiles()
+                        if not equipped:
+                            return
+                    continue
             if bot.uses_safespot() and not bot.at_safespot():
                 back = yield from bot.quick_return_to_safespot()
                 if not back:
@@ -520,6 +561,7 @@ class Fight(Task):
                     self.engaged_health = live.health
                     self.engaged_at = now_ms()
                 if now_ms() - self.engaged_at < RE_ENGAGE_MS:
+                    yield from self._attack(live, True)
                     # Why: this hold is the idle stretch while the giant is worn down, so the tick is free for a bone.
                     if bot.bury_bones:
                         buried = yield from bury_one_in_fight('Big bones')
@@ -529,14 +571,16 @@ class Fight(Task):
                     yield from execution.delay_ticks(1)
                     continue
             now = now_ms()
-            candidates = [g for g in giants if g.targets_me() or not bot.uses_safespot() or self.skip.get(g.index, 0) < now]
+            candidates = [g for g in giants if bot.in_attack_range(g) and (g.targets_me() or not bot.uses_safespot() or self.skip.get(g.index, 0) < now)]
             if bot.uses_safespot():
                 candidates.sort(key=lambda g: (0 if g.targets_me() else 1, east_first_key(g.tile().x, g.distance())))
             else:
                 candidates.sort(key=lambda g: (0 if g.targets_me() else 1, g.distance()))
             if not candidates:
-                yield from execution.delay_ticks(2)
-                return
+                if not giants:
+                    return
+                yield from execution.delay_ticks(1)
+                continue
             target = candidates[0]
             if bot.uses_safespot() and target.distance() > attack_range_for(bot.style, bot.weapon):
                 closed = yield from self._leash(target.index)
@@ -548,13 +592,15 @@ class Fight(Task):
                 bot.log(f'engaging fire giant {target.index} at {target.tile().x},{target.tile().z} (d={target.distance()})')
             else:
                 bot.log(f'giant {target.index} stalled — re-issuing the attack')
-            target.interact('Attack')
+            attacked = yield from self._attack(target)
+            if not attacked:
+                return
             self.target_idx = target.index
             bot.target_idx = target.index
             bot.engaged_idx = target.index
             self.engaged_at = now_ms()
             self.engaged_health = -1
-            yield from execution.delay_until(lambda: (bot.uses_safespot() and not bot.at_safespot()) or len(bot.field_giants()) == 0, 1200)
+            yield from execution.delay_until(lambda: (bot.uses_safespot() and not bot.at_safespot()) or not any([giant.index == target.index for giant in bot.field_giants()]), 1200)
             if bot.uses_safespot() and not bot.at_safespot():
                 # Why: a tier switch moves us one tile on purpose, so it isn't the giant dragging us and the target is
                 # kept.
@@ -621,6 +667,7 @@ class FireGiant(TaskBot):
         yield from execution.delay_until(lambda: game.ingame() and game.tile() is not None, 0)
         s = self.settings
         self.style = s.str('combat_style', 'melee')
+        self.use_special = self.style != 'mage' and s.bool('use_special', True)
         self.melee_style = parse_combat_style(s.str('melee_style', 'strength'))
         self.range_mode = parse_range_style(s.str('range_style', 'rapid'))
         self.spell = s.str('spell', 'Wind Strike')
@@ -839,12 +886,18 @@ class FireGiant(TaskBot):
 
     # Loot
 
-    def find_loot(self):
+    def in_attack_range(self, giant):
+        return not self.uses_safespot() or giant.distance() <= attack_range_for(self.style, self.weapon)
+
+    def find_loot(self, ammo_only=False):
         now = now_ms()
 
         def wanted(g):
             name = (g.name or '').lower()
-            keep = name in self.loot_set or (self.bank_common and matches_common_bank_loot(g.name or ''))
+            arrows = self.style == 'range' and self.ammo.lower().endswith(' arrow') and name == self.ammo.lower()
+            if arrows and self.engaged_idx is not None:
+                return False
+            keep = arrows if ammo_only else name in self.loot_set or (self.bank_common and matches_common_bank_loot(g.name or ''))
             # Someone else's kills in the next chamber aren't ours to collect, and the rooms overlap inside the field
             # radius, so distance won't keep us out of them.
             return keep and self.same_room_as_anchor(g.tile()) and self.loot_skip.get(loot_key(g), 0) < now
@@ -863,8 +916,8 @@ class FireGiant(TaskBot):
                 break
         return self.at_safespot()
 
-    def loot_once(self):
-        drop = self.find_loot()
+    def loot_once(self, drop=None):
+        drop = drop or self.find_loot()
         if drop is None:
             return False
         name = drop.name or ''
@@ -887,13 +940,16 @@ class FireGiant(TaskBot):
 
     # Why: loot lands on the corpse tile, so collecting it means leaving the safespot and tanking.
     # Why: the pile drains in one pass, not one item per task hop, breaking off to eat rather than finishing at low hp.
-    def loot_burst(self):
+    def loot_burst(self, recover_arrows=False):
         """Clears the drop pile in a single pass."""
         for _ in range(LOOT_BURST_MAX):
-            if event_signal.pending() or self.died or inventory.is_full() or self.need_eat() or self.find_loot() is None:
+            if event_signal.pending() or self.died or inventory.is_full() or self.need_eat():
                 return
             # A failure skips that drop, so carry on and clear the rest of the pile.
-            yield from self.loot_once()
+            drop = (self.find_loot(True) if recover_arrows else None) or self.find_loot()
+            if drop is None:
+                return
+            yield from self.loot_once(drop)
 
     # Leaving and banking
 

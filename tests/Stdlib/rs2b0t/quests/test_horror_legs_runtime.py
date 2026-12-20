@@ -212,8 +212,33 @@ def postquest_exit():
 test('the post-quest ladder restores auto-retaliate after success, failure and exceptions', postquest_exit)
 
 
+def casting_gear_with_real_bonus_table():
+    Scene(HD_TILE.JOSSIK)
+    staff = Fake(id=1381, name='Staff of air')
+    hat = Fake(id=579, name='Wizards hat')
+    armour = Fake(id=1113, name='Rune chainbody')
+    unknown = Fake(id=99999, name='Unknown accessory')
+    gear = spy_on(fight.equipment, 'items', returns=[staff, hat])
+    expect(fight.casting_gear_ready()).to_be(True)
+    gear.mock_return_value([staff, unknown])
+    expect(fight.casting_gear_ready()).to_be(True)
+    gear.mock_return_value([staff, armour])
+    expect(fight.casting_gear_ready()).to_be(False)
+    gear.mock_return_value([hat])
+    expect(fight.casting_gear_ready()).to_be(False)
+    gear.mock_return_value([])
+    expect(fight.casting_gear_ready()).to_be(False)
+
+
+test('casting readiness uses the real bonus table for staff, robes and penalizing armour', casting_gear_with_real_bonus_table)
+
+
 def fight_world():
     scene = Scene(HD_TILE.JOSSIK)
+    scene.item(379, 'Lobster', 8)
+    spy_on(fight.equipment, 'items', returns=[Fake(id=1381, name='Staff of air')])
+    spy_on(fight, 'casting_gear_ready', returns=True)
+    spy_on(prayer, 'full', returns=True)
     spy_on(game, 'open_side_tab', impl=answer(True))
     spy_on(game, 'set_auto_retaliate', returns=None)
     spy_on(game, 'facing', returns=None)
@@ -243,7 +268,7 @@ def jossik():
         expect(plan.protect).to_be('melee' if plan.handover else 'missiles')
         if plan.handover:
             expect(plan.element(None)).to_be('Wind blast')
-            expect(plan.melee(None)).to_be(True)
+            expect(plan.melee).to_be_null()
         else:
             for id, element in fight.FORM_ELEMENT.items():
                 expect(plan.element(Fake(id=id))).to_be(element + ' blast')
@@ -287,8 +312,8 @@ def combat_rounds():
     expect(run_wait(fight.fight_loop(plan, scene.log))).to_be(True)
     plan.handover = None
     scene.stats['prayer'] = 1
-    expect(run_wait(fight.fight_loop(plan, scene.log))).to_be(True)
-    expect(scene.logged('prayer below')).to_be(True)
+    expect(run_wait(fight.fight_loop(plan, scene.log))).to_be(False)
+    expect(scene.logged('need Prayer')).to_be(True)
     scene.stats['prayer'] = 99
     active = spy_on(prayer, 'active', returns=False)
     protection = fight.Protection('melee')
@@ -298,6 +323,52 @@ def combat_rounds():
 
 
 test('dagannoth combat handles absent targets, refused spells, melee forms and prayer handover', combat_rounds)
+
+
+def fight_supply_interruptions():
+    for mode in ['prayer-refused', 'prayer-raised', 'dose-refused', 'eat-refused', 'eat', 'already-meleeing']:
+        scene = fight_world()
+        target = scene.npc('Dagannoth', ['Attack'], id=1347)
+        scene.raised = mode not in ['prayer-refused', 'prayer-raised']
+        def hold():
+            if mode == 'prayer-raised':
+                scene.raised = True
+            return True
+            yield
+        protection = Fake(arms=0, up=lambda: scene.raised, active=lambda: 'melee', hold=hold)
+        leaving = spy_on(fight, 'leave_for_supplies', answer(True))
+        spy_on(fight, 'should_drink', returns=mode == 'dose-refused')
+        spy_on(fight, 'dose_item', returns=Fake(id=143))
+        spy_on(fight, 'drink_dose', answer(False))
+        spy_on(fight, 'hungry', returns=mode in ['eat', 'eat-refused'])
+        spy_on(fight, 'best_food', returns=Fake(interact=lambda op: mode != 'eat-refused'))
+        if mode == 'already-meleeing':
+            spy_on(game, 'facing', returns=('npc', target.index))
+        plan = Fake(what='test', protect='melee', guard=4, target=lambda: target, won=lambda: False,
+                    melee=lambda target: True, element=lambda target: None, summon_delay=1)
+        state = Fake(handed_over=False, next=None)
+        result = run_wait(fight._fight_rounds(plan, protection, state, scene.log))
+        escape = mode in ['prayer-refused', 'dose-refused', 'eat-refused']
+        expect(result).to_be(escape)
+        expect(len(leaving.calls)).to_be(1 if escape else 0)
+
+
+test('dagannoth rounds retreat on refused upkeep and avoid reclicking an active melee target', fight_supply_interruptions)
+
+
+def jossik_protection_gate():
+    scene = fight_world()
+    patch(fight, 'ready_to_summon', answer(False))
+    expect(run_wait(fight.poke_jossik(scene.log))).to_be(False)
+    patch(fight, 'ready_to_summon', answer(True))
+    for raised in [False, True]:
+        protection = Fake(_kind='missiles', hold=answer(True), up=lambda: raised)
+        op = spy_on(reach, 'entity_op', answer('done'))
+        expect(run_wait(fight.poke_jossik(scene.log, protection))).to_be(raised)
+        expect(len(op.calls)).to_be(1 if raised else 0)
+
+
+test('Jossik is never summoned before kit preparation and protection are acknowledged', jossik_protection_gate)
 
 
 def lighthouse_escape_recovery():
@@ -372,6 +443,8 @@ test('the mother keeps missile protection when its food hook runs shared quest u
 def missing_food_does_not_stop_casting():
     scene = fight_world()
     scene.won = False
+    scene.pack.clear()
+    leaving = spy_on(fight, 'leave_for_supplies', impl=answer(True))
     scene.stats['prayer'] = 70
     target = scene.npc('Dagannoth mother', ['Attack'], id=1352)
     spy_on(fight, 'hungry', returns=True)
@@ -383,7 +456,8 @@ def missing_food_does_not_stop_casting():
                 won=lambda: scene.won, melee=None, element=lambda npc: 'Water blast',
                 summon_delay=8, handover=None)
     expect(run_wait(fight.fight_loop(plan, scene.log))).to_be(True)
-    expect(len(cast_spy.calls)).to_be(1)
+    expect(len(cast_spy.calls)).to_be(0)
+    expect(len(leaving.calls)).to_be(1)
 
 
-test('an empty food pack does not spend every mother-fight round on idle upkeep', missing_food_does_not_stop_casting)
+test('an empty food pack leaves the cavern before continuing the mother fight', missing_food_does_not_stop_casting)

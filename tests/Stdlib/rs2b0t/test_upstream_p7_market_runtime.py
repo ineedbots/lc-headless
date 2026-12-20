@@ -5,6 +5,101 @@ from rs2004.events import events, Event
 from bots.account_leveler.market import SeersAxeBuyer
 from bots.account_leveler.market_supply import MarketBuyer
 
+
+def immediate(value=True):
+    return value
+    yield
+
+
+def clue_market_receipts():
+    import bots.cluesolver.market as market
+    from rs2004.market import build_catalog
+    state = Record({'world': 1, 'stock': 0, 'coins': 10000, 'notes': 0, 'carried_coins': 0, 'purchases': 0, 'fill': True})
+    logs = []
+    item_id, note_id, clue_id = 385, 386, 2677
+    need = Record({'choices': [item_id], 'target': 15})
+    cat = build_catalog([Record({'id': item_id, 'name': 'Shark', 'cost': 1, 'certlink': -1, 'certtemplate': -1}),
+                         Record({'id': note_id, 'name': 'Shark', 'cost': 1, 'certlink': item_id, 'certtemplate': 799})])
+    spy_on(market, 'live_catalog', lambda: cat)
+    spy_on(market, 'requirements', lambda *args: [need])
+    spy_on(game, 'world', lambda: state.world)
+    spy_on(event_signal, 'pending', lambda: False)
+    spy_on(bank, 'wait_ready', lambda: immediate())
+    spy_on(bank, 'backpack_ready', lambda **kwargs: immediate())
+    spy_on(bank, 'open_nearest', lambda: immediate())
+    spy_on(bank, 'close', lambda: immediate())
+    spy_on(bank, 'items', lambda: [Record({'id': item_id, 'count': state.stock, 'noted': False})])
+    spy_on(equipment, 'items', lambda: [])
+    spy_on(inventory, 'items', lambda: [])
+    spy_on(inventory, 'count_by_id', lambda id: 1 if id == clue_id else (state.notes if id == note_id else 0))
+    spy_on(inventory, 'free', lambda: 26)
+    spy_on(inventory, 'count', lambda name: state.carried_coins if name == 'Coins' else 0)
+    spy_on(bank, 'count', lambda name: state.coins if name == 'Coins' else 0)
+    spy_on(bank, 'count_by_id', lambda id: state.stock if id == item_id else 0)
+    spy_on(bank, 'deposit_all_matching', lambda predicate: immediate())
+    spy_on(execution, 'delay_until', lambda predicate, *args: immediate(predicate()))
+    def fund(name, count):
+        state.coins -= count
+        state.carried_coins += count
+        return True
+        yield
+    def purchase(request):
+        state.purchases += 1
+        assert request.exact_quantity and request.quantity == 15
+        if state.fill:
+            state.notes += request.quantity
+        return state.fill
+        yield
+    def deposit(id, count):
+        assert id == note_id
+        state.notes -= count
+        state.stock += count
+        return True
+        yield
+    spy_on(bank, 'withdraw_x', fund)
+    spy_on(bank, 'deposit_x_by_id', deposit)
+    spy_on(MarketBuyer, 'buy', purchase)
+    task = market.ClueMarket('Lobster', 8, logs.append)
+    state.world = 2
+    prepared = yield from task.prepare(clue_id)
+    assert prepared is True, str(logs)
+    assert state.purchases == 0
+    state.world = 1
+    prepared = yield from task.prepare(clue_id)
+    assert prepared is True, str(logs)
+    assert state.stock == 15 and state.notes == 0 and state.purchases == 1
+    state.stock = 0
+    state.fill = False
+    prepared = yield from task.prepare(clue_id)
+    assert prepared is False, str(logs)
+    assert task.validate() and task.incident['status'] == 'open'
+    attempts = state.purchases
+    prepared = yield from task.prepare(clue_id)
+    assert prepared is False, str(logs)
+    assert state.purchases == attempts
+    task.retry_at = 0
+    state.stock = 15
+    prepared = yield from task.prepare(clue_id)
+    assert prepared is True, str(logs)
+    assert task.incident is None
+    assert len([line for line in logs if line.startswith('[clue-incident]')]) == 2
+    from bots.greendragon import market_supply as hunt
+    spy_on(hunt, 'live_catalog', lambda: cat)
+    choices = [Record({'id': item_id, 'name': 'Shark'})]
+    state.stock, state.notes = 0, 1
+    stocked = yield from hunt.buy_missing(choices, 1, logs.append)
+    assert stocked and state.stock == 1 and state.notes == 0
+    state.stock, state.notes, state.fill = 0, 0, True
+    stocked = yield from hunt.buy_missing(choices, 15, logs.append)
+    assert stocked and state.stock == 15 and state.notes == 0
+    state.stock, state.world = 0, 2
+    attempts = state.purchases
+    stocked = yield from hunt.buy_missing(choices, 15, logs.append)
+    assert not stocked and state.purchases == attempts
+
+
+test('clue shopping stays on its world, verifies noted receipts and backs off until supplies recover', clue_market_receipts)
+
 def _fn1(*_args, **_kwargs):
     restore_all()
     reset_live_catalog()

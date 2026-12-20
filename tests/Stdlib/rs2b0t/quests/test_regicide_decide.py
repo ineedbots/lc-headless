@@ -74,6 +74,30 @@ def name(step):
     return (step.name if step.kind == 'custom' else (f'wait: {step.reason}' if step.kind == 'wait' else step.kind))
 
 
+def restart_without_location_or_stage():
+    from rs2004.quests.defs import regicide as module
+    state = snapshot()
+    state.tile = None
+    expect(decide(state).reason).to_be('player location unavailable')
+    state.tile = ELF_CAMP
+    state.stage = None
+    expect(decide(state).reason).to_be('Regicide journal stage unavailable')
+    expect(module.travel_area(ELF_CAMP)).to_be('tirannwn')
+    expect(module.travel_area(ARDOUGNE)).not_.to_be('tirannwn')
+    state.stage = RG_STAGE.SPOKEN_TRACKER2
+    patch(module, 'should_retreat', lambda: True)
+    expect(module.auto_retaliate(state)).to_be(False)
+    state.tile = ARDOUGNE
+    expect(module.auto_retaliate(state)).to_be(True)
+    patch(module, 'draw_gear', lambda *args: None)
+    expect(module.stage_step(state, 'tirannwn', -1).kind).to_be('wait')
+    patch(module, 'outfit', lambda *args: None)
+    expect(module.stage_step(state, 'tirannwn', RG_STAGE.RECEIVED_MESSAGE).name).to_contain('commission')
+
+
+test('Regicide restart waits for location and journal and disables retaliation only while retreating from the guard', restart_without_location_or_stage)
+
+
 def _palisade_waits(item):
     def check():
         short = [s for s in KIT if ((s[0] if isinstance(s, list) else s)) != item.id]

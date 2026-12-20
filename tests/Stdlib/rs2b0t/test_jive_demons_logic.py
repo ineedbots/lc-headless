@@ -9,6 +9,44 @@ from bots.jivedemons.sites import DEMON_SITES, SITE_OPTIONS, TAVERLEY_BLACK_DEMO
 from bots.jive_demons import SETTINGS, site_tile
 
 
+def caged_training():
+    from bots.caged_greater_demons import CagedGreaterDemons, BOT
+    from bots.jive_demons import FreeSlot, LootCorpse, EnterLair
+    from bots.jivedemons.sites import CAGED_GREATER_DEMONS
+    from rs2004 import execution
+    spy_on(game, 'ingame', lambda: True)
+    spy_on(game, 'tile', lambda: Tile(2612, 9429, 0))
+    spy_on(game, 'auto_retaliate_on', lambda: True)
+    toggles = []
+    spy_on(game, 'set_auto_retaliate', lambda enabled: toggles.append(enabled))
+    spy_on(skills, 'xp', lambda skill: 0)
+    patch(execution, 'delay_until', instant_until)
+    bot = CagedGreaterDemons()
+    bot.settings = SettingsBag({})
+    tasks = []
+    bot.add = lambda *entries: tasks.extend(entries)
+    bot.log = lambda message: None
+    yield from bot.on_start()
+    expect(bot.site).to_be(CAGED_GREATER_DEMONS)
+    expect(bot.site.target).to_be('Greater demon')
+    expect(bot.site.target_pen(Tile(2615, 9420, 0))).to_be(True)
+    expect(bot.site.target_pen(Tile(2615, 9430, 0))).to_be(False)
+    expect(toggles).to_equal([False])
+    expect(any([isinstance(task, FreeSlot) or isinstance(task, LootCorpse) for task in tasks])).to_be(False)
+    expect('loot' in BOT.settings_schema).to_be(False)
+    spy_on(quests, 'status', lambda name: 'in_progress')
+    yield from EnterLair(bot).execute()
+    expect(bot.parked).to_be(True)
+    expect('Watch Tower' in bot.park_reason).to_be(True)
+    bot.parked = False
+    bot.note_trip(True, False)
+    expect(bot.parked).to_be(True)
+    expect('Restock' in bot.park_reason).to_be(True)
+
+
+test('caged greater demons use the quest-gated enclave without cage-inaccessible loot tasks', caged_training)
+
+
 def body(x, z, size):
     return Record({'tile': {'x': x, 'z': z}, 'size': size})
 

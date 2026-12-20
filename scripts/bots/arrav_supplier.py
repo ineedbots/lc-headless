@@ -122,7 +122,7 @@ class ArravSupplier(LoopingBot):
         ok = yield from self._run_phase(self._phase)
         self._failures = (0 if ok else self._failures + 1)
         if self._failures >= 8:
-            self.request_finish(f'\'{self._phase}\' failed 8 times in a row — stopping rather than looping')
+            raise RuntimeError(f'\'{self._phase}\' failed 8 times in a row — stopping rather than looping')
             return
         return (600 if ok else 2400)
 

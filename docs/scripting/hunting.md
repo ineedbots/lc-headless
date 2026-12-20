@@ -2,6 +2,22 @@
 
 `rs2004.hunting` is rs2b0t's boss and dragon framework (`api/combat/hunting/`): the dragon sites, the fight tasks that hold a safespot or chase a target, the walks in and out of a lair, the bank trip that restocks one, and the pure decisions under all of it. JiveDragons, JiveDemons and JiveKBD (`scripts/bots/`) are built on it. A script imports it:
 
+`bots/green_dragon.py` supports green and red Wilderness dragons through its
+`target` setting. Red dragons use an owned adamant or rune armour kit, retreat
+from overlapping attackers, and route around the expanded spider zones while
+checking that the Dragonfire shield remains worn. `use_cannon` enables the
+optional red-dragon multicannon after Dwarf Cannon; `cannonballs` controls the
+bank-trip load. Deployment is saved per account and world. The bot leaves the
+cannon deployed during banking and escapes, and reclaims decayed parts from
+Nulodion. Resume on the deployment world while the cannon is still active.
+
+`bots/jive_kbd.py` keeps magic as its default and also supports melee through
+`combat_style`. Melee prepares an owned adamant or rune armour kit before leaving
+the bank. `antifire_flasks` defaults to three; set it to zero to rely on the shield
+and food. `leave_via` selects teleporting or walking out. Missing armour or
+protection potions can be bought at Seers Market on World 1; other worlds require
+banked supplies. Notes are redeemed and checked before a supply trip succeeds.
+
 ```python
 from rs2004.hunting import TAVERLEY_BLUE, Fight, Retreat, HoldSafespot, WalkToSpot, BankOpts, bank_routine, enter_lair
 ```
@@ -14,6 +30,12 @@ from rs2004.hunting import TAVERLEY_BLUE, Fight, Retreat, HoldSafespot, WalkToSp
 - [Loot under guard](#loot-under-guard)
 
 ## The host
+
+`rs2004.hunting.food.HUNT_FOOD_SETTING` offers `Best available food`, a loadout/site
+fallback, or a named food. `hunt_food(settings, fallback, target)` chooses the
+strongest stocked food that fills the trip, counting partial forms. When no food
+fills it, selection uses the remaining healing. `withdraw_hunt_food(food, target)`
+tops up from available partial food forms.
 
 The tasks and the supply walks don't keep state of their own about the run. They ask the bot, the **host**, which they're given. A host is any object with these:
 

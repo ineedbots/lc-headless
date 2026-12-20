@@ -1,4 +1,4 @@
-"""Generated from rs2b0t 9db30740 src/bot/data/npccombatdb.ts (MIT, see thirdparty/rs2b0t)."""
+"""Generated from rs2b0t 82100324 src/bot/data/npccombatdb.ts (MIT, see thirdparty/rs2b0t)."""
 from rs2004.catalogs.record import Record
 
 _FIELDS = ['npc', 'name', 'attack', 'strength', 'defence', 'magic', 'ranged', 'hitpoints', 'attack_rate', 'attack_bonus', 'strength_bonus', 'stab_defence', 'slash_defence', 'crush_defence', 'magic_defence', 'range_defence', 'damage_type']
@@ -527,10 +527,12 @@ _ROWS = {
     1225: ('vampire_count', 'vampire_count', 1, 1, 1, 1, 1, 100, 4, 0, 0, 0, 0, 0, 0, 0, 'slash'),
     1226: ('nasty_tree_swamp', 'Tree', 20, 20, 40, 1, 1, 250, 4, 0, 0, 40, 10, 60, 10, 0, 'crush'),
     1227: ('mmsnailround_swamp', 'Myre Blamish Snail', 0, 0, 22, 1, 5, 8, 6, 10, 10, 5, 5, 30, 5, 50, 'stab'),
+    1228: ('mmsnailround_red+black', 'Blood Blamish Snail', 0, 0, 45, 1, 12, 13, 6, 10, 10, 5, 5, 30, 5, 50, 'stab'),
     1229: ('mmsnailround_yellow', 'Ochre Blamish Snail', 0, 0, 18, 1, 7, 10, 6, 10, 10, 5, 5, 30, 5, 50, 'stab'),
     1230: ('mmsnailround_blue', 'Bruise Blamish Snail', 0, 0, 40, 1, 15, 12, 6, 10, 10, 5, 5, 30, 5, 50, 'stab'),
     1231: ('mmsnailround_orange', 'Bark Blamish Snail', 0, 0, 20, 1, 10, 22, 6, 10, 10, 5, 5, 30, 5, 50, 'stab'),
     1232: ('mmsnailpoint_swamp', 'Myre Blamish Snail', 0, 0, 12, 1, 8, 13, 6, 10, 10, 5, 5, 30, 5, 50, 'stab'),
+    1233: ('mmsnailpoint_red+black', 'Blood Blamish Snail', 0, 0, 30, 1, 21, 10, 6, 10, 10, 5, 5, 30, 5, 50, 'stab'),
     1234: ('mmsnailpoint_yellow', 'Ochre Blamish Snail', 0, 0, 25, 1, 8, 20, 6, 10, 10, 5, 5, 30, 5, 50, 'stab'),
     1235: ('mmsnailpoint_blue', 'Bruise Blamish Snail', 0, 0, 27, 1, 20, 15, 6, 10, 10, 5, 5, 30, 5, 50, 'stab'),
     1239: ('bedabin_fighter', 'Bedabin Nomad Fighter', 40, 50, 60, 0, 0, 50, 4, 9, 14, 0, 0, 0, 0, 0, 'slash'),

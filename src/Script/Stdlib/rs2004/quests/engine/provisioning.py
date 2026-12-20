@@ -3,9 +3,13 @@ thirdparty/rs2b0t). Pure, over pack and bank counts by lower-case name."""
 
 import math
 
+from rs2004.catalogs.item_name import item_name
+from rs2004.quests.engine.room import UNBANKABLE_IDS
+from rs2004.quests.engine.types import held_id, quest_step
+
 __all__ = [
     'ProvisionPlan', 'plan_provisioning', 'COIN_FLOAT', 'buy_purse_top_up', 'should_freshen_pack', 'float_draw_plan',
-    'deposit_plan', 'gp_short', 'float_withdraw', 'coin_float_withdraw', 'coin_float_plan',
+    'deposit_plan', 'spillover_step', 'gp_short', 'float_withdraw', 'coin_float_withdraw', 'coin_float_plan',
 ]
 
 
@@ -107,6 +111,17 @@ def deposit_plan(inv, keep):
 def gp_short(snap, est_gp):
     have = snap.inv.get('coins', 0) + snap.bank_coins
     return max(0, est_gp - have)
+
+
+def spillover_step(snap, keep):
+    """Bank spare items while preserving objects the bank refuses."""
+    spare = set(deposit_plan(snap.inv, keep))
+    for id in UNBANKABLE_IDS:
+        count = held_id(snap, id)
+        name = item_name(id).lower()
+        if count and snap.inv.get(name) == count:
+            spare.discard(name)
+    return quest_step('deposit', keep=list(keep), keep_ids=list(UNBANKABLE_IDS)) if spare else None
 
 
 def float_withdraw(inv, bank, name, target):

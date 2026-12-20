@@ -7,6 +7,7 @@ from rs2004.game import game
 from rs2004.geometry import Tile
 from rs2004.items import inventory
 from rs2004.quests.defs.observatory.areas import OBS_ID, OBS_ITEM, OBS_LOC_NAME, OBS_TILE, PLANKS_NEEDED
+from rs2004.quests.pickaxe import quest_pickaxe
 from rs2004.traversal import traversal
 
 __all__ = ['KHAZARD_SHOP', 'held_id', 'banked_id', 'from_bank', 'planks', 'ore', 'ore_short', 'smelt_bronze', 'sand', 'soda_ash', 'smelt_glass']
@@ -61,7 +62,10 @@ def planks(snap):
 # Why: no shop this side of the Karamja ferry stocks a bronze bar, and the Fight Arena seam carries copper and tin in one radius.
 def ore(snap):
     """The pickaxe, then one copper and one tin, everything the bar needs before the furnace."""
-    if not any([('pickaxe' in name) for name in list(list(snap.inv.keys()))]):
+    pick = quest_pickaxe(snap)
+    if pick and not pick.carried:
+        return withdraw([{'name': pick.name, 'id': pick.id, 'qty': 1}])
+    if not pick:
         _v4 = from_bank(snap, OBS_ID.BRONZE_PICKAXE, OBS_ITEM.BRONZE_PICKAXE, 1)
         return (_v4 if _v4 is not None else Record({'kind': 'buy', 'item': OBS_ITEM.BRONZE_PICKAXE, 'qty': 1, 'shop': KHAZARD_SHOP, 'est_gp': SHOP_GP}))
     return (Record({

@@ -27,6 +27,14 @@ COMBAT_SKILLS = ['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic'
 # Why: auto retaliate only fires on a landed hit, so a zero-damage enemy leaves us stuck in combat; the attack goes
 # out again after this long with flat combat xp.
 STALL_REATTACK_MS = 12000
+SPELL_RESUPPLY = 'Insufficient runes for spell training'
+AMMO_RESUPPLY = 'Out of ammunition for ranged training'
+
+
+def missing_travel_supply(item):
+    return 'Missing travel supply: ' + item
+
+
 # Why: a drop the server never lets us take would pin the loot task forever; it's given up only after the same item
 # and tile have failed this long.
 LOOT_STUCK_MS = 30000
@@ -166,19 +174,23 @@ class LootDrops(Task):
     def _key(self, drop):
         return f'{drop.id}:{drop.tile()}'
 
-    def _find(self):
+    def _find(self, ammo_only=False):
         bot = self.bot
+        full = inventory.is_full()
+        if full and (bot.style != 'range' or not inventory.contains(bot.ammo)):
+            return None
+        ammo = bot.ammo.lower()
         now = now_ms()
         for key in list(self.skipped.keys()):
             if self.skipped[key] <= now:
                 self.skipped.pop(key)
         reach = bot.leash + 4
         return ground_items.query().action('Take').where(
-            lambda g: bot.solve_clue.can_loot(g.id, g.tile()) and bot.is_loot(g.name) and not bot.is_avoided_herb(g.id) and g.tile().distance_to(bot.anchor) <= reach
+            lambda g: (not (full or ammo_only) or (g.name or '').lower() == ammo) and bot.solve_clue.can_loot(g.id, g.tile()) and bot.is_loot(g.name) and not bot.is_avoided_herb(g.id) and g.tile().distance_to(bot.anchor) <= reach
             and self._key(g) not in self.skipped and reachability.walkable(g.tile())).within(reach).nearest()
 
     def validate(self):
-        return not self.bot.combat_active() and not inventory.is_full() and self._find() is not None
+        return not self.bot.combat_active() and self._find() is not None
 
     def execute(self):
         bot = self.bot
@@ -339,8 +351,8 @@ class BankRun(Task):
             bot.bank_food_empty = False
         if bot.style != 'melee' and bot.supply_metric() >= bot.restock_threshold():
             bot.supply_empty = False
-        return bot.bank_after_solve or self._loot_full() or bot.due_for_timed_bank() or self._out_of_food() \
-            or (bot.style != 'melee' and bot.need_style_supplies() and not bot.supply_empty)
+        return bot.bank_after_solve or out_of_supplies and not bot.can_recover_ammo() or self._loot_full() or bot.due_for_timed_bank() or self._out_of_food() \
+            or (bot.style != 'melee' and bot.need_style_supplies() and not bot.supply_empty and not bot.can_recover_ammo())
 
     def execute(self):
         bot = self.bot
@@ -396,6 +408,11 @@ class BankRun(Task):
         bot.bank_after_solve = False
         bot.trips += 1
         bot.last_bank_at = now_ms()
+        if bot.fully_out_of_supplies() or bot.style == 'mage' and bot.delegated and bot.need_style_supplies():
+            reason = SPELL_RESUPPLY if bot.style == 'mage' else AMMO_RESUPPLY
+            bot.status = reason
+            bot.request_finish(reason)
+            return
         bot.status = 'heading back to the spot'
         # Why: an open bank left behind blocks eating and fighting at the anchor.
         departed = yield from bot.depart_bank(say)
@@ -517,6 +534,28 @@ class ReequipGear(Task):
         Task.__init__(self, label='Reequip gear')
         self.bot = bot
         self.last_fail_log_at = 0
+        self.retry_reload_at = 0
+
+    def reload_due(self):
+        bot = self.bot
+        if bot.style != 'range':
+            return False
+        worn = bot.wielded_ammo()
+        return worn < bot.restock_threshold() and (worn == 0 or now_ms() >= self.retry_reload_at) and inventory.count(bot.ammo) > 0
+
+    def _reload(self):
+        bot = self.bot
+        if bank.is_open():
+            closed = yield from bank.close()
+            if not closed:
+                return False
+        stack = inventory.first(bot.ammo)
+        op = ([action for action in stack.actions() if action and action.lower() in ['wield', 'wear', 'equip']] or [None])[0] if stack else None
+        before = bot.wielded_ammo()
+        if not stack or not op or not stack.interact(op):
+            return False
+        reloaded = yield from execution.delay_until(lambda: bot.wielded_ammo() > before, 3000)
+        return reloaded
 
     def _candidates(self):
         bot = self.bot
@@ -526,10 +565,17 @@ class ReequipGear(Task):
         return gear
 
     def validate(self):
-        return len([g for g in self._candidates() if not equipment.contains(g) and inventory.first(g) is not None]) > 0
+        return self.reload_due() or len([g for g in self._candidates() if not equipment.contains(g) and inventory.first(g) is not None]) > 0
 
     def execute(self):
         bot = self.bot
+        if self.reload_due() and equipment.contains(bot.ammo):
+            bot.status = 'reloading ' + bot.ammo
+            reloaded = yield from self._reload()
+            if reloaded:
+                bot.resume_attack = True
+            else:
+                self.retry_reload_at = now_ms() + STALL_REATTACK_MS
         for item in self._candidates():
             if equipment.contains(item) or inventory.first(item) is None:
                 continue
@@ -547,6 +593,7 @@ class Fight(Task):
         Task.__init__(self, label='Fight')
         self.bot = bot
         self.skipped = {}
+        self.last_skip = None
 
     def _key(self, npc):
         return f'{npc.index}:{npc.id}'
@@ -567,8 +614,25 @@ class Fight(Task):
         return reachability.can_reach(tile, adjacent_ok=True, max_steps=2048)
 
     def _skip(self, npc, reason):
+        self.last_skip = (now_ms(), f'{npc.name} at {npc.tile()} ({reason})')
         self.skipped[self._key(npc)] = now_ms() + 30000
         self.bot.log(f'skipping {npc.name} at {npc.tile()} for 30s ({reason})')
+
+    def target_details(self):
+        skip = f', last skip {int((now_ms() - self.last_skip[0]) // 1000)}s ago: {self.last_skip[1]}' if self.last_skip else ''
+        query = npcs.query()
+        names = self.bot.target_names()
+        if names:
+            query.name(names)
+        nearest = query.nearest()
+        if nearest is None:
+            return 'no matching NPC loaded' + skip
+        reason = 'eligible' if self._eligible(nearest) else 'outside leash or occupied'
+        if not any([action.lower() == 'attack' for action in nearest.actions()]):
+            reason = 'no Attack action'
+        elif reason == 'eligible' and not nearest.targets_me() and self.skipped.get(self._key(nearest), 0) > now_ms():
+            reason = 'temporarily skipped'
+        return f'nearest {nearest.name} at {nearest.tile()} ({reason}), index={nearest.index}, combat={nearest.in_combat}, targets_me={nearest.targets_me()}' + skip
 
     def _find_target(self):
         now = now_ms()
@@ -638,11 +702,14 @@ class Fight(Task):
 
         # A wandering target puts off the server's can't-reach verdict forever, so the scene is probed and the door
         # in the way opened here.
+        retry_reason = ['no attack dispatched']
+        def dispatched(sent):
+            retry_reason[0] = 'attack unconfirmed' if sent else 'attack dispatch failed'
         status = yield from reach.entity_op(find, 'Attack', lambda: game.in_combat() or chat_dialog.can_continue(), open_when_unreachable=True,
-                                            expect_ms=5000, what=target.name, log=lambda m: bot.log(m))
+                                            expect_ms=5000, what=target.name, log=lambda m: bot.log(m), on_dispatch=dispatched)
         if status != 'done' or chat_dialog.can_continue():
             if status != 'done' and not event_signal.pending() and not chat_dialog.can_continue() and not bot.died:
-                self._skip(target, status)
+                self._skip(target, retry_reason[0] if status == 'retry' else status)
             return
         bot.resume_attack = False
         bot.status = 'fighting'
@@ -655,7 +722,7 @@ class Fight(Task):
             if bot.need_eat() or skills.hp_fraction() < bot.panic_at:
                 bot.resume_attack = True
                 return
-            if bot.style == 'range' and bot.wielded_ammo() < bot.restock_threshold() and inventory.count(bot.ammo) > 0:
+            if bot.gear.reload_due():
                 bot.log(f'ammo in quiver below {bot.restock_threshold()} — reloading from inventory')
                 return
             if bot.fully_out_of_supplies():
@@ -836,13 +903,20 @@ class AutoFighter(TaskBot):
         self.log(f"AutoFighter starting — '{', '.join(self.target_names())}' at {spot_mode} {self.anchor} r{self.leash}, style {self.style}{style_note}, "
                  + f"banking {'auto' if self.auto_bank else 'none'}{every} at {self.bank_location}, food '{self.food}'x{self.food_withdraw}, "
                  + f"loot [{', '.join(self.loot)}]{bones}{big}")
+        self.loot_drops = LootDrops(self)
+        self.gear = ReequipGear(self)
+        self.fight_task = Fight(self)
         self.add(
             ContinueDialog(),
             DeathRecovery(self, self.anchor, 6, on_death=self.died_now, on_recovered=self.recovered),
-            EnableAutoRetaliate(self), EatFood(self), PanicRetreat(self), BuryBones(self), LootDrops(self), ReequipGear(self), self.solve_clue,
+            EnableAutoRetaliate(self), EatFood(self), PanicRetreat(self), BuryBones(self), self.loot_drops, self.gear, self.solve_clue,
             BankRun(self),
-            SetAttackStyle(self), ArmAutocast(self), ArmSpecial(self), Fight(self), ReturnToAnchor(self),
+            SetAttackStyle(self), ArmAutocast(self), ArmSpecial(self), self.fight_task, ReturnToAnchor(self),
         )
+
+    def stall_details(self):
+        fight = getattr(self, 'fight_task', None)
+        return fight.target_details() if fight is not None else self.status
 
     def died_now(self):
         self.died = True
@@ -1022,6 +1096,9 @@ class AutoFighter(TaskBot):
     def casts_left(self):
         escape = {n['item']: n['count'] for n in bank_teleport.bank_teleport_supplies(self.bank_teleport)}
         return casts_available(self.spell, self.wielded_names(), lambda rune: max(0, inventory.count(rune) - escape.get(rune, 0)))
+
+    def can_recover_ammo(self):
+        return self.style == 'range' and not self.combat_active() and self.loot_drops._find(True) is not None
 
     def wielded_ammo(self):
         wanted = self.ammo.lower()

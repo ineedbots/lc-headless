@@ -17,6 +17,7 @@ from rs2004.bot import Task
 from rs2004.catalogs.combat import food_heal_amount, should_eat_to_use_food
 from rs2004.catalogs.places import nearest_altar
 from rs2004.catalogs.tasks import sustain
+from rs2004.catalogs.tables import item_db
 from rs2004.entities import locs
 from rs2004.execution import event_signal
 from rs2004.game import game, skills
@@ -26,6 +27,9 @@ from rs2004.routeplan import is_entrana_restricted_gear, names_have_entrana_rest
 from rs2004.tabs import WEAPON_SLOT, prayer
 from rs2004.traversal import nearest_bank, traversal, world_state
 from rs2004.clues.bank_access import open_clue_bank, reopen_clue_bank
+from rs2004.clues.armour import wear_clue_armour
+from rs2004.hunting.food import withdraw_hunt_food
+from rs2004.catalogs.combat import food_count
 from rs2004.clues.acquire import ensure_coord_tools, has_all_trio, has_coord_clue_held
 from rs2004.clues.data import CASKET_IDS, CLUE_DB
 from rs2004.clues.executor import ClueExecutor
@@ -89,17 +93,21 @@ def _bank_tile(near):
 
 # Why: the nearest bank from the elf camp routes across Isafdar, which the graph doesn't hold, so the trail leaves
 # Tirannwn first, and one that dug in the Kharazi Jungle has to cut back out before any bank is on the graph.
-def walk_to_bank(tile, log):
+def walk_to_bank(tile, log, policy=None):
+    opts = trail_walk_opts(log, 3)
+    if policy:
+        merged = {key: value for key, value in opts.get('policy', {}).items()}
+        merged.update(policy)
+        opts['policy'] = merged
     if crosses_clue_duel(tile):
         arrived = yield from walk_across_clue_duel(tile, 3, log)
         return arrived
     if crosses_tirannwn(tile):
-        arrived = yield from walk_across_tirannwn(tile, 3, log, trail_walk_opts(log, 3))
+        arrived = yield from walk_across_tirannwn(tile, 3, log, opts)
         return arrived
     if crosses_kharazi(tile):
         arrived = yield from walk_across_kharazi(tile, 3, log)
         return arrived
-    opts = trail_walk_opts(log, 3)
     opts['attempts'] = 6
     opts['timeout_ms'] = 300000
     arrived = yield from traversal.walk_resilient(tile, **opts)
@@ -115,7 +123,8 @@ class SolveClueHost:
     The ones left None are the ones the host doesn't have."""
 
     def __init__(self, log=None, set_status=None, is_food=None, food_name=None, food_withdraw=None, weapon_name=None, enabled=None,
-                 hard_food_target=None, ranged_loadout=None, prepare_initial_bank=None, restore_prayer=None, use_teleports=None, retry_abandoned=False, discard_abandoned=False, before_step=None):
+                 hard_food_target=None, ranged_loadout=None, prepare_initial_bank=None, restore_prayer=None, use_teleports=None, retry_abandoned=False, discard_abandoned=False, before_step=None,
+                 pick_food=None, wear_best_armour=False, restock_clue_supplies=None, bank_walk_policy=None, preferred_bank=None):
         self.log = log
         self.set_status = set_status
         self.is_food = is_food
@@ -131,6 +140,11 @@ class SolveClueHost:
         self.retry_abandoned = retry_abandoned
         self.discard_abandoned = discard_abandoned
         self.before_step = before_step
+        self.pick_food = pick_food
+        self.wear_best_armour = wear_best_armour
+        self.restock_clue_supplies = restock_clue_supplies
+        self.bank_walk_policy = bank_walk_policy
+        self.preferred_bank = preferred_bank
 
 
 def _host(host, name, default=None):
@@ -191,12 +205,23 @@ class SolveClue(Task):
 
     # Guards
 
-    def _retreat_from_guardian(self):
+    def _bank_for_trail(self):
         here = game.tile()
-        near = nearest_bank(here) if here is not None else None
+        if here is None:
+            return None
+        preferred = _host(self.host, 'preferred_bank')
+        return (preferred(here) if preferred else None) or nearest_bank(here)
+
+    def _walk_to_trail_bank(self, tile, log):
+        policy = _host(self.host, 'bank_walk_policy')
+        arrived = yield from walk_to_bank(tile, log, policy) if policy else walk_to_bank(tile, log)
+        return arrived
+
+    def _retreat_from_guardian(self):
+        near = self._bank_for_trail()
         walked = False
         if near is not None:
-            walked = yield from walk_to_bank(_bank_tile(near), self._log)
+            walked = yield from self._walk_to_trail_bank(_bank_tile(near), self._log)
         calm = False
         if walked:
             calm = yield from sustain_until(lambda: not game.in_combat(), 6000)
@@ -413,7 +438,10 @@ class SolveClue(Task):
     def _solve(self):
         needs_bank = lambda: self.entrana_stripped and held_clue_scroll_id() is not None and not _held_clue_needs_entrana_strip()
         before = _host(self.host, 'before_step')
-        if before is None:
+        report = not _host(self.host, 'retry_abandoned', False) or self.retried_abandonment
+        if not report:
+            result = yield from self.executor.solve_held_clue(self._log, needs_bank, self._ranged(), before, report_abandonment=False)
+        elif before is None:
             result = yield from self.executor.solve_held_clue(self._log, needs_bank, self._ranged())
         else:
             result = yield from self.executor.solve_held_clue(self._log, needs_bank, self._ranged(), before)
@@ -593,14 +621,14 @@ class SolveClue(Task):
             self.stripped_counts = {}
             return True
         here = game.tile()
-        near = nearest_bank(here) if here is not None else None
+        near = self._bank_for_trail()
         if near is None:
             self._log(f"no bank nearby to reclaim {', '.join(want)}: will retry after the next trail")
             return False
         self.status = 'restoring gear'
         self.host.set_status('clue: reclaiming stripped gear')
         self._log(f"reclaiming trail gear: {', '.join(want)}")
-        walked = yield from walk_to_bank(_bank_tile(near), lambda m: self.host.log(f'  {m}'))
+        walked = yield from self._walk_to_trail_bank(_bank_tile(near), lambda m: self.host.log(f'  {m}'))
         if not walked:
             self._log('walk to the bank failed: gear stays banked, will retry')
             return False
@@ -683,7 +711,7 @@ class SolveClue(Task):
 
         yield from deposit()
         worn = equipment.items()
-        if len(worn) > 0:
+        if len(worn) > 0 or _host(self.host, 'wear_best_armour', False):
             self.entrana_stripped = True
         if not bank.is_open() or inventory.free() < len(worn):
             return False
@@ -695,10 +723,7 @@ class SolveClue(Task):
                 name = item.name
                 if not name or event_signal.pending():
                     return False
-                if (not self.hard_trail or item.id not in GUARDIAN_WEAPON_IDS) and not any([n.lower() == name.lower() for n in self.stripped_gear]):
-                    self.stripped_gear.append(name)
-                if name in self.stripped_gear:
-                    self.stripped_counts[name] = item.count
+                self._remember_stripped(item)
                 off = yield from equipment.unequip(name)
                 if not off:
                     return False
@@ -711,6 +736,20 @@ class SolveClue(Task):
             yield from deposit()
         return bank.is_open() and len(equipment.items()) == 0 and all([(i.name or '').lower() in protected for i in inventory.items()])
 
+    def _remember_stripped(self, item):
+        name = item.name
+        pieces = [piece for piece in item_db() if piece.name.lower() == name.lower()]
+        slot = pieces[0].slot if pieces else None
+        weapon = self.trail_weapon
+        conflicts = slot == 'lefthand' and weapon and any([piece.two_handed for piece in item_db() if piece.name.lower() == weapon.lower()])
+        if _host(self.host, 'wear_best_armour', False) and slot and slot != 'righthand':
+            names = set([piece.name.lower() for piece in item_db() if piece.slot == slot])
+            self.stripped_gear = [old for old in self.stripped_gear if old.lower() not in names]
+        if not conflicts and (not self.hard_trail or item.id not in GUARDIAN_WEAPON_IDS) and not any([old.lower() == name.lower() for old in self.stripped_gear]):
+            self.stripped_gear.append(name)
+        if name in self.stripped_gear:
+            self.stripped_counts[name] = item.count
+
     def _bank_first(self, initial_bank_prepared=False, rebuild=False):
         """Banks the pack down to the trail's kit and stocks it: the spade, the trio, coins, teleport runes, food,
         and for a hard trail the guardian's weapon and sharks. False to try again later."""
@@ -718,12 +757,12 @@ class SolveClue(Task):
         self.host.set_status('clue: banking loot before the trail')
         if not initial_bank_prepared:
             here = game.tile()
-            near = nearest_bank(here) if here is not None else None
+            near = self._bank_for_trail()
             if near is None:
                 self._log('no known bank; hard kit preparation blocked' if self.hard_trail else 'no known bank to prep at: solving with the pack as-is')
                 return not self.hard_trail and not rebuild
             self._log(f"banking loot at the {near['name']} bank ({_bank_tile(near)}) before solving")
-            walked = yield from walk_to_bank(_bank_tile(near), lambda m: self.host.log(f'  {m}'))
+            walked = yield from self._walk_to_trail_bank(_bank_tile(near), lambda m: self.host.log(f'  {m}'))
             if not walked:
                 self._log('walk to the bank failed: will retry')
                 return False
@@ -738,6 +777,14 @@ class SolveClue(Task):
             self.host.set_status('clue: initial bank is not ready')
             return False
         ranged = self._ranged()
+        if scroll_id is not None and scroll_id in KHARAZI_CLUES and not has_jungle_map() and bank.count(RADIMUS_NOTES) < 1:
+            if _host(self.host, 'before_step') and self.host.before_step(scroll_id) == 'prepare':
+                ready = yield from bank.close()
+                return ready
+        if scroll_id is not None and _host(self.host, 'restock_clue_supplies'):
+            ready = yield from self.host.restock_clue_supplies(scroll_id)
+            if not ready:
+                return False
         if self.hard_trail:
             kit = hard_clue_kit(hard_kit_snapshot(True, ranged), GUARDIAN_MIN_SHARKS)
             if kit != 'ready':
@@ -819,6 +866,10 @@ class SolveClue(Task):
                 self._log('no guardian weapon came out of the bank: keeping the clue until it has one')
                 self._block_hard_kit()
                 return False
+        if _host(self.host, 'wear_best_armour', False) and not entrana_strip:
+            armed = yield from wear_clue_armour(keep, self._log)
+            if not armed:
+                return False
         if entrana_strip and (len(equipment.items()) > 0 or names_have_entrana_restricted_gear([i.name or '' for i in inventory.items() + equipment.items()])):
             self._log('still holding Entrana-banned gear after bank prep: will retry')
             yield from bank.close()
@@ -846,11 +897,13 @@ class SolveClue(Task):
         fetching_coord_tools = scroll_is_coord and not has_all_trio() and has_coord_clue_held()
         # Runes before food: both loops stop on a full pack and food is the bulky one.
         yield from self._stock_teleports(kit)
+        if not self.hard_trail:
+            self._pick_trail_food(fetching_coord_tools)
         food = self.host.food_name()
         puzzle_slots = 1 if puzzle_id is not None and inventory.count_by_id(puzzle_id) == 0 else 0
         if self.hard_trail:
             bankable = self.stripped_gear + (['Sextant', 'Watch', 'Chart'] if puzzle_id is not None else [])
-            supplied = yield from stock_hard_supplies((COORD_TOOL_SLOTS if fetching_coord_tools else 0) + puzzle_slots, bankable, self._hard_food_target())
+            supplied = yield from stock_hard_supplies((COORD_TOOL_SLOTS if fetching_coord_tools else 0) + puzzle_slots, bankable, self._hard_food_target(), self._optional_teleport_runes(kit))
             if not supplied:
                 self._log(f'{inventory.free()} slots free and {inventory.count("Shark")} Sharks held, short of the food budget: keeping the clue')
                 self._block_hard_kit()
@@ -859,21 +912,13 @@ class SolveClue(Task):
             if shark_count < self._hard_food_target():
                 self._log(f'pack pressure: taking {shark_count} Sharks instead of the preferred {self._hard_food_target()}, preserving the clue kit')
         elif food != '':
-            target = trail_food_target(self.host.food_withdraw(), inventory.count(food), inventory.free(), COORD_TOOL_SLOTS if fetching_coord_tools else 0)
+            target = self._trail_food_budget(fetching_coord_tools)
             self.host.set_status(f'clue: withdrawing {food}')
             self._log(f'taking {target} {food} for the trail (a grind load is {self.host.food_withdraw()})')
-            for _ in range(12):
-                if inventory.count(food) >= target or inventory.is_full():
-                    break
-                need = target - inventory.count(food)
-                before = inventory.count(food)
-                bank.withdraw(food, 'Withdraw 10' if need >= 10 else ('Withdraw 5' if need >= 5 else 'Withdraw 1'))
-                took = yield from execution.delay_until(lambda: inventory.count(food) > before, 2500)
-                if not took:
-                    break
-            if inventory.count(food) == 0 and target > 0:
+            took = yield from withdraw_hunt_food(food, target)
+            if took == 0 and target > 0:
                 self._log(f"WARNING: no '{food}' came back out of the bank: running the trail without food")
-        self._log(f'trail pack: {inventory.count(food)} {food}, {self._describe_teleports(kit)}, {inventory.free()} slots free')
+        self._log(f'trail pack: {food_count(inventory.items(), food)} {food}, {self._describe_teleports(kit)}, {inventory.free()} slots free')
         if fetching_coord_tools:
             self.host.set_status('clue: acquiring coordinate tools')
             yield from ensure_coord_tools(self._log)
@@ -883,6 +928,18 @@ class SolveClue(Task):
                 return False
         yield from self._top_up_prayer(scroll_id)
         return True
+
+    def _trail_food_budget(self, fetching_coord_tools):
+        return trail_food_target(self.host.food_withdraw(), food_count(inventory.items(), self.host.food_name()),
+                                 inventory.free(), COORD_TOOL_SLOTS if fetching_coord_tools else 0)
+
+    def _optional_teleport_runes(self, kit):
+        return list(reversed([name for name, count in kit.runes if name != 'Law rune'])) + [name for name, count in kit.runes if name == 'Law rune']
+
+    def _pick_trail_food(self, fetching_coord_tools):
+        pick = _host(self.host, 'pick_food')
+        if pick:
+            pick(self._trail_food_budget(fetching_coord_tools))
 
     def _describe_teleports(self, kit):
         if not self._use_teleports():

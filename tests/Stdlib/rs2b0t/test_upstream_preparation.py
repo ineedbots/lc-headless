@@ -151,7 +151,7 @@ class ResetPort:
         self.pack.append(Value({'id': id, 'name': 'Restored', 'count': qty}))
         return True
 
-    def equip(self, id):
+    def equip(self, id, qty=1, worn_id=None):
         self.worn = [item for item in self.pack if item.id == id]
         self.pack = [item for item in self.pack if item.id != id]
         yield from ()
@@ -195,3 +195,73 @@ def selection_and_bots():
 
 
 test('quest selection respects exclusions and gold gauntlets apply only to gold', selection_and_bots)
+
+
+def glass_and_prayer_supplies():
+    from bots.aioquester.supply_producers import quest_supply_producer
+    from bots.aioquester.preparation_runtime import GameEnvironment
+    from bots.aioquester.decant_prayer import decant_prayer_plan
+    s = snapshot()
+    memory = empty_memory()
+    for name, ingredients in [('Unpowered orb', ['Glassblowing pipe', 'Molten glass']), ('Molten glass', ['Bucket of sand', 'Soda ash']), ('Soda ash', ['Seaweed'])]:
+        plan = quest_supply_producer(s, Record({'item': name, 'count': 2}), memory, lambda: 0)
+        expect(plan.script).to_be('QuestGlassSupply')
+        expect([entry.item for entry in plan.needs]).to_equal(ingredients)
+        expect(plan.output.count).to_be(1)
+        expect(GameEnvironment(lambda message: None).meta(plan.script).name).to_be(plan.script)
+    for name in ['Lockpick', 'Spade', 'Bucket of sand', 'Glassblowing pipe', 'Gold ore', 'Gold bar', 'Snape grass']:
+        plan = quest_supply_producer(s, Record({'item': name, 'count': 2}), memory, lambda: 0)
+        expect(plan.output.item).to_be(name)
+        expect(plan.output.count).to_be(2)
+    s.stock['prayer potion(1)'] = 2
+    s.stock['prayer potion(2)'] = 3
+    need = Record({'item': 'Prayer potion(4)', 'count': 1})
+    plan = decant_prayer_plan(s, need, [Record({'item': 'Prayer potion(2)', 'count': 2})])
+    expect([(entry.item, entry.carry) for entry in plan.needs]).to_equal([('Prayer potion(1)', 2), ('Prayer potion(2)', 1)])
+    s.stock = Record({'coins': 100000})
+    plan = decant_prayer_plan(s, need, [])
+    expect([(entry.item, entry.count, entry.carry) for entry in plan.needs]).to_equal([('Prayer potion(3)', 2, 2)])
+    expect(GameEnvironment(lambda message: None).meta(plan.script).name).to_be('QuestDecantPrayer')
+    s.stock['#99'] = 1
+    brew = quest_supply_producer(s, Record({'item': 'Prayer potion(3)', 'count': 2}), memory, lambda: 0)
+    expect([(entry.item, entry.count) for entry in brew.needs]).to_equal([('Ranarr weed', 1), ('Vial of water', 1), ('Unfinished potion', 1), ('Snape grass', 2)])
+
+
+test('quest preparation makes glass, sources ground supplies and reserves partial prayer doses', glass_and_prayer_supplies)
+
+
+def empty_vial_fallback():
+    s = snapshot()
+    s.unavailable_items = ['vial of water']
+    request = Value({'items': [Value({'item': 'Vial of water', 'count': 3})]})
+    decision = plan_preparation(s, request, empty_memory(), lambda: 0)
+    expect(decision.kind).to_be('activity')
+    expect(decision.plan.id).to_be('quest-empty-vials')
+    expect(decision.plan.output.count).to_be(3)
+    s.stock['vial'] = 3
+    decision = plan_preparation(s, request, empty_memory(), lambda: 0)
+    expect(decision.plan.id).to_be('quest-supplies')
+    expect(decision.plan.needs[0].item).to_be('Vial of water')
+
+
+test('out-of-stock filled vials use free Entrana vials and existing empties before shopping', empty_vial_fallback)
+
+
+def tamayu_owned_market_spear():
+    from bots.aioquester.tamayu_market import TamayuSpearMarket
+    from rs2004 import execution
+    spy_on(game, 'world', lambda: 2)
+    market = TamayuSpearMarket(lambda message: None)
+    expect(market.offer()).to_be_null()
+    spy_on(game, 'world', lambda: 1)
+    expect(market.offer().kind).to_be('custom')
+    spy_on(bank, 'open_nearest', lambda: instant_until(lambda: True))
+    spy_on(bank, 'close', lambda: instant_until(lambda: True))
+    spy_on(inventory, 'count_by_id', lambda item_id: 1 if item_id == 3171 else 0)
+    spy_on(equipment, 'contains', lambda name: False)
+    bought = yield from market.buy()
+    expect(bought).to_be(True)
+    expect(market.offer()).to_be_null()
+
+
+test('Tamayu market tries World 1 once and accepts an owned karambwan-poisoned spear', tamayu_owned_market_spear)

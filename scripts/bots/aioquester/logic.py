@@ -45,6 +45,7 @@ def select_sustain_consumable(items, foods, hp, max_hp):
         if action is None:
             continue
         candidates.append((item, action, food_heal_amount(name), policy_food))
+    candidates.sort(key=lambda entry: entry[2], reverse=True)
     if hp > 0 and max_hp > 0:
         for item, action, heal, policy_food in candidates:
             if hp + heal <= max_hp:

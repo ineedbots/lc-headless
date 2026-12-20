@@ -3,8 +3,22 @@
 Set the account's `script.file` to `bots/leveler.py`. AccountLeveler plans training for all
 19 skills, prepares supplies, and runs the selected bot through `ScriptActivity`.
 It builds balanced melee stats first, then the remaining combat skills, then other skills.
+Prayer training pauses at level 50 while another enabled skill remains below target.
+An activity can run for ten hours of active work, with earlier stops for completed
+targets, shortages, deaths or stalled progress.
 A method can produce supplies for another: fishing and cooking food, collecting hides and
 leather, mining and smelting bars, or collecting herbs and potion ingredients.
+Supplier processing also assembles arrows when both ingredients cover the next
+stock target. Red-dragon plans require level 70 in Attack, Strength, Defence and
+Hitpoints, Wilderness permission, and an owned adamant or rune armour kit.
+Saved failure diagnostics include the current plan, child task, destination and
+bounded inventory and equipment snapshots. A diagnostic callback failure retains
+the original activity failure.
+
+`bots/auto_gatherer.py` uses the same production planner without skill targets.
+Its `AutoGatherer` settings are `wilderness` and `sell_surplus` (default `false`).
+By default it gathers and banks resources in the configured world. Selling requires
+an account configured for World 1; the headless activity does not switch worlds.
 
 ```jsonc
 {
@@ -47,6 +61,15 @@ eligible across shopping trips longer than a minute.
 | `market_axes` | `true` | Try an optional Rune axe purchase near Seers on world 1 |
 | `market_axe_budget` | `50000` | Maximum price, also limited to 10% of banked coins with a 200-coin travel reserve |
 | `wilderness` | `true` | Allow eligible Wilderness camps and Edgeville monkey bars |
+| `prefer_owned_melee` | `false` | Prefer usable owned melee equipment before purchasing upgrades |
+
+Woodcutting experience uses trees through Willows; supply requests can select higher
+logs, including magic logs. When a knife is owned or affordable, gathering uses
+three-tick chopping and preserves a usable carrier log. Crafting consumes stocked
+gems and jewellery materials before gathering more supplies. Thieving progresses
+through Ardougne's men, farmers, warrior women, guards and knights; that activity
+steals its own cakes from level 5. Eligible Herblore training can collect and clean
+Rogues purse after reaching the relevant Jungle Potion stage.
 
 `server.world` is an explicit nonnegative identifier. Zero means unknown; a hostname or port
 does not establish a world number. The optional player-market purchase requires world 1,

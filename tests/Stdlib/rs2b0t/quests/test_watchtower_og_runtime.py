@@ -104,7 +104,7 @@ def replacements():
         spy_on(tribes, 'talk_strict', impl=talk)
         expect(run_wait(tribes.talk_to_og(scene.log))).to_be(True)
         expect(len(scene.conversations)).to_be(2)
-        expect(scene.conversations[0]).to_equal(['I have lost the relic part you gave me.'] if helped else ['I have lost the key!'])
+        expect(scene.conversations[0]).to_equal(['I have lost the relic part you gave me.'] if helped else ['I have lost the key!', 'I have lost the relic part you gave me.'])
         expect(scene.has(reward.id)).to_be(True)
         restore_all()
 

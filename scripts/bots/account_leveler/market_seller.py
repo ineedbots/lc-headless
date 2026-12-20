@@ -41,6 +41,6 @@ class MarketSeller(JiveMarketDumper):
         super().note_sale(lines, gp)
         self.request_finish(SOLD)
 
-    def on_stop(self):
+    def on_stop(self, reason=None):
         if trade.active():
             _core.close_interfaces()

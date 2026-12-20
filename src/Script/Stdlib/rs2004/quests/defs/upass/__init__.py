@@ -3,16 +3,18 @@
 from rs2004.catalogs.record import Record
 from rs2004.quests.data import quest_record
 from rs2004.quests.defs.upass.area1 import sweep_orbs
-from rs2004.quests.defs.upass.area2 import badges_held, cross_the_temple, crush_unicorn, take_railing
-from rs2004.quests.defs.upass.areas import UP_ITEM, UP_TILE, carried, held, inside_iban_temple, inside_witch_house, past_grid_tile, upass_area, worn
+from rs2004.quests.defs.upass.area2 import badges_held, cross_the_temple, crush_unicorn, take_railing, enter_main_cavern, take_unicorn_horn, return_through_unicorn_tunnel
+from rs2004.quests.defs.upass.areas import UP_ITEM, UP_TILE, carried, held, in_dwarves_cave, in_pass_cavern, inside_iban_temple, inside_witch_house, past_grid_tile, upass_area, worn
 from rs2004.quests.defs.upass.bridge import arm_fire_arrow, cross_to_east, cross_to_west, enter_cave, get_damp_cloth, leave_pass, leave_with_koftik, make_fire_arrow, meet_koftik, report_to_lathas, shoot_guiderope, start_quest
-from rs2004.quests.defs.upass.cavern import ascend_from_dwarves, ask_klank, ask_nilhoof, catch_cat, descend_to_dwarves, distract_witch, leave_witch_house, loot_witch_chest, wear_gauntlets
+from rs2004.quests.defs.upass.cavern import ascend_from_dwarves, ask_klank, ask_nilhoof, catch_cat, descend_to_dwarves, distract_witch, leave_witch_house, loot_witch_chest, wear_gauntlets, reclaim_doll
 from rs2004.quests.defs.upass.doll import amulets_held, burn_tomb, fill_brew, kill_demon, kill_kalrag, open_iban_door, open_sealed_chest, rub_ashes, rub_dove, rub_shadow, search_cages, throw_doll
 from rs2004.quests.defs.upass.grid import cross_grid
 from rs2004.quests.defs.upass.journal import UP_FLAG, UP_STAGE, read_upass_progress
-from rs2004.quests.defs.upass.railings import outstanding_crossing, take_next_crossing
-from rs2004.quests.defs.upass.supplies import bow_worn, draw_gear, kit_shortfall, melee_carried, source_kit, wear_gear
+from rs2004.quests.defs.upass.railings import OUT_OF_CAGES, outstanding_crossing, take_next_crossing
+from rs2004.quests.defs.upass.supplies import bow_worn, draw_gear, from_bank, kit_shortfall, melee_carried, source_kit, wear_gear
 from rs2004.quests.engine.types import QuestModule, has_flag
+from rs2004.quests.food import QUEST_RATIONS
+from rs2004.navigation import reachability
 
 __all__ = ['decide', 'upass']
 
@@ -41,8 +43,8 @@ def in_west(snap, area, step):
 
 
 # Why: the cave mouth is the last point with a bank behind it, so a pack short of the kit stops here and says what's missing.
-def ready_to_descend(snap):
-    missing = kit_shortfall(snap)
+def ready_to_descend(snap, reentry=False):
+    missing = kit_shortfall(snap, reentry)
     # Why: 3 paladins at level 62, 3 demons and Kalrag stand between the bridge and the end, with no bank past the cave mouth, so the fire arrow's bow alone can't win it.
     if not melee_carried(snap):
         missing.append('a melee weapon (the paladins, the demons and Kalrag), have none')
@@ -57,8 +59,13 @@ def bridge_leg(snap, area):
     if area != 'area1':
         return Record({'kind': 'wait', 'reason': f'bridge leg reached from {area}'})
     if carried(snap, UP_ITEM.LIT_ARROW) == 0:
-        if held(snap, UP_ITEM.DAMP_CLOTH) == 0 and held(snap, UP_ITEM.UNLIT_ARROW) == 0:
-            return custom('take the damp cloth from Koftik', get_damp_cloth)
+        if held(snap, UP_ITEM.UNLIT_ARROW) == 0:
+            needs_cloth = held(snap, UP_ITEM.DAMP_CLOTH) == 0
+            slots = int(needs_cloth) + int(held(snap, UP_ITEM.BRONZE_ARROW) > 1)
+            if snap.free_slots is not None and snap.free_slots < slots:
+                return draw_gear(snap, 'armour') or Record({'kind': 'wait', 'reason': f'need {slots} free slot(s) for the bridge fire arrow'})
+            if needs_cloth:
+                return custom('take the damp cloth from Koftik', get_damp_cloth)
         return custom('wrap and light a fire arrow', make_fire_arrow)
     if not worn(snap, UP_ITEM.LIT_ARROW) or not bow_worn(snap):
         return custom('wield the bow and the lit arrow', arm_fire_arrow)
@@ -76,7 +83,14 @@ def orb_leg(snap):
 
 # Why: stages 3 and 4 are one leg because the journal can't tell them apart, both print "I must work my way deeper into these caverns" and differ only in which line is struck through. The horn is what the snapshot can see, so it ends the step.
 def unicorn_leg(snap, area):
-    if held(snap, UP_ITEM.UNICORN_HORN) > 0 or badges_held(snap) > 0 or area != 'area2':
+    if held(snap, UP_ITEM.UNICORN_HORN) > 0 or badges_held(snap) > 0:
+        return paladin_leg()
+    if held(snap, UP_ITEM.RAILING) > 0 and snap.tile is not None and snap.tile.level == 0:
+        if UP_TILE.UNICORN_TUNNEL_RETURN.distance_to(snap.tile) <= 2:
+            return custom('return through the unicorn tunnel', return_through_unicorn_tunnel)
+        if UP_TILE.UNICORN_CAGE.distance_to(snap.tile) <= 24 and reachability.can_reach(UP_TILE.UNICORN_CAGE, False, 2000):
+            return custom('search the crushed cage for the unicorn horn', take_unicorn_horn)
+    if area != 'area2':
         return paladin_leg()
     if held(snap, UP_ITEM.RAILING) == 0:
         # Why: 6 crossings stand between the well's corridor and that cage, and the engine recognises "the same step" by description alone, so one step for all of them never resets the attempt counter and the watchdog parks it. Each crossing is its own step.
@@ -94,13 +108,13 @@ def paladin_leg():
 
 
 def dwarf_leg(area):
-    if area != 'dwarves':
+    if not in_dwarves_cave(area):
         return custom('climb down the wall tunnel to the dwarves', descend_to_dwarves)
     return custom('ask Nilhoof about the way through', ask_nilhoof)
 
 
 def witch_leg(snap, area):
-    if area == 'dwarves':
+    if in_dwarves_cave(area):
         return (custom('take a tinderbox from Klank', ask_klank) if held(snap, UP_ITEM.TINDERBOX) == 0 else custom('climb back up out of the dwarves cave', ascend_from_dwarves))
     # Why: the knock takes the cat and the journal never records it, so "no cat, no doll" reads the same before and after the knock. Only the knock leaves you at her door, so the tile tells them apart.
     # Why: 3 steps because the engine recognises "the same step" by description alone, and the walk to the cat is 56 tiles across 4 bridges. Each part names itself so finishing one resets the count.
@@ -124,23 +138,20 @@ def doll_leg(snap, area):
     # Why: the 4 elements sit in 4 pockets joined by one-way tunnels, so each names the pocket it needs and the step that gets there.
     if not flag(snap, UP_FLAG.ASHES_ON_DOLL):
         # Why: the camp and Kalrag's cave are one pocket, so a resume on her side is already down here; naming only the camp sends it back down a tunnel it's standing below.
-        if area != 'dwarves' and area != 'kalrag':
+        if not in_dwarves_cave(area):
             return custom('climb down the wall tunnel to the dwarves', descend_to_dwarves)
         if held(snap, UP_ITEM.GAUNTLETS) == 0:
             return custom("take Klank's gauntlets", ask_klank)
         return (custom('fill the bucket with dwarf brew', fill_brew) if held(snap, UP_ITEM.DWARF_BREW) == 0 else custom("soak and burn Iban's tomb", burn_tomb))
     # Why: the collision pack floods the dwarf camp, Iban's tomb, Kalrag and both wall-tunnel exits into one pocket, so take the blood while already down here. Kalrag only gives it with the doll in the pack and the stage still `found`.
-    if not flag(snap, UP_FLAG.BLOOD_ON_DOLL) and (area == 'dwarves' or area == 'kalrag'):
-        return custom('kill Kalrag with the doll in hand', kill_kalrag)
+    if in_dwarves_cave(area):
+        return custom('climb back up out of the dwarves cave', ascend_from_dwarves) if flag(snap, UP_FLAG.BLOOD_ON_DOLL) else custom('kill Kalrag with the doll in hand', kill_kalrag)
     if not flag(snap, UP_FLAG.DOVE_ON_DOLL):
-        # Why: taking the blood leaves you on Kalrag's tile, which classifies as `kalrag`, and a guard naming only `dwarves` walks off to a level-1 cage from level 0. Both names are one pocket and both climb out.
-        if area == 'dwarves' or area == 'kalrag':
-            return custom('climb back up out of the dwarves cave', ascend_from_dwarves)
         return (custom("wear Klank's gauntlets", wear_gauntlets) if held(snap, UP_ITEM.GAUNTLETS) > 0 and not worn(snap, UP_ITEM.GAUNTLETS) else custom('search the soulless cages for the dove', search_cages))
     if not flag(snap, UP_FLAG.SHADOW_ON_DOLL):
         return (custom('kill a demon for its amulet', kill_demon) if amulets_held(snap) < 3 else custom('open the sealed chest for the shadow', open_sealed_chest))
     if not flag(snap, UP_FLAG.BLOOD_ON_DOLL):
-        return (custom('kill Kalrag with the doll in hand', kill_kalrag) if area == 'kalrag' or area == 'dwarves' else custom('climb down the wall tunnel to the dwarves', descend_to_dwarves))
+        return custom('climb down the wall tunnel to the dwarves', descend_to_dwarves)
     return custom("open Iban's temple doors", open_iban_door)
 
 
@@ -158,15 +169,50 @@ def finish_leg(area):
         return Record({'kind': 'wait', 'reason': f'thrown out of Iban\'s temple into {area}'})
 
 
+def reentry_step(snap, area, stage):
+    from rs2004.quests.defs.regicide import pass_ as passage
+    if area in ['mainland', 'westardougne']:
+        short = ready_to_descend(snap, True)
+        if short:
+            return (outfit(snap, area) or short) if area == 'mainland' else custom('return to East Ardougne for pass supplies', cross_to_east)
+        return custom('cross the wall into West Ardougne', cross_to_west) if area == 'mainland' else custom('enter the underground pass', enter_cave)
+    if area == 'area1':
+        if not past_grid_tile(snap.tile):
+            return custom('cross the spiked grid', cross_grid)
+        if stage >= UP_STAGE.ENTERED_SECOND_AREA and not passage.on_shelf(snap.tile):
+            return custom('climb the well into the second cavern', passage.climb_well)
+        if stage >= UP_STAGE.ENTERED_MAIN_AREA:
+            return custom('pass the unlocked temple doors', enter_main_cavern)
+    if area == 'gridpit' and snap.tile is not None and UP_TILE.GRID_PIT.distance_to(snap.tile) <= 2:
+        return custom('climb out of the pit and cross the spiked grid', cross_grid)
+    if stage >= UP_STAGE.ENTERED_MAIN_AREA and area in ['area2', 'gridpit']:
+        crossing = outstanding_crossing(OUT_OF_CAGES)
+        return custom(f'cross {crossing.what}', lambda log: take_next_crossing(log, OUT_OF_CAGES)) if crossing else custom('take the unicorn tunnel to the temple shelf', passage.climb_unicorn_tunnel)
+    return None
+
+
 def stage_step(snap, area, stage):
+    from rs2004.quests.defs.regicide import pass_ as passage
     # Why: The doll chest pocket's only exit is absent from the nav pack, so leave it explicitly.
     if inside_witch_house(snap.tile):
         return custom("let yourself out of Kardia's house", leave_witch_house)
     # Why: Keep the bow equipped through the rope shot and reserve inventory space for the orb sweep; equip melee gear only after the robe-only door.
+    underway = stage >= UP_STAGE.PASSED_BRIDGE and stage < UP_STAGE.DEFEATED_IBAN
+    if underway and area == 'area1' and passage.east_of_chasm(snap.tile):
+        return bridge_leg(snap, area)
     bare = flag(snap, UP_FLAG.DOLL_COMPLETE) and stage < UP_STAGE.DEFEATED_IBAN
     gear = (draw_gear(snap) if stage >= UP_STAGE.PASSED_BRIDGE and not bare else None)
     if gear:
         return gear
+    needs_doll = stage in [UP_STAGE.FOUND_DOLL, UP_STAGE.CONFRONTED_IBAN] and held(snap, UP_ITEM.DOLL) == 0
+    if needs_doll and area == 'mainland' and snap.bank_known and (snap.free_slots if snap.free_slots is not None else 1) > 0:
+        draw = from_bank(snap, UP_ITEM.DOLL, 1)
+        if draw:
+            return draw
+    if underway:
+        entry = reentry_step(snap, area, stage)
+        if entry:
+            return entry
     if stage == UP_STAGE.NOT_STARTED:
         _v4 = outfit(snap, area)
         return (_v4 if _v4 is not None else ((in_west(snap, area, custom('meet Koftik at the cave mouth', meet_koftik)) if flag(snap, UP_FLAG.STARTED) else custom('ask King Lathas about the mountains', start_quest))))
@@ -182,7 +228,11 @@ def stage_step(snap, area, stage):
     elif stage == UP_STAGE.SPOKEN_NILHOOF:
         return witch_leg(snap, area)
     elif stage in [UP_STAGE.FOUND_DOLL, UP_STAGE.CONFRONTED_IBAN]:
+        if needs_doll:
+            return custom('reclaim the doll from Nilhoof', reclaim_doll) if in_dwarves_cave(area) else custom('climb down the wall tunnel to the dwarves', descend_to_dwarves)
         if flag(snap, UP_FLAG.DOLL_COMPLETE):
+            if in_dwarves_cave(area):
+                return custom('climb back up out of the dwarves cave', ascend_from_dwarves)
             return (custom('throw the doll into the pit of the damned', throw_doll) if inside_iban_temple(snap.tile) else custom("open Iban's temple doors", open_iban_door))
         return doll_leg(snap, area)
     elif stage == UP_STAGE.DEFEATED_IBAN:
@@ -209,7 +259,15 @@ BANKLESS = ['area1', 'area2', 'gridpit', 'main', 'temple', 'witch', 'voyage', 'k
 
 
 def inside_pass(t):
-    return t is not None and upass_area(t) in BANKLESS
+    return in_pass_cavern(t)
+
+
+def travel_area(tile):
+    from rs2004.quests.defs.regicide import pass_ as passage
+    area = upass_area(tile)
+    if area != 'area1' or not past_grid_tile(tile):
+        return area
+    return 'temple-shelf' if passage.on_shelf(tile) else 'orb-corridor'
 
 
 upass = QuestModule(**{
@@ -219,8 +277,9 @@ upass = QuestModule(**{
     'owns_inventory': True,
     'read_progress': read_upass_progress,
     'resume_at': inside_pass,
+    'travel_area': travel_area,
     # Why: the corridor traps are timer damage on chokepoint tiles, and avoiding those tiles deletes 4 of the 6 routes through the orb corridor because the traps sit in the only walkable squares, so the eat threshold is high.
-    'sustain': Record({'foods': [UP_ITEM.LOBSTER.name], 'eat_below_hp': 0.8}),
+    'sustain': Record({'foods': QUEST_RATIONS, 'eat_below_hp': 0.8}),
     'decide': decide,
 })
 

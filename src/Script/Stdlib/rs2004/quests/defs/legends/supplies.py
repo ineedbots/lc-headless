@@ -3,7 +3,10 @@
 import math
 from rs2004.catalogs.record import Record
 from rs2004.game import skills
-from rs2004.quests.armour import QUEST_ARMOUR, armour_choice, armour_held, armour_worn
+from rs2004.quests.armour import QUEST_ARMOUR, armour_choice, armour_held, armour_worn, MELEE_ARMOUR_IDS, melee_armour_choice
+from rs2004.quests.food import QUEST_RATIONS, QUEST_FOOD_ITEMS
+from rs2004.quests.pickaxe import quest_pickaxe, quest_pickaxes
+from rs2004.quests.engine.quest_steps import prepare_item
 from rs2004.quests.defs.legends.areas import GEM_CUTS, GEM_ROCKS, LQ_BANK, LQ_ID, LQ_ITEM, LQ_SHOP, LQ_SKILLS, LQ_TILE
 from rs2004.quests.defs.legends.gather import mine_gem, smelt_gold_bar
 from rs2004.quests.weapons import MELEE_WEAPONS, best_banked, pack_weapon, wielded_weapon
@@ -11,7 +14,7 @@ from rs2004.quests.weapons import MELEE_WEAPONS, best_banked, pack_weapon, wield
 __all__ = ['LQ_FOODS', 'FOOD_CARRY', 'COIN_CARRY', 'COIN_FLOOR', 'SHOP_GP', 'PRAYER_POTIONS', 'ARMOUR', 'PICKAXES', 'held', 'banked', 'worn', 'owned', 'held_name', 'banked_name', 'scan_bank', 'withdraw', 'KEEP_IDS', 'FOOD_FOR_SLOT', 'junk_ids', 'junk_held', 'ditch_ids', 'deposit', 'from_bank', 'source', 'bank_only', 'coin_top_up', 'held_food', 'food_top_up', 'pots_held', 'pots_banked', 'potion_top_up', 'dress_for_combat', 'has_pickaxe', 'source_pickaxe', 'JIMINUA_KIT', 'RUNE_KIT', 'ORB_RUNE_KIT', 'BANK_ONLY_KIT', 'DESCENT_KIT', 'source_from', 'source_bank_only', 'source_gems', 'source_gold_bars', 'provision', 'warn_legends_readiness', 'LQ_PROVEN_COMBAT_FLOOR', 'LEG_BANK']
 
 # Why: best first, since `foodTopUp` takes the first of these the bank holds and the float has to outlast Nezikchened 3 times and 3 aggressive guardians. The rest are fallbacks in descending heal.
-LQ_FOODS = ['Shark', 'Swordfish', 'Lobster', 'Tuna']
+LQ_FOODS = QUEST_RATIONS
 FOOD_CARRY = 14
 # Why: Buy steps fund themselves; this smaller balance covers route fares while limiting coins lost during the demon fights.
 COIN_CARRY = 5000
@@ -35,14 +38,7 @@ ARMOUR = [
     Record({'id': 1201, 'name': 'Rune kiteshield'}),
     Record({'id': 1704, 'name': 'Amulet of glory'}),
 ]
-PICKAXES = [
-    Record({'id': LQ_ID.RUNE_PICKAXE, 'name': 'Rune pickaxe'}),
-    Record({'id': LQ_ID.ADAMANT_PICKAXE, 'name': 'Adamant pickaxe'}),
-    Record({'id': LQ_ID.MITHRIL_PICKAXE, 'name': 'Mithril pickaxe'}),
-    Record({'id': LQ_ID.STEEL_PICKAXE, 'name': 'Steel pickaxe'}),
-    Record({'id': LQ_ID.IRON_PICKAXE, 'name': 'Iron pickaxe'}),
-    Record({'id': LQ_ID.BRONZE_PICKAXE, 'name': 'Bronze pickaxe'}),
-]
+PICKAXES = quest_pickaxes
 
 
 def held(snap, id):
@@ -83,16 +79,10 @@ def withdraw(items, bank=None):
 
 
 # Why: every quest item this list forgets is deposited on the next bank trip and has to be re-earned, so it's a deny list.
-KEEP_IDS = [LQ_ID.MAP, LQ_ID.MAP_COMPLETE, LQ_ID.BULLROARER, LQ_ID.GOLD_BOWL_SKETCH, LQ_ID.GOLD_BOWL, LQ_ID.GOLD_BOWL_BLESSED, LQ_ID.GOLD_BOWL_WATER, LQ_ID.GOLD_BOWL_PURE, LQ_ID.GOLD_BOWL_BLESSED_WATER, LQ_ID.GOLD_BOWL_BLESSED_PURE, LQ_ID.HOLLOW_REED, LQ_ID.BOOK_OF_BINDING, LQ_ID.YOMMI_SEEDS, LQ_ID.YOMMI_SEEDS_GERM, LQ_ID.SNAKEWEED_MIXTURE, LQ_ID.ARDRIGAL_MIXTURE, LQ_ID.BRAVERY_POTION, LQ_ID.SNAKE_WEED, LQ_ID.ARDRIGAL, LQ_ID.UNID_SNAKE_WEED, LQ_ID.UNID_ARDRIGAL, LQ_ID.CRYSTAL_CHUNK, LQ_ID.CRYSTAL_HUNK, LQ_ID.CRYSTAL_LUMP, LQ_ID.HEART_CRYSTAL, LQ_ID.HEART_CRYSTAL_GLOW, LQ_ID.DEATH_DAGGER, LQ_ID.DEATH_DAGGER_DONE, LQ_ID.HOLY_FORCE, LQ_ID.TOTEM_POLE, LQ_ID.GILDED_TOTEM, LQ_ID.MACHETE, LQ_ID.RUNE_AXE, LQ_ID.LOCKPICK, LQ_ID.UNPOWERED_ORB, LQ_ID.PAPYRUS, LQ_ID.CHARCOAL, LQ_ID.GOLD_BAR, LQ_ID.HAMMER, LQ_ID.KNIFE, LQ_ID.ROPE, LQ_ID.CHISEL, LQ_ID.VIAL_WATER, LQ_ID.SOUL_RUNE, LQ_ID.MIND_RUNE, LQ_ID.EARTH_RUNE, LQ_ID.LAW_RUNE, LQ_ID.WATER_RUNE, LQ_ID.COSMIC_RUNE, LQ_ID.AIR_RUNE, LQ_ID.FIRE_RUNE, LQ_ID.DEATH_RUNE] + list([g.id for g in GEM_ROCKS]) + list([g.uncut for g in GEM_CUTS]) + list([p.id for p in PICKAXES]) + list([w.id for w in MELEE_WEAPONS]) + list([a.id for a in ARMOUR]) + list([a.id for a in QUEST_ARMOUR]) + list([p.id for p in PRAYER_POTIONS]) + [LQ_ID.COINS]
+KEEP_IDS = [LQ_ID.MAP, LQ_ID.MAP_COMPLETE, LQ_ID.BULLROARER, LQ_ID.GOLD_BOWL_SKETCH, LQ_ID.GOLD_BOWL, LQ_ID.GOLD_BOWL_BLESSED, LQ_ID.GOLD_BOWL_WATER, LQ_ID.GOLD_BOWL_PURE, LQ_ID.GOLD_BOWL_BLESSED_WATER, LQ_ID.GOLD_BOWL_BLESSED_PURE, LQ_ID.HOLLOW_REED, LQ_ID.BOOK_OF_BINDING, LQ_ID.YOMMI_SEEDS, LQ_ID.YOMMI_SEEDS_GERM, LQ_ID.SNAKEWEED_MIXTURE, LQ_ID.ARDRIGAL_MIXTURE, LQ_ID.BRAVERY_POTION, LQ_ID.SNAKE_WEED, LQ_ID.ARDRIGAL, LQ_ID.UNID_SNAKE_WEED, LQ_ID.UNID_ARDRIGAL, LQ_ID.CRYSTAL_CHUNK, LQ_ID.CRYSTAL_HUNK, LQ_ID.CRYSTAL_LUMP, LQ_ID.HEART_CRYSTAL, LQ_ID.HEART_CRYSTAL_GLOW, LQ_ID.DEATH_DAGGER, LQ_ID.DEATH_DAGGER_DONE, LQ_ID.HOLY_FORCE, LQ_ID.TOTEM_POLE, LQ_ID.GILDED_TOTEM, LQ_ID.MACHETE, LQ_ID.RUNE_AXE, LQ_ID.LOCKPICK, LQ_ID.UNPOWERED_ORB, LQ_ID.PAPYRUS, LQ_ID.CHARCOAL, LQ_ID.GOLD_BAR, LQ_ID.HAMMER, LQ_ID.KNIFE, LQ_ID.ROPE, LQ_ID.CHISEL, LQ_ID.VIAL_WATER, LQ_ID.SOUL_RUNE, LQ_ID.MIND_RUNE, LQ_ID.EARTH_RUNE, LQ_ID.LAW_RUNE, LQ_ID.WATER_RUNE, LQ_ID.COSMIC_RUNE, LQ_ID.AIR_RUNE, LQ_ID.FIRE_RUNE, LQ_ID.DEATH_RUNE] + list([g.id for g in GEM_ROCKS]) + list([g.uncut for g in GEM_CUTS]) + list([p.id for p in PICKAXES]) + list([w.id for w in MELEE_WEAPONS]) + list([a.id for a in ARMOUR]) + list([a.id for a in QUEST_ARMOUR]) + list([p.id for p in PRAYER_POTIONS]) + list(MELEE_ARMOUR_IDS) + [LQ_ID.COINS]
 # Why: Trials return three rock items, so calculate withdrawals from available slots.
-FOOD_IDS = [LQ_ID.SHARK, LQ_ID.SWORDFISH, LQ_ID.LOBSTER, LQ_ID.TUNA]
-# Why: a slot is bought with the worst food held, the opposite order to the float, to keep the heal that has to outlast the demon.
-FOOD_FOR_SLOT = [
-    Record({'id': LQ_ID.TUNA, 'name': LQ_ITEM.TUNA}),
-    Record({'id': LQ_ID.LOBSTER, 'name': LQ_ITEM.LOBSTER}),
-    Record({'id': LQ_ID.SWORDFISH, 'name': LQ_ITEM.SWORDFISH}),
-    Record({'id': LQ_ID.SHARK, 'name': LQ_ITEM.SHARK}),
-]
+FOOD_IDS = [item.id for item in QUEST_FOOD_ITEMS]
+FOOD_FOR_SLOT = list(reversed(QUEST_FOOD_ITEMS))
 
 
 def junk_ids(snap):
@@ -153,7 +143,7 @@ def bank_only(snap, item, qty):
     if owned(snap, item.id) >= qty:
         return None
     _v7 = from_bank(snap, item, qty)
-    return (_v7 if _v7 is not None else Record({'kind': 'wait', 'reason': f'no {item.name} in the pack or the bank, and no shop stocks one'}))
+    return _v7 if _v7 is not None else (prepare_item(item.name, qty) if item.id in [LQ_ID.LOCKPICK, LQ_ID.UNPOWERED_ORB] else Record({'kind': 'wait', 'reason': f'no {item.name} in the pack or the bank, and no shop stocks one'}))
 
 
 def coin_top_up(snap, want=None, bank=None):
@@ -191,7 +181,7 @@ def food_top_up(snap, want=None, bank=None):
 # Why: Prayer doses must last through the level-187 Nezikchened fight.
 def pots_held(snap):
     """Prayer doses in the pack."""
-    return sum([held(snap, pot.id) for pot in PRAYER_POTIONS])
+    return sum([held(snap, pot.id) * (4 - index) for index, pot in enumerate(PRAYER_POTIONS)])
 
 
 def pots_banked(snap):
@@ -202,15 +192,16 @@ def pots_banked(snap):
 def potion_top_up(snap, want, bank=None):
     if want <= 0:
         return None
-    have = sum([held(snap, pot.id) for pot in PRAYER_POTIONS])
-    if have >= want:
+    short = want * 4 - pots_held(snap)
+    if short <= 0:
         return None
     if not snap.bank_known:
         return scan_bank(bank)
-    pot = ([p for p in PRAYER_POTIONS if banked(snap, p.id) > 0] or [None])[0]
-    if not pot:
-        return None
-    return withdraw([{'name': pot.name, 'id': pot.id, 'qty': min(want - have, banked(snap, pot.id))}], bank)
+    for index, pot in enumerate(PRAYER_POTIONS):
+        qty = min(math.ceil(short / (4 - index)), banked(snap, pot.id), max(1, snap.free_slots if snap.free_slots is not None else 28))
+        if qty > 0:
+            return withdraw([{'name': pot.name, 'id': pot.id, 'qty': qty}], bank)
+    return None
 
 
 def dress_for_combat(snap, bank=None):
@@ -226,7 +217,7 @@ def dress_for_combat(snap, bank=None):
         if from_the_bank:
             return withdraw([{'name': from_the_bank.name, 'id': from_the_bank.id, 'qty': 1}], bank)
     for slot in ['torso', 'legs', 'hat', 'lefthand']:
-        piece = armour_choice(snap, slot)
+        piece = melee_armour_choice(snap, slot) or armour_choice(snap, slot)
         if piece and armour_worn(snap, piece):
             continue
         if piece and armour_held(snap, piece):
@@ -249,16 +240,16 @@ def dress_for_combat(snap, bank=None):
 
 
 def has_pickaxe(snap):
-    return any([owned(snap, p.id) > 0 for p in PICKAXES])
+    return quest_pickaxe(snap, carried_only=True) is not None
 
 
 def source_pickaxe(snap, bank=None):
     """Bank first, then Obli's bronze pickaxe, mining 52 is met by anything."""
-    if has_pickaxe(snap):
+    in_bank = quest_pickaxe(snap)
+    if in_bank and in_bank.carried:
         return None
     if not snap.bank_known:
         return scan_bank(bank)
-    in_bank = ([p for p in PICKAXES if banked(snap, p.id) > 0] or [None])[0]
     if in_bank:
         return withdraw([{'name': in_bank.name, 'id': in_bank.id, 'qty': 1}], bank)
     return Record({

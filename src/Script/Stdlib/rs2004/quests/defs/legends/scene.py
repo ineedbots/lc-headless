@@ -1,5 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/legends/scene.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.catalogs.item_name import item_name
+
 from rs2004.quests.exec.primitives import after_dialogue_action
 import _core
 from rs2004 import execution
@@ -20,7 +22,7 @@ def offer_to(item_id, npc, log):
     """Offer an item to an npc, having first walked close enough for the offer to land."""
     item = ([i for i in inventory.items() if i.id == item_id] or [None])[0]
     if not item:
-        log(f'nothing with id {item_id} in the pack to offer')
+        log(f'no {item_name(item_id)} in the pack to offer')
         return False
     _w1 = yield from traversal.walk_resilient(npc.tile(), radius=1, attempts=2, timeout_ms=30000, log=log)
     if not (_w1):

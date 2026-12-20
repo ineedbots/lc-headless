@@ -75,9 +75,9 @@ class Desk:
             i.asked_at_ms = now_ms
             i.renewed = True
 
-    def prune_intents(self, now_ms, ttl_ms):
+    def prune_intents(self, now_ms, ttl_ms, present=None):
         for k in list(self._intents.keys()):
-            if now_ms - self._intents[k].asked_at_ms > ttl_ms:
+            if now_ms - self._intents[k].asked_at_ms > ttl_ms or present is not None and k not in present:
                 self._intents.pop(k, None)
 
     def limit_to(self, customer, qty):

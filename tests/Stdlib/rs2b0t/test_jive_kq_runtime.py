@@ -441,7 +441,7 @@ def bank_interrupt(failure):
             run_wait(supply.provision(1, world.log))
             raise AssertionError('an open-bank bow shortage must be reported')
         except supply.BankShortage as error:
-            expect(str(error)).to_contain('item 861')
+            expect(str(error)).to_contain('Magic shortbow')
     else:
         expect(run_wait(supply.provision(1, world.log))).to_be(False)
         expect(world.logged('interrupted, retrying KQ supplies')).to_be(True)

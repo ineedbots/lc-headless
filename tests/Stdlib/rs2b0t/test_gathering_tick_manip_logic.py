@@ -51,8 +51,8 @@ def _fn7():
         else:
             expect(tick_manip_ui_options(FISH_TICK_MANIP_OPTIONS)).to_equal(['Off'])
             expect(tick_manip_ui_options(MINE_TICK_MANIP_OPTIONS)).to_equal(['Off'])
-            expect(tick_manip_ui_options(WC_TICK_MANIP_OPTIONS)).to_equal(['Off'])
-    test('UI options are Off-only until shipped', _fn8)
+            expect(tick_manip_ui_options(WC_TICK_MANIP_OPTIONS)).to_equal(['Off', '3-tick knife and log'])
+    test('UI exposes only released tick methods', _fn8)
 
     def _fn9():
         if TICK_MANIP_SHIPPED:

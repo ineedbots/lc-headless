@@ -35,6 +35,7 @@ class ChickenKiller(TaskBot):
         self.loot_skip = {}
         self.npc_skip = {}
         self.npc_spawns = {}
+        self.pre_attack_npcs = {}
         self.npc_despawn_times = {}
         self.dying_targets = set()
         self.pre_attack_id = None
@@ -121,7 +122,7 @@ class ChickenKiller(TaskBot):
             return False
 
         log('My pid is', my_pid, ', lowest pid is', lowest_pid_player.index)
-        return True
+        return False # pid process order isn't true
 
     def relog_due_to_comp(self):
         self.kill_flicking()
@@ -368,9 +369,13 @@ class ChickenKiller(TaskBot):
                     self.loot_target.interact('Take', False)
 
         if self.pre_attack_id is not None:
-            npc = npcs.get(int(self.pre_attack_id))
-            if npc is not None: # 2004scape patches pre attack by checking if the client's snapshot contains the npc
-                npc.interact('Attack', False)
+            id = int(self.pre_attack_id)
+            npc = npcs.get(id)
+            if npc is not None:
+                npc.interact('Attack')
+                self.pre_attack_npcs[id] = npc
+            elif id in self.pre_attack_npcs:
+                self.pre_attack_npcs[id].interact('Attack', False) # 2004scape patches pre attack by checking if the client's snapshot contains the npc
 
     def on_npc_spawned(self, npc):
         if npc.name == CHICKEN_NAME:

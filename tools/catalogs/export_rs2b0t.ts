@@ -136,13 +136,20 @@ if (mode === '--production-only') {
     process.exit(0);
 }
 
+// Selective #1440 catalog corrections retained when regenerating the older baseline.
+const reviewedWoodcutting = woodcutting.WOODCUTTING_LOCATIONS.map((row: any) =>
+    row.name === 'Seers Yews (cemetery)' ? { ...row, campRadius: 16 } : row);
+const reviewedMining = mining.MINING_LOCATIONS.map((row: any) =>
+    row.name === 'Heroes Guild' ? { ...row, resources: ['coal', 'runite'], notes: "Requires Hero's Quest; basement rocks east of ladder" } : row);
+const reviewedArdougneTargets = [...new Set(['Man', 'Farmer', 'Warrior woman', ...pickpocket.ARDOUGNE_PICKPOCKET_TARGETS])];
+
 const tables: [string, string][] = [
     ['FISHING_LOCATIONS', py(fishing.FISHING_LOCATIONS)],
     ['SHILO_WATER_VENDOR', py(fishing.SHILO_WATER_VENDOR)],
-    ['WOODCUTTING_LOCATIONS', py(woodcutting.WOODCUTTING_LOCATIONS)],
+    ['WOODCUTTING_LOCATIONS', py(reviewedWoodcutting)],
     ['ENT_NPC_IDS', py(woodcutting.ENT_NPC_IDS)],
     ['ENT_LIFE_TICKS', py(woodcutting.ENT_LIFE_TICKS)],
-    ['MINING_LOCATIONS', py(mining.MINING_LOCATIONS)],
+    ['MINING_LOCATIONS', py(reviewedMining)],
     ['COW_LOCATIONS', py(cows.COW_LOCATIONS)],
     ['DRAYNOR_BANK', py(cows.DRAYNOR_BANK)],
     ['FALADOR_EAST_BANK', py(cows.FALADOR_EAST_BANK)],
@@ -152,7 +159,7 @@ const tables: [string, string][] = [
     ['RUNES', pyRecord(runes.RUNES)],
     ['DEFAULT_RUNE', py(runes.DEFAULT_RUNE)],
     ['PICKPOCKET_TARGETS', py(pickpocket.PICKPOCKET_TARGETS)],
-    ['ARDOUGNE_PICKPOCKET_TARGETS', py(pickpocket.ARDOUGNE_PICKPOCKET_TARGETS)],
+    ['ARDOUGNE_PICKPOCKET_TARGETS', py(reviewedArdougneTargets)],
     ['HERBS', py(herbs.HERBS)],
     ['COOKING_SURFACE_LOCS', py(surfaces.COOKING_SURFACE_LOCS)],
     ['COOKING_RANGE_LOCS', py(ranges.COOKING_RANGE_LOCS)],

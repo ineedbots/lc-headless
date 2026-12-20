@@ -181,3 +181,31 @@ def _fn26():
     test('unknown journal, stage, and area all fail closed', _fn28)
 describe('Vampire Slayer terminal and defensive states', _fn26)
 
+
+def protected_count_entry():
+    from rs2004.quests.defs import vampireslayer as vampire
+    base = ['Stake', 'Garlic', 'Hammer']
+    for mode in ['under-level', 'strong', 'dose', 'crypt-empty', 'bank-dose', 'missing-dose']:
+        state = snap(Fake(stage=2, inv=base, worn=['Black sword']))
+        state.defence, state.hitpoints, state.prayer_level = 1, 10, 43
+        state.prayer = 0
+        if mode == 'under-level':
+            state.prayer_level = 1
+            expect(vampire.stage_two(state, 'mainland').kind).to_be('wait')
+        elif mode == 'strong':
+            state.defence, state.hitpoints = 99, 99
+            expect(vampire.count_floor_shortfall(state)).to_be_null()
+        elif mode == 'dose':
+            state.inv['prayer potion(3)'] = 1
+            expect(vampire.stage_two(state, 'mainland').name).to_contain('drink a prayer dose')
+        elif mode == 'crypt-empty':
+            expect(vampire.stage_two(state, 'crypt').name).to_contain('leave the crypt')
+        elif mode == 'bank-dose':
+            state.bank['prayer potion(3)'] = 1
+            expect(vampire.stage_two(state, 'mainland').kind).to_be('withdraw')
+        else:
+            expect(vampire.stage_two(state, 'mainland').prepare_items[0].item).to_be('Prayer potion(3)')
+
+
+test('Count entry checks actual combat levels and restores the prayer points needed for the protection exception', protected_count_entry)
+

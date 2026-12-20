@@ -3,7 +3,7 @@
 import _core
 from rs2004 import execution
 from rs2004.catalogs.record import Record
-from rs2004.game import reader
+from rs2004.game import reader, game
 from rs2004.quests.defs.heroquest.areas import HERO_NAME
 from rs2004.quests.engine.types import QuestProgress
 from rs2004.quests.journal_text import normalize_journal
@@ -41,12 +41,16 @@ STAGES = [
     [' quest complete!', HERO_STAGE.COMPLETE],
     [' in reward she gave me a master thief', HERO_STAGE.BLACKARM_ARMBAND],
     [' to prove my skills', HERO_STAGE.PHOENIX_ARMBAND],
+    [" i gave scarface pete's candlestick to katrine", HERO_STAGE.BLACKARM_ARMBAND],
+    [' i gave straven scarface', HERO_STAGE.PHOENIX_ARMBAND],
+    [' with the help of a phoenix gang member who killed grip', HERO_STAGE.BLACKARM_LOOTED],
     [' after rewarding the player who assisted me', HERO_STAGE.BLACKARM_LOOTED],
     [' i can move around the hideout', HERO_STAGE.BLACKARM_PAPERS_GIVEN],
     [' need to present myself to', HERO_STAGE.BLACKARM_MANSION],
     [' disguise myself as', HERO_STAGE.BLACKARM_PAPERS],
     [' speak to other gang members', HERO_STAGE.BLACKARM_HQ],
     [' say the password she gave me', HERO_STAGE.BLACKARM_SPOKEN],
+    [' a rival gang member collected a candlestick for me', HERO_STAGE.PHOENIX_KILLED_GRIP],
     [' as soon as they have given me my', HERO_STAGE.PHOENIX_KILLED_GRIP],
     [' help me get through this door', HERO_STAGE.PHOENIX_CHARLIE],
     [' speak to charlie round the back', HERO_STAGE.PHOENIX_ALFONSE],
@@ -80,20 +84,36 @@ def parse_hero_quest_journal(lines):
 
 
 last_good = None
+owner = None
+
+
+def journal_gang(stage):
+    if HERO_STAGE.PHOENIX_SPOKEN <= stage <= HERO_STAGE.PHOENIX_ARMBAND:
+        return 'phoenix'
+    if HERO_STAGE.BLACKARM_SPOKEN <= stage <= HERO_STAGE.BLACKARM_ARMBAND:
+        return 'blackarm'
+    return None
 
 
 def reset_hero_quest_progress():
     """Test seam: the last good read is memoised for the process."""
-    global last_good
+    global last_good, owner
     last_good = None
+    owner = None
 
 
 def read_hero_quest_progress():
-    global last_good
+    global last_good, owner
+    name = game.my_name()
+    if not name or owner != name:
+        owner = name
+        last_good = None
+    previous = last_good
     status = quests.status(HERO_NAME)
     if status == 'complete':
         return QuestProgress(HERO_STAGE.COMPLETE)
     if status == 'not_started':
+        last_good = None
         return QuestProgress(HERO_STAGE.NOT_STARTED)
     if status != 'in_progress':
         return None
@@ -103,5 +123,10 @@ def read_hero_quest_progress():
         _core.close_interfaces()
         yield from execution.delay_ticks(1)
     if progress:
+        if progress.stage == HERO_STAGE.NOT_STARTED:
+            last_good = None
+            return progress
+        if previous and progress.stage < previous.stage and (progress.stage == HERO_STAGE.STARTED or journal_gang(progress.stage) == journal_gang(previous.stage)):
+            progress = QuestProgress(previous.stage, progress.flags)
         last_good = progress
     return (progress if progress is not None else last_good)

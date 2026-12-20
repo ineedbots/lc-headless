@@ -8,6 +8,9 @@ Scripts run on pocketpy 2.2, a subset of Python 3. Most everyday Python works; t
 
 - `match` is a keyword, so it can't name a variable or parameter. Where rs2b0t's functions take `match`, these take `text` or `name`.
 - `try` has no `finally` and no `else`.
+- `with` does not unwind a context manager after an exception. For cleanup that
+  must run on failures, catch the exception, release the resource, and re-raise;
+  also release it when the host stops if a generator can be abandoned.
 - Generator expressions don't exist: write `any([x for x in xs])`, not `any(x for x in xs)`.
 - `yield from` may only be a statement, or the right side of an assignment. Not `if (yield from wait()):`; write `ok = yield from wait()` then `if ok:`.
 - In unpacking, a starred name must come last (`first, *rest = items`), and only lists and tuples unpack.

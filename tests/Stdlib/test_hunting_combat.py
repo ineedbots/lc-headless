@@ -8,6 +8,21 @@ from helpers import FakeModule
 from test_hunting_supply import SupplyWorld
 
 
+def test_hunt_claims_preserve_our_fight_and_allow_shared_multiway_targets():
+    assert not combat._taken_by_another(True, True, False, True)
+    assert combat._taken_by_another(False, True, False, False)
+    assert not combat._taken_by_another(False, True, True, False)
+    assert combat._taken_by_another(False, False, False, True)
+    with CombatWorld() as world:
+        target = Target(world, 1)
+        target.other = True
+        world.site.target = target.name
+        world.site.multiway = lambda tile: True
+        assert not combat._claimed_by_another(world.site, target, True)
+        world.site.multiway = lambda tile: False
+        assert combat._claimed_by_another(world.site, target, True)
+
+
 class Target:
     def __init__(self, world, index, name='Black dragon', x=3002):
         self.world = world

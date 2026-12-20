@@ -69,6 +69,67 @@ def test_engine_cleans_leftover_modal_and_yields_to_events_and_open_bank():
         assert not w.pages and 'closed a leftover' in w.logs[-1]
 
 
+def test_engine_reports_unexpected_errors_and_suppresses_intentional_restarts():
+    import rs2004.quests.engine.quest_engine as engine
+    with EngineWorld() as w:
+        reports = []
+        w.bot._incidents = FakeModule(enabled=lambda: True, report=lambda *args, **options: reports.append(args))
+        for mode in ['skip', 'restart', 'prepare-skip', 'prepare-retry', 'recovery-skip', 'recovery-manual', 'failure']:
+            w.host.skip_pending = lambda: mode == 'skip'
+            w.host.restart_pending = lambda: mode == 'restart'
+            w.bot._preparation = FakeModule(skip=mode == 'prepare-skip', retry=mode == 'prepare-retry')
+            w.bot._recovery = FakeModule(skip=mode == 'recovery-skip', manual=mode == 'recovery-manual')
+            w.bot._report('test', 'interrupted')
+        assert reports == [('test', 'interrupted', 'open')]
+        w.bot._preparation = None
+        w.bot._recovery = None
+        w.bot.running_id = 'test'
+        def fail(self):
+            raise ValueError('unexpected quest error')
+            yield
+        w.patch(engine.QuestEngine, '_tick_quest', fail)
+        raised = False
+        try:
+            w.run(w.bot.execute())
+        except ValueError:
+            raised = True
+        assert raised and reports[-1][2] == 'blocked'
+        assert 'unexpected quest error' in reports[-1][1]
+        log = engine._SubLog(w.bot, True)
+        log('Trade timed out: ' + 'x' * 500)
+        log('no preferred option in [' + 'x' * 900)
+        assert len(log.trade) == 240 and len(log.dialogue) == 600
+
+
+def test_engine_preparation_credits_unnoted_carried_and_worn_stock_only():
+    import rs2004.quests.engine.quest_engine as engine
+    with EngineWorld() as w:
+        w.host.prepare = lambda request: None
+        w.bot._last_bank_counts = {'lobster': 10}
+        w.bot._last_bank_id_counts = {379: 10}
+        w.patch(engine, 'inventory', FakeModule(items=lambda: [FakeModule(id=379, name='Lobster', count=2, noted=False),
+                                                              FakeModule(id=386, name='Shark', count=100, noted=True)]))
+        w.patch(engine, 'equipment', FakeModule(items=lambda: [FakeModule(id=1333, name='Rune scimitar', count=1, noted=False)]))
+        seen = []
+        def request(module, food, journal, stock, ids, progress):
+            seen.append((stock, ids))
+            return None
+        w.patch(engine, 'quest_preparation_request', request)
+        assert not w.run(w.bot._prepare_candidate('test', w.module, QuestSnapshot(journal='in_progress')))
+        assert seen == [({'lobster': 12, 'rune scimitar': 1}, {379: 12, 1333: 1})]
+        assert w.bot.bank_stock == {'lobster': 10}
+
+
+def test_engine_bank_proximity_checks_plane_and_distance():
+    from rs2004.geometry import Tile
+    import rs2004.traversal as traversal
+    with EngineWorld() as w:
+        w.patch(traversal, 'nearest_bank', lambda tile: {'tile': {'x': 3000, 'z': 3000, 'level': 0}})
+        assert w.bot._at_bank(Tile(3000, 3000, 0))
+        assert not w.bot._at_bank(Tile(3000, 3000, 1))
+        assert not w.bot._at_bank(Tile(3100, 3000, 0))
+
+
 def test_engine_drained_queue_and_missing_definition_report_a_concrete_reason():
     import rs2004.quests.engine.quest_engine as engine
     with EngineWorld() as w:
