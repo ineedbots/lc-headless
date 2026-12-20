@@ -185,9 +185,13 @@ Passed to the `projectile` event; not found by a query.
 Use `walk=False` to send only the interaction, for example when shooting through an arrow slit
 from a chosen tile. The server still enforces range and line of sight and may move the character.
 `walk` must be a boolean. `InvItem.interact(action)` has no walking argument.
+For NPCs and players, `walk=False` also skips the local entity-existence check:
+a saved entity reference can send its index after it leaves the local scene.
+NPC references retain their menu options; a native `_core.interact_npc` call with
+an option name still needs the NPC in the local state to resolve that name.
 
 - By default it walks to the thing first, routing around walls and scenery as the game's own client does, then uses the option. It returns at once, after queuing the packets: the effects show in the state over the next ticks.
-- **Returns** `False`, sending nothing, when the thing has no such option (including a number outside 1 to 5, or an empty slot) or has gone; `True` otherwise.
+- **Returns** `False`, sending nothing, when the thing has no such option (including a number outside 1 to 5, or an empty slot), or when it has gone and the local existence check applies; `True` otherwise. Ground-item existence checks still apply with `walk=False`.
 
 ```python
 cow = npcs.query().name('Cow').within(8).where(lambda n: not n.in_combat).nearest()
