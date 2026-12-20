@@ -24,7 +24,7 @@ def lot_size(item, quantity):
     if quantity == 1 and name in ['Diamond'.lower(), 'Uncut diamond'.lower()]:
         return 1
     supplies = ['coal', 'clay', 'soft clay', 'plank', 'thread', 'feather', 'fishing bait', 'flax', 'bow string',
-                'wool', 'ball of wool', 'arrow shaft', 'headless arrow', 'cow hide', 'leather', 'hard leather',
+                'wool', 'ball of wool', 'arrow shaft', 'headless arrow', 'cow hide', 'cowhide', 'leather', 'hard leather',
                 'vial', 'vial of water', 'unicorn horn', 'rune essence', 'blue dragon scale', 'chocolate dust',
                 'limpwort root', 'limpwurt root', 'snape grass', 'white berries', "red spiders' eggs", 'eye of newt',
                 'unicorn horn dust', 'dragon scale dust', 'unidentified herb']
@@ -90,8 +90,8 @@ class MarketBuyer(SeersAxeBuyer):
         note = cat.noted_of.get(request.id)
         ids = [request.id] + ([note] if note is not None else [])
         label = display_name(cat, request.id)
-        lot = lot_size(row.name, request.quantity)
-        wanted = order_quantity(row.name, request.quantity)
+        lot = request.quantity if request.exact_quantity else lot_size(row.name, request.quantity)
+        wanted = request.quantity if request.exact_quantity else order_quantity(row.name, request.quantity)
         reserve = request.reserve if request.reserve is not None else 200
         budget = min(request.budget, inventory.count_by_id(COINS) - reserve)
         if budget < 1 or inventory.free() < 1:
@@ -107,6 +107,8 @@ class MarketBuyer(SeersAxeBuyer):
         for poll in range(480):
             if not safe():
                 return False
+            if not players.query().name(MAKER).within(5).first():
+                return self.miss(request, 'seller left the Seers stand')
             current = list(self._chat_lines())
             fresh = [line for line in current if line not in seen]
             seen = current

@@ -45,27 +45,25 @@ void GameActions::WalkPath(std::span<const Tile_s> waypoints, bool run)
 
 void GameActions::InteractNpc(u16 npcIndex, u8 op, bool walk)
 {
-    const auto tile = GetNpcTile(npcIndex);
-
     if (!walk)
     {
         m_client.Send(m_client.GetPackets().OpNpc(op, npcIndex));
         return;
     }
 
+    const auto tile = GetNpcTile(npcIndex);
     Approach(InteractionRoutes::FindEntityRoute(GetMap(), GetStart(), tile), tile, m_client.GetPackets().OpNpc(op, npcIndex));
 }
 
 void GameActions::InteractPlayer(u16 playerIndex, u8 op, bool walk)
 {
-    const auto tile = GetPlayerTile(playerIndex);
-
     if (!walk)
     {
         m_client.Send(m_client.GetPackets().OpPlayer(op, playerIndex));
         return;
     }
 
+    const auto tile = GetPlayerTile(playerIndex);
     Approach(InteractionRoutes::FindEntityRoute(GetMap(), GetStart(), tile), tile, m_client.GetPackets().OpPlayer(op, playerIndex));
 }
 

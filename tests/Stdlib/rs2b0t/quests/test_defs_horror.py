@@ -40,6 +40,8 @@ def snap(options=None):
     stage = (options.stage if options.stage is not None else HD_STAGE.NOT_STARTED)
     flags = set((options.flags if options.flags is not None else []))
     kitted = [
+        [379, 8],
+        [2434, 12],
         [HD_ID.COINS, 50000],
         [HD_ID.HAMMER, 1],
         [HD_ID.TINDERBOX, 1],
@@ -59,7 +61,11 @@ def snap(options=None):
         'inv': {_k: _v for _k, _v in [['lobster', (options.food if options.food is not None else 15)]]},
         'inv_ids': {_k: _v for _k, _v in list(kitted) + list(((options.inv_ids if options.inv_ids is not None else [])))},
         'worn': set(),
-        'worn_ids': set(),
+        'worn_ids': set([1381, 579]),
+        'magic': 59,
+        'attack': 60,
+        'prayer_level': 43,
+        'prayer': 43,
         'no_progress': 0,
         'bank_coins': 2000000,
         'stage': stage,
@@ -470,7 +476,7 @@ test('a full pack banks its leftovers for food and never asks for more than fits
 
 
 def _draws_prayer_doses():
-    banked = snap().with_fields({'bank_ids': {2434: 10}, 'bank_known': True})
+    banked = snap().with_fields({'inv_ids': {}, 'bank_ids': {2434: 10}, 'bank_known': True})
     step = prayer_potions(banked)
     expect(step.items[0]['id']).to_be(2434)
     expect(step.items[0]['qty']).to_be(4)

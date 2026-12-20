@@ -12,7 +12,7 @@ from rs2004.quests.defs.watchtower.gutanoth import leave_city, gold_gate_needs_p
 from rs2004.quests.defs.watchtower.journal import WATCHTOWER_STAGE, read_watchtower_progress
 from rs2004.quests.defs.watchtower.potion import brew_ogre_potion, grind_bat_bones, infuse_potion
 from rs2004.quests.defs.watchtower.supplies import bank_only, banked, held, make_room, owned, quest_kit, scan_bank, source_coins, source_death_rune, source_food, source_light_source, source_pestle, source_pickaxe, source_rope, source_vial, withdraw_from
-from rs2004.quests.defs.watchtower.tower import ask_wizard_about_shamans, ask_wizard_for_relic, give_relic_part, hand_in_fingernails, leave_wizard_floor, pull_lever, read_spell_scroll, relic_state, search_evidence_bush, show_crystals_to_wizard, start_quest
+from rs2004.quests.defs.watchtower.tower import recover_relic, reset_relic_recovery, ask_wizard_about_shamans, ask_wizard_for_relic, give_relic_part, hand_in_fingernails, leave_wizard_floor, pull_lever, read_spell_scroll, relic_state, search_evidence_bush, show_crystals_to_wizard, start_quest
 from rs2004.quests.defs.watchtower.tribes import JANGERBERRY_TARGET, kill_gorad, leave_grew_island, leave_toban_camp, open_toban_chest, pick_jangerberries, talk_to_grew, talk_to_og, talk_to_toban
 from rs2004.quests.engine.types import QuestModule, flag_value, has_flag
 
@@ -100,7 +100,7 @@ def stage_tribes(snap, area):
     if short_of_berries and area == 'grewIsland':
         return pick_berries
     for part in RELIC_PARTS:
-        if held(snap, part.id) > 0 and not (part.id in relic_state.refused):
+        if held(snap, part.id) > 0 and part.id not in relic_state.submitted and part.id not in relic_state.refused:
             return at(area, 'towerFloor', Record({
                 'kind': 'custom',
                 'name': f'give {part.name} to the wizard',
@@ -109,6 +109,13 @@ def stage_tribes(snap, area):
     if short_of_berries:
         rope = need_rope(snap, area)
         return (at(area, 'yanille', rope) if rope else at(area, 'grewIsland', pick_berries))
+    if not snap.bank_known:
+        return at(area, 'yanille', scan_bank())
+    bank_parts = [part for part in RELIC_PARTS if banked(snap, part.id) > 0 and part.id not in relic_state.submitted]
+    if bank_parts:
+        return at(area, 'yanille', withdraw_from([{'name': part.name, 'id': part.id, 'qty': 1} for part in bank_parts]))
+    if not relic_state.needs_parts:
+        return ask_about_relic(area)
     replacement = ask_for_lost_part(snap, area)
     if replacement is not None:
         return replacement
@@ -137,7 +144,7 @@ def asking(part_id, talk):
 def ask_for_lost_part(snap, area):
     """Ask the next tribe not yet asked for a replacement part, or None once all have been."""
     for part, tribe, where, talk in RELIC_SOURCES:
-        if held(snap, part.id) > 0 or part.id in relic_state.asked:
+        if held(snap, part.id) > 0 or part.id in relic_state.asked or part.id in relic_state.submitted:
             continue
         if where == 'grewIsland':
             rope = need_rope(snap, area)
@@ -155,7 +162,7 @@ def stage_relic_gate(snap, area):
         return at(area, 'yanille', scan_bank())
     if banked(snap, WT_ITEM.OGRE_RELIC.id) > 0:
         return at(area, 'yanille', withdraw_from([{'name': WT_ITEM.OGRE_RELIC.name, 'id': WT_ITEM.OGRE_RELIC.id, 'qty': 1}]))
-    return at(area, 'towerFloor', Record({'kind': 'custom', 'name': 'ask the wizard for another relic', 'run': ask_wizard_for_relic}))
+    return ask_about_relic(area)
 
 
 def stage_city_entry(snap, area):
@@ -387,7 +394,10 @@ def decide_next(snap):
             'run': search_evidence_bush,
         }))
     elif snap.stage == WATCHTOWER_STAGE.GIVEN_FINGERNAILS:
-        return (stage_relic_gate(snap, area) if owned(snap, WT_ITEM.OGRE_RELIC.id) > 0 else stage_tribes(snap, area))
+        if owned(snap, WT_ITEM.OGRE_RELIC.id) == 0:
+            return stage_tribes(snap, area)
+        reset_relic_recovery()
+        return stage_relic_gate(snap, area)
     elif snap.stage == WATCHTOWER_STAGE.MADE_RELIC:
         return stage_relic_gate(snap, area)
     elif snap.stage == WATCHTOWER_STAGE.GIVEN_RELIC:
@@ -420,6 +430,7 @@ watchtower = QuestModule(**{
     'auto_retaliate': lambda snap: not in_dragon_lair(snap.tile) and watchtower_area(snap.tile) != 'enclave',
     'recover': lambda tile: Record({'kind': 'custom', 'name': 'leave the dragon lair', 'run': leave_dragon_lair}) if in_dragon_lair(tile) else escape_pocket(watchtower_area(tile), 'yanille'),
     'record': quest_record('itwatchtower'),
+    'on_start': reset_relic_recovery,
     'bank': WT_TILE.YANILLE_BANK,
     'owns_inventory': True,
     'resume_at': lambda tile: in_dragon_lair(tile) or escape_pocket(watchtower_area(tile), 'yanille') is not None,
@@ -427,3 +438,15 @@ watchtower = QuestModule(**{
     'sustain': Record({'foods': WATCHTOWER_FOODS, 'eat_below_hp': 0.6}),
     'decide': decide,
 })
+
+
+
+def ask_about_relic(area):
+    def run(log):
+        result = yield from recover_relic(log)
+        if result == 'parts':
+            relic_state.needs_parts = True
+        elif result == 'relic':
+            reset_relic_recovery()
+        return result is not None
+    return at(area, 'towerFloor', Record({'kind': 'custom', 'name': 'ask the wizard for another relic', 'run': run}))

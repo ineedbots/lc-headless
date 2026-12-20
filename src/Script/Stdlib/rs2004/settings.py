@@ -37,7 +37,7 @@ class SettingDef:
 
     # Every parameter has a default so each can be given by keyword, which pocketpy allows only then.
     def __init__(self, type=None, default=None, label=None, min=None, max=None, help=None, options=None, option_labels=None, group=None,
-                 show_if=None, step=None, color=None, options_from=None, csv_toggle=None):
+                 show_if=None, step=None, color=None, options_from=None, csv_toggle=None, allow_custom_option=False, show_if_all=None):
         if type not in TYPES:
             raise ValueError(f'a setting type must be one of {", ".join(TYPES)}')
         self.type = type
@@ -54,6 +54,8 @@ class SettingDef:
         self.color = color
         self.options_from = options_from
         self.csv_toggle = csv_toggle
+        self.allow_custom_option = allow_custom_option
+        self.show_if_all = show_if_all
 
     def __repr__(self):
         return f'SettingDef({repr(self.type)}, {repr(self.default)})'
@@ -168,8 +170,10 @@ def _check(key, definition, value, parent):
             raise ValueError(f'{where} must be a string')
         # A blank string is unset, as a panel's empty choice is, which a bot reads as "use the fallback".
         if definition.options and value != '':
-            option = _match_option(definition, value)
+            option = _match_option(definition, value.strip() if definition.allow_custom_option else value)
             if option is None:
+                if definition.allow_custom_option:
+                    return value.strip()
                 raise ValueError(f'{where} must be one of: {", ".join(definition.options)}')
             return option
         return value
@@ -198,13 +202,15 @@ def _check(key, definition, value, parent):
 
 
 def _check_show_if(key, definition, schema):
-    show_if = definition.show_if
-    if show_if is None:
-        return
-    if not isinstance(show_if, dict) or not isinstance(show_if.get('key'), str) or not isinstance(show_if.get('any_of'), list):
-        raise TypeError(f"settings schema entry {repr(key)}'s show_if must be a dict of 'key', a setting, and 'any_of', a list of its values")
-    if show_if['key'] not in schema:
-        raise ValueError(f"settings schema entry {repr(key)}'s show_if names {repr(show_if['key'])}, which the schema lacks")
+    if definition.show_if_all is not None and not isinstance(definition.show_if_all, list):
+        raise TypeError(f"settings schema entry {repr(key)}'s show_if_all must be a list")
+    for show_if in [definition.show_if] + (definition.show_if_all or []):
+        if show_if is None:
+            continue
+        if not isinstance(show_if, dict) or not isinstance(show_if.get('key'), str) or not isinstance(show_if.get('any_of'), list):
+            raise TypeError(f"settings schema entry {repr(key)}'s show_if must be a dict of 'key', a setting, and 'any_of', a list of its values")
+        if show_if['key'] not in schema:
+            raise ValueError(f"settings schema entry {repr(key)}'s show_if names {repr(show_if['key'])}, which the schema lacks")
 
 
 def apply_schema(bag, schema, where='settings'):

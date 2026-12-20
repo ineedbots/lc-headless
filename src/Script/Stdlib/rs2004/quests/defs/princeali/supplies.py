@@ -5,6 +5,7 @@ from rs2004.catalogs.record import Record
 from rs2004.dialogue import chat_dialog
 from rs2004.items import inventory
 from rs2004.quests.defs.princeali.areas import PA_ITEM
+from rs2004.quests.pickaxe import quest_pickaxes
 from rs2004.quests.exec.primitives import drive_dialog, goto_npc, talk_strict
 from rs2004.tabs import quests
 
@@ -13,7 +14,7 @@ __all__ = ['PURSE_FLOOR', 'PURSE_TOP', 'held', 'banked', 'owned', 'held_item', '
 
 PURSE_FLOOR = 150
 PURSE_TOP = 1000
-PICKAXE_IDS = [1265, 1267, 1269, 1271, 1273, 1275]
+PICKAXE_IDS = [pickaxe.id for pickaxe in quest_pickaxes]
 
 
 def held(snap, id):

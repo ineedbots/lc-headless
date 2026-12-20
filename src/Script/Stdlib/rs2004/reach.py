@@ -243,7 +243,7 @@ def _scene_settled(find, near, within):
 class _Reach:
     """Walk, use, and open the door in the way. Each is a generator, used with yield from."""
 
-    def entity_op(self, find, op, expect, open_when_unreachable=False, expect_ms=5000, what=None, log=None):
+    def entity_op(self, find, op, expect, open_when_unreachable=False, expect_ms=5000, what=None, log=None, on_dispatch=None):
         """Uses op on whatever find() gives (an Npc, Loc, GroundItem or Player, or None), until expect().
         With open_when_unreachable, searches the scene for a door in the way rather than waiting for the
         server's verdict."""
@@ -251,7 +251,12 @@ class _Reach:
             if expect():
                 return True
             entity = find()
-            return entity is not None and entity.interact(op)
+            if entity is None:
+                return False
+            sent = entity.interact(op)
+            if on_dispatch is not None:
+                on_dispatch(sent)
+            return sent
 
         def target_tile():
             entity = find()

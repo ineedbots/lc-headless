@@ -144,7 +144,7 @@ class MarketMaker(TaskBot):
         coin = self.cat.by_id.get(COIN_ID)
         if coin is None or coin.name != COIN_NAME or not coin.stackable:
             self.log(f"obj {COIN_ID} is '{coin.name if coin is not None else 'missing'}', not stackable {COIN_NAME} — the cache does not match this build, stopping")
-            self.request_finish('coin id does not match the cache')
+            raise RuntimeError('coin id does not match the cache')
             return
         self.spot = self.settings.tile('spot', DEFAULT_SPOT)
         self.window_ms = self.settings.num('engagement_timeout_seconds', 90) * 1000
@@ -157,7 +157,7 @@ class MarketMaker(TaskBot):
         self.book = PriceBooks.by_name(book_name)
         if self.book is None or len(self.book.rows) == 0:
             self.log(f"order book '{book_name}' is missing or empty, stopping")
-            self.request_finish('no order book')
+            raise RuntimeError('no order book')
             return
         self.sort_owed = True
         near = nearest_bank(self.spot)
@@ -168,7 +168,7 @@ class MarketMaker(TaskBot):
         if reach is None or reach > BANK_REACH:
             where = f'{reach} tiles' if reach is not None else 'nowhere'
             self.log(f"stand tile ({self.spot.x},{self.spot.z}) is {where} from a bank (nearest: {near['name'] if near is not None else 'none'}) — stopping")
-            self.request_finish('stand tile is not at a bank')
+            raise RuntimeError('stand tile is not at a bank')
             return
         self.last_advertise_at = now_ms()
         self.log(f"MarketMaker — book '{self.book.name}', {len(self.book.rows)} items, {self.book.margin}% spread, at {near['name']}")
@@ -185,6 +185,7 @@ class MarketMaker(TaskBot):
 
         Why: in the lowest task the shop would go deaf and mute for the length of any bank trip."""
         self.pump_chat()
+        self.prune_departed_customers()
         self.drain_chat()
         if self.reset_asked:
             self.reset_asked = False
@@ -195,6 +196,27 @@ class MarketMaker(TaskBot):
             execution.note_progress()
         result = yield from TaskBot.loop(self)
         return result
+
+    def prune_departed_customers(self):
+        window = self.desk.current()
+        if not window and not self.trade_requests and not self.desk.intent_count():
+            return
+        if window and window.saw_open or trade.active() or not game.scene_ready():
+            return
+        here = game.tile()
+        at_stand = here is not None and self.spot.distance_to(here) <= SPOT_LEASH
+        if not at_stand and not window:
+            return
+        present = set([(player.name or '').strip().lower() for player in players.all()])
+        if window and window.customer.strip().lower() not in present:
+            self.desk.forget(window.customer)
+            self.release(window.customer, 'customer left before the trade opened')
+        if not at_stand:
+            return
+        self.desk.prune_intents(now_ms(), self.intent_ttl_ms, present)
+        for name in list(self.trade_requests):
+            if name.strip().lower() not in present:
+                self.trade_requests.discard(name)
 
     # Chat.
 
@@ -576,8 +598,7 @@ class MarketMaker(TaskBot):
         def show(m):
             parts = []
             for id in m:
-                r = self.cat.by_id.get(id)
-                parts.append(f'{r.name if r is not None else id}({id})x{m[id]}')
+                parts.append(f'{display_name(self.cat, id)}({id})x{m[id]}')
             return '+'.join(parts) or 'nothing'
 
         mine = normalise_offer(self.cat, trade.my_offer())
@@ -854,10 +875,11 @@ class OpenWindow(Task):
             bot.trade_requests.discard(name)
             bot.status = f'opening a window with {name}'
             bot.log(f'opening a window with {name}')
-            bot.desk.open(name, now)
             if not trade.request(name):
                 bot.log(f'{name} is not in range to trade')
                 bot.say(f'{name}, stand next to me.')
+                continue
+            bot.desk.open(name, now_ms())
             return
         yield from execution.delay_ticks(1)
 

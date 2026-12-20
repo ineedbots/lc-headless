@@ -3,6 +3,8 @@
 from rs2004.catalogs.record import Record
 from rs2004.geometry import Tile
 
+PASS_ARROW_TARGET = 10
+
 __all__ = ['UP_ITEM', 'UP_ORBS', 'UP_BADGES', 'UP_AMULETS', 'UP_NPC', 'UP_LOC', 'UP_TILE', 'CAVERN_LINKS', 'PLATFORM_LINKS', 'upass_area', 'held', 'banked', 'owned', 'worn', 'carried', 'count_held', 'GRID_ZONE', 'inside_witch_house', 'inside_iban_temple', 'past_grid_tile']
 
 # Why: all 4 orbs display as "Orb of light" and 2 of the 3 badges as "Paladin's badge", so every lookup goes through the id.
@@ -141,8 +143,10 @@ UP_TILE = Record({
     'GUIDEROPE_SHOT': Tile(2448, 9721, 0),
     'BRIDGE_WEST': Tile(2442, 9716, 0),
     'BRIDGE_LEVER': Tile(2436, 9716, 0),
+    'ROCKSWING_ANCHOR': Tile(2460, 9699, 0),
     'ROCKSWING_WEST': Tile(2462, 9699, 0),
     'ROCKSWING_EAST': Tile(2466, 9699, 0),
+    'GRID_PIT': Tile(2395, 9559, 0),
     'GRID_EAST': Tile(2477, 9677, 0),
     'GRID_APPROACH': Tile(2479, 9679, 0),
     'GRID_WEST': Tile(2467, 9677, 0),
@@ -158,6 +162,7 @@ UP_TILE = Record({
     'RAILINGS_LOOSE': Tile(2397, 9606, 0),
     'BOULDER': Tile(2398, 9596, 0),
     'UNICORN_CAGE': Tile(2375, 9604, 0),
+    'UNICORN_TUNNEL_RETURN': Tile(2371, 9666, 0),
     'MUDPILE': Tile(2423, 9661, 0),
     'MUD_DIG': Tile(2393, 9650, 0),
     'PALADINS': Tile(2424, 9719, 0),
@@ -324,6 +329,18 @@ PLATFORM_LINKS = [
 ]
 
 
+def in_dwarves_cave(area):
+    return area in ['dwarves', 'kalrag']
+
+
+_PASS_SQUARES = set(['0/37/149', '0/37/150', '0/37/151', '0/38/150', '0/38/151', '0/39/151',
+                     '0/36/153', '0/36/154', '1/33/71', '1/33/72', '1/33/73', '1/31/73'])
+
+
+def in_pass_cavern(tile):
+    return tile is not None and f'{tile.level}/{tile.x >> 6}/{tile.z >> 6}' in _PASS_SQUARES
+
+
 def upass_area(tile):
     """Which sealed pocket of the pass you're standing in. Why: the pass is a chain of one-way `p_teleport` hops between map squares the navigator can't route across, so every leg first asks where it is."""
     if not tile:
@@ -341,7 +358,7 @@ def upass_area(tile):
             return 'witch'
     if level == 1 and x >= 1984 and x <= 2047 and z >= 4672 and z <= 4735:
         return 'voyage'
-    if x >= 2304 and x <= 2367:
+    if level == 0 and x >= 2304 and x <= 2367:
         if z >= 9856 and z <= 9919:
             return 'kalrag'
         if z >= 9792 and z <= 9855:

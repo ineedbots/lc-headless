@@ -1,5 +1,7 @@
 """Ported from rs2b0t's src/bot/scripts/ShadesOfMortton/supply.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.catalogs.item_name import item_name
+
 from rs2004.execution import event_signal
 
 import math
@@ -77,7 +79,7 @@ class Supplies:
                 _w10 = yield from self.take(id, qty)
                 _c9 = not (_w10)
             if _c9:
-                self.log(f'Could not withdraw {qty} of item {id}')
+                self.log(f'Could not withdraw {qty} of {item_name(id)}')
                 return False
         _result11 = yield from bank.close()
         return _result11

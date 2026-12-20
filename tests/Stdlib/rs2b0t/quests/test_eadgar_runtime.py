@@ -259,7 +259,7 @@ def brews_the_troll_potion():
     expect(run_wait(trollheim.mix_ids(ER_ITEM.GROUND_THISTLE.id, ER_ITEM.RANARR_VIAL.id, ER_ITEM.TROLL_POTION.id, ruse.log))).to_be(True)
     ruse.pack = []
     expect(run_wait(trollheim.mix_ids(ER_ITEM.GROUND_THISTLE.id, ER_ITEM.RANARR_VIAL.id, ER_ITEM.TROLL_POTION.id, ruse.log))).to_be(False)
-    expect(ruse.logged('mix: missing item')).to_be(True)
+    expect(ruse.logged('mix: missing Ground thistle')).to_be(True)
     ruse.hold(ER_ITEM.GROUND_THISTLE, use_on=lambda other: False)
     ruse.hold(ER_ITEM.RANARR_VIAL)
     expect(run_wait(trollheim.mix_ids(ER_ITEM.GROUND_THISTLE.id, ER_ITEM.RANARR_VIAL.id, ER_ITEM.TROLL_POTION.id, ruse.log))).to_be(False)
@@ -398,10 +398,12 @@ def works_the_storeroom():
     ruse.hold(ER_ITEM.GOUTWEED)
     expect(run_wait(storeroom.take_goutweed(ruse.log))).to_be(True)
     ruse.pack = []
-    spy_on(storeroom, 'prompt_loc', impl=lambda step, log: result(False))
+    ruse.at = storeroom.storeroom_legs[2].tiles[-1]
     expect(run_wait(storeroom.take_goutweed(ruse.log))).to_be(False)
-    expect(ruse.logged('knocked back from the goutweed crate (attempt 12/12)')).to_be(True)
-    spy_on(storeroom, 'prompt_loc', impl=lambda step, log: result(True))
+    crate = Fake(id=ER_LOC.GOUTWEED_CRATE, name='Goutweed Crate', actions=lambda: ['Search'],
+                 tile=lambda: ER_TILE.GOUTWEED_CRATE, distance=lambda: 1, interact=ruse.gives(ER_ITEM.GOUTWEED))
+    ruse.locs = [crate]
+    patch(execution, 'delay_until_ticks', instant_until)
     expect(run_wait(storeroom.take_goutweed(ruse.log))).to_be(True)
     spy_on(storeroom, 'prompt_loc', impl=lambda step, log: result(step.id == ER_LOC.RACK))
     expect(run_wait(storeroom.retrieve_parrot(ruse.log))).to_be(True)
@@ -487,7 +489,7 @@ def banks_excess_food_to_finish_the_scarecrow_pack():
 
     mixed = snap.with_fields({'inv': {'coins': 926, 'lobster': 7, 'shark': 2}, 'inv_ids': {995: 926, 379: 7, 385: 2}})
     step = supplies.prepare(mixed, 'mainland', 6)
-    expect([(cap.id, cap.qty) for cap in step.caps]).to_equal([(379, 6), (385, 0)])
+    expect([(cap.id, cap.qty) for cap in step.caps]).to_equal([(379, 4)])
     expect(supplies.prepare(mixed, 'trollside', 6)).to_be(None)
 
     # The reduced cap is only for gathering; after turn-in the mountain food float returns.

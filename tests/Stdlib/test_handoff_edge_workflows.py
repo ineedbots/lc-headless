@@ -106,7 +106,7 @@ def test_handoff_open_deadline_does_not_send_more_requests():
             next(task)
         except StopIteration as stopped:
             assert stopped.value is False
-        assert world.requests == [] and 'never opened' in world.logs[-1]
+        assert world.requests == [] and 'never in trade range' in world.logs[-1]
 
 
 def test_standalone_handoff_gives_exact_id_and_confirms_pack_delta():

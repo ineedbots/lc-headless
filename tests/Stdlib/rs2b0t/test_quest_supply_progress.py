@@ -20,8 +20,8 @@ def supply_progress():
     before = json.loads(environment.progress(plan))
     environment.count = 1
     after = json.loads(environment.progress(plan))
-    assert before == [{}, 0]
-    assert after == [{}, 1]
+    assert before == [{}, None, 0]
+    assert after == [{}, None, 1]
 
 
 test('ground supply progress follows the collected item without a supplies skill', supply_progress)
@@ -31,7 +31,7 @@ def skill_progress():
     environment = SupplyEnvironment()
     plan = Record({'objective': 'fishing'})
     result = json.loads(environment.progress(plan))
-    assert result == [{'fishing': skills.xp('fishing')}, None]
+    assert result == [{'fishing': skills.xp('fishing')}, None, None]
 
 
 test('training progress still tracks the objective skill XP', skill_progress)
@@ -41,7 +41,7 @@ def prerequisite_progress():
     environment = SupplyEnvironment()
     plan = Record({'objective': 'supplies', 'prerequisite_levels': {'fishing': 65}})
     result = json.loads(environment.progress(plan))
-    assert result == [{'fishing': skills.xp('fishing')}, None]
+    assert result == [{'fishing': skills.xp('fishing')}, None, None]
 
 
 test('explicit prerequisite skill progress remains tracked for supply plans', prerequisite_progress)

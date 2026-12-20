@@ -5,6 +5,7 @@ import _core
 import math
 from rs2004 import execution
 from rs2004.catalogs._items import ITEM_DB
+from rs2004.catalogs.combat import food_forms
 from rs2004.catalogs.record import Record
 from rs2004.catalogs.tasks import sustain
 from rs2004.catalogs.thieving import steal_cakes, STAND, FLEE_TILE
@@ -17,7 +18,7 @@ from rs2004.items import equipment, inventory
 from rs2004.messages import game_messages
 from rs2004.quests.exec.primitives import NpcStop, talk_through, walk_with_hops
 from rs2004.quests.exec.steps import execute_step
-from rs2004.quests.food import quest_food
+from rs2004.quests.food import FOOD_FLOAT, quest_food
 from rs2004.quests.journal_text import normalize_journal
 from rs2004.tabs import quests
 from rs2004.traversal import traversal
@@ -56,8 +57,21 @@ RUNES = [ITEM.AIR_RUNE, ITEM.EARTH_RUNE, ITEM.WATER_RUNE]
 # The level-1 Man spawns north of the castle (289 map m40_52, local 7,56).
 # The market has higher-level pickpocket targets, but no Man.
 ARDOUGNE_MAN = Tile(2567, 3384, 0)
-FOOD_TARGET = 8
-FOODS = [Record({'id': id, 'name': name}) for id, name in [(1891, 'Cake'), (1893, '2/3 cake'), (1895, 'Slice of cake'), (2309, 'Bread'), (1901, 'Chocolate slice')]]
+FOOD_TARGET = FOOD_FLOAT
+
+
+def travel_foods():
+    forms = food_forms((quest_food.name or '').strip() or 'Cake')
+    foods = []
+    for index, name in enumerate(forms):
+        row = ([item for item in ITEM_DB if item.get('consumable') == 'eat' and item['name'].lower().replace(' ', '') == name.replace(' ', '')] or [None])[0]
+        if row:
+            foods.append(Record({'id': row['id'], 'name': row['name'], 'bites': len(forms) - index}))
+    if forms[0] == 'cake':
+        foods.extend([Record({'id': 2309, 'name': 'Bread', 'bites': 1}), Record({'id': 1901, 'name': 'Chocolate slice', 'bites': 1})])
+    return foods
+
+
 # Why: refilling on any shortfall walked back to Ardougne for 1 fish mid-route.
 FOOD_LOW = 3
 RUNE_TARGET = 6
@@ -501,8 +515,7 @@ def food_item():
 
 
 def with_food(ids):
-    food = food_item()
-    return list(ids) + [item.id for item in FOODS] + ([food.id] if food else [])
+    return list(ids) + [item.id for item in travel_foods()]
 
 
 def source_food(snap, bank=None):
@@ -515,8 +528,7 @@ def source_food(snap, bank=None):
     missing = FOOD_TARGET - food_count(snap)
     if snap.free_slots is not None and snap.free_slots < missing:
         return Record({'kind': 'wait', 'reason': f'need {missing} free slots for Waterfall food'})
-    selected = food_item()
-    foods = ([selected] if selected else []) + [item for item in FOODS if selected is None or item.id != selected.id]
+    foods = travel_foods()
     items = []
     for food in foods:
         qty = min(missing, banked(snap, food))
@@ -525,7 +537,11 @@ def source_food(snap, bank=None):
             missing -= qty
     if items:
         return withdraw(items, bank)
-    return Record({'kind': 'custom', 'name': 'steal Waterfall cakes', 'run': steal_waterfall_cakes})
+    chosen = (quest_food.name or '').strip()
+    if not chosen or chosen.lower() == 'cake':
+        return Record({'kind': 'custom', 'name': 'steal Waterfall cakes', 'run': steal_waterfall_cakes})
+    return Record({'kind': 'wait', 'reason': f'restock {chosen} for Waterfall Quest',
+                   'prepare_food': Record({'item': chosen, 'count': FOOD_TARGET})})
 
 
 def near_betty(snap):
@@ -570,7 +586,7 @@ def source_puzzle_runes(snap):
 def inventory_has_outside_ids(snap, keep_ids):
     if snap.inv_ids:
         return any([not (id in keep_ids) for id in list(list(snap.inv_ids.keys()))])
-    keep_names = set([item.name.lower() for item in [ITEM.get(key) for key in ITEM.keys()] + list(FOODS) if item.id in keep_ids])
+    keep_names = set([item.name.lower() for item in [ITEM.get(key) for key in ITEM.keys()] + travel_foods() if item.id in keep_ids])
     selected = food_item()
     if selected is not None and selected.id in keep_ids:
         keep_names.add(selected.name.lower())
@@ -593,8 +609,7 @@ MAX_LOADOUT_COUNT = {_k: _v for _k, _v in [
 
 
 def max_loadout_count(id):
-    food = food_item()
-    return FOOD_TARGET if any([item.id == id for item in FOODS]) or (food is not None and id == food.id) else MAX_LOADOUT_COUNT.get(id)
+    return FOOD_TARGET if any([item.id == id for item in travel_foods()]) else MAX_LOADOUT_COUNT.get(id)
 
 
 def inventory_has_excess_kept_ids(snap, keep_ids):
@@ -1349,9 +1364,7 @@ def decide(snap):
 
 
 def food_count(snap):
-    selected = food_item()
-    foods = list(FOODS) + ([selected] if selected is not None and not any([food.id == selected.id for food in FOODS]) else [])
-    return sum([held_count(snap, food) for food in foods])
+    return sum([held_count(snap, food) for food in travel_foods()])
 
 def needs_food(snap):
     tile = snap.tile
@@ -1385,20 +1398,15 @@ def steal_waterfall_cakes(log):
         yield from execution.delay_until(lambda: not game.in_combat(), 15000)
         yield from sustain.run()
         return not game.in_combat()
-    return result == 'stocked' and sum([live_count(food) for food in FOODS]) > FOOD_LOW
+    return result == 'stocked' and sum([live_count(food) for food in travel_foods()]) > FOOD_LOW
 
 def live_food_bites():
-    selected = food_item()
-    ids = set([food.id for food in FOODS] + ([selected.id] if selected else []))
-    total = 0
-    for item in inventory.items():
-        if item.noted or item.id not in ids:
-            continue
-        total += item.count * (3 if item.id == 1891 else (2 if item.id == 1893 else 1))
-    return total
+    bites = {food.id: food.bites for food in travel_foods()}
+    return sum([item.count * bites.get(item.id, 0) for item in inventory.items() if not item.noted])
 
 
 def heal_to_hp(log, context, target, limit):
+    foods = travel_foods()
     consumed = 0
     stalled = 0
     attempt = 0
@@ -1407,7 +1415,7 @@ def heal_to_hp(log, context, target, limit):
             return False
         if skills.effective('hitpoints') >= target:
             return True
-        food = ([item for item in inventory.items() if not item.noted and (any([food.id == item.id for food in FOODS]) or (food_item() is not None and food_item().id == item.id))] or [None])[0]
+        food = ([item for item in inventory.items() if not item.noted and any([food.id == item.id for food in foods])] or [None])[0]
         if not food:
             break
         hp = skills.effective('hitpoints')

@@ -1,5 +1,13 @@
 # Walking: `direct_navigator`, `traversal`, `reach`, `reachability`, `navigator` and `game_messages`
 
+For a route that needs additional local checks, import `SceneWalkGuard` from
+`rs2004.scene_walk_guard`. Its predicate receives the current tile, the expanded
+local path, and whether the action is an interaction. Run the route with
+`yield from guard.run(traversal.walk_to(...))`; call `guard.close()` in the host's
+`on_stop` as well. Nested guards must all approve. A rejected path sends no walk,
+entity interaction, item use or targeted spell. GreenDragon's red-dragon route
+uses this to check its shield and avoid the expanded spider zones on each click.
+
 Three layers, from short to long:
 
 | Facade | Range | Use it for |
@@ -69,7 +77,7 @@ if not arrived:
 | `timeout_ms` | The whole walk's limit; 5 minutes when `None` |
 | `max_expansions` | The route search's budget, in nodes; the default when `None` |
 | `use_teleport_catalog` | Plan spell teleports the backpack has runes for, and the glory, games necklace and ring of dueling the backpack holds. A jewellery hop rubs the item and picks the destination. `None` uses `teleports_enabled()`, the [Global](settings.md#global-settings) `nav_teleports`, off by default |
-| `policy` | A dict of `use_teleports`, `use_ships`, `use_shortcuts`, `allow_teleport_ids`, `deny_teleport_ids`. `use_teleports: False` also turns the catalog off |
+| `policy` | A dict of `use_teleports`, `use_ships`, `use_shortcuts`, `allow_teleport_ids`, `deny_teleport_ids`, `deny_transport_names`. The last excludes graph transports with an exact matching scenery name, such as `['Web']`. `use_teleports: False` also turns the catalog off |
 | `bank_item_counts` | A dict of name to count of what the bank holds, for the bank leg (see [Banking for a route](#banking-for-a-route)). `None` reads the bank when it's open, else assumes it has every crossing's item |
 | `avoid_zones` | Areas a route never enters, though it may leave one it starts in: catalog ids such as `'white-wolf-mountain'`, or dicts of `min_x`, `max_x`, `min_z`, `max_z` and optionally `level`. The automatic zones are always added: `'draynor-jail-guards'` at combat level 50 and below, unless the walk starts or ends inside it |
 | `log` | A function given progress lines, such as `log` itself |
@@ -300,7 +308,11 @@ status = yield from reach.loc_op('Crate', 'Search', Tile(3208, 3210),
 
 Walks to `near` and talks to the NPC (its Talk option) until a dialogue opens. An NPC can wander, which would put the server's verdict off for good, so the scene within 10 tiles is searched for a door in the way first. Gives `'done'` at once when a dialogue is already open beside the NPC.
 
-### `reach.entity_op(find, op, expect, open_when_unreachable=False, expect_ms=5000, what=None, log=None)`
+### `reach.entity_op(find, op, expect, open_when_unreachable=False, expect_ms=5000, what=None, log=None, on_dispatch=None)`
+
+`on_dispatch(sent)` observes each interaction attempt after an entity is found.
+Its boolean argument says whether the interaction was dispatched. An already
+satisfied expectation or an absent entity does not call it.
 
 Uses `op` on whatever `find()` gives (an `Npc`, `Loc`, `GroundItem` or `Player`, or `None`), until `expect()`. With `open_when_unreachable`, searches the scene for a door rather than waiting for the server's verdict. `what` names the target in log lines.
 

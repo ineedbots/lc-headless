@@ -18,7 +18,7 @@ from rs2004.quests.defs.shilo.areas import SV_ITEM
 from rs2004.quests.defs.tbwt.areas import TB_ID, TB_POTION_IDS, TB_SPEAR_IDS
 from rs2004.quests.defs.upass.areas import UP_ITEM
 from rs2004.quests.defs.watchtower.areas import WT_ITEM
-from rs2004.quests.food import FOOD_FLOAT
+from rs2004.quests.food import FOOD_FLOAT, QUEST_RATIONS, food_allowance
 
 __all__ = ['resume_preparation']
 
@@ -62,7 +62,7 @@ MATERIAL_FOOD = Record({
 })
 EQUIPMENT_IDS = set([item.id for item in [item for item in item_db() if item.slot]])
 PROTECTED_IDS = set(list(UNTRADEABLE_IDS) + [995] + list(EQUIPMENT_IDS))
-FOODS = ['trout', 'salmon', 'tuna', 'lobster', 'swordfish', 'shark']
+FOODS = [name.lower() for name in QUEST_RATIONS]
 
 
 def resume_preparation(module, snap, inventory, food):
@@ -108,7 +108,10 @@ def resume_preparation(module, snap, inventory, food):
         })
     keep_ids = []
     caps = []
-    remaining_food = (module.food if module.food is not None else FOOD_FLOAT)
+    allowed_food = food_allowance([Record({'id': id, 'name': item.name, 'count': item.count}) for id, item in totals.items()
+                                   if item.name and not item.noted and id not in spent and item.name in foods
+                                   and item.name not in materials and (id not in quest_ids or item.name in FOODS)
+                                   and id not in UNTRADEABLE_IDS], module.food if module.food is not None else FOOD_FLOAT)
     for id, item in totals.items():
         if item.noted:
             continue
@@ -119,11 +122,9 @@ def resume_preparation(module, snap, inventory, food):
         spare_gear = (id in EQUIPMENT_IDS) and item.slots > 1 and item.count == item.slots and not (id in quest_ids) and not material and not tool
         if id not in spent and (name is None or (id in PROTECTED_IDS) or (id in quest_ids) or material or edible or tool or (name is not None and (name.endswith(' rune') or any([part in name for part in ['potion', 'antipoison', 'antifire']])))):
             keep_ids.append(id)
-        target = (material_food.get(name) if name is not None and (name in material_food) else (remaining_food if edible and not material else (1 if spare_gear else None)))
+        target = material_food.get(name) if name is not None and name in material_food else allowed_food.get(id, 1 if spare_gear else None)
         if target is not None and not (id in UNTRADEABLE_IDS):
             qty = min(item.count, target)
-            if edible and not material:
-                remaining_food -= qty
             if qty < item.count:
                 caps.append(Record({'id': id, 'qty': qty}))
     return (Record({'keep_ids': keep_ids, 'caps': caps}) if len(keep_ids) < len(totals) or len(caps) > 0 else None)

@@ -6,6 +6,7 @@ from rs2004.catalogs import ARDOUGNE_PICKPOCKET_TARGETS, CAKE_ITEMS, STUN_COMBAT
 from rs2004.catalogs import choose_target, count_matching, food_heal_amount, is_hostile_attacker, matches_any, required_thieving
 from rs2004.catalogs import should_bank, should_eat, should_panic, slots_matching, steal_cakes, sustain, target_spot, withdraw_to
 from rs2004.clues import SolveClue, SolveClueHost
+from rs2004.catalogs.thieving import STAND as CAKE_STAND
 
 BANK_STAND = Tile(2655, 3286, 0)
 BOOTH_NAME = 'Bank booth'
@@ -190,7 +191,7 @@ class PanicRetreat(Task):
         self.bot = bot
 
     def validate(self):
-        return self.bot.near_market() and should_panic(skills.hp_fraction(), self.bot.panic_at, food_count())
+        return should_panic(skills.hp_fraction(), self.bot.panic_at, food_count())
 
     def execute(self):
         bot = self.bot
@@ -240,7 +241,7 @@ class RestockCakes(Task):
         self.bot = bot
 
     def validate(self):
-        return self.bot.near_market() and not self.bot.in_real_combat() and not inventory.is_full() and food_count() <= self.bot.restock_at
+        return skills.level('thieving') >= 5 and not self.bot.in_real_combat() and not inventory.is_full() and food_count() <= min(self.bot.restock_at, self.bot.food_target - 1)
 
     def set_status(self, status):
         self.bot.status = status
@@ -252,6 +253,11 @@ class RestockCakes(Task):
         bot = self.bot
         bot.status = "restocking at the Baker's stall"
         bot.log(f'restocking cake (have {food_count()})')
+        here = game.tile()
+        if here and CAKE_STAND.distance_to(here) > 30:
+            arrived = yield from traversal.walk_resilient(CAKE_STAND, radius=1, log=bot.log)
+            if not arrived:
+                return
         yield from steal_cakes(
             lambda: event_signal.pending() or bot.died or chat_dialog.can_continue() or bot.in_real_combat(),
             self.set_status,
@@ -280,7 +286,8 @@ class Pickpocket(Task):
         bot = self.bot
         if bot.stunned() and need_eat():
             return False
-        return not bot.in_real_combat() and food_count() > bot.restock_at and not inventory.is_full() and len(self.candidates()) > 0
+        safe_without_food = skills.level('thieving') < 5 and skills.effective('hitpoints') >= 3 and skills.hp_fraction() >= bot.panic_at
+        return not bot.in_real_combat() and (safe_without_food or food_count() > 0) and not inventory.is_full() and len(self.candidates()) > 0
 
     def execute(self):
         bot = self.bot
@@ -327,7 +334,7 @@ class ReturnToAnchor(Task):
 
     def execute(self):
         bot = self.bot
-        bot.status = 'heading to the market'
+        bot.status = 'heading to ' + bot.target
         here = game.tile()
         if here is not None and bot.anchor.distance_to(here) > 30:
             yield from traversal.walk_resilient(bot.anchor, radius=3, attempts=6, timeout_ms=240000, log=lambda m: bot.log(f'  {m}'))

@@ -8,7 +8,7 @@ from rs2004.quests.defs.tbwt.journal import TB_FLAG
 from rs2004.catalogs.tables import item_db
 ITEM_DB = item_db()
 from rs2004.quests.engine.types import flag_value, has_flag
-from rs2004.quests.food import quest_food
+from rs2004.quests.food import quest_food, quest_food_names, food_allowance
 
 __all__ = ['TB_FOODS', 'food_names', 'food_forms_for_quest', 'loadout', 'retain_loadout']
 
@@ -18,8 +18,8 @@ TB_FOODS = ['Lobster', 'Swordfish', 'Tuna', 'Trout', 'Salmon', 'Cake']
 def food_names(configured=None):
     if configured is None:
         configured = quest_food.name
-    forbidden = set(['banana', 'sliced banana', 'raw karambwan', 'karambwan', 'poorly cooked karambwan'])
-    return list(list({_k: _v for _k, _v in [[name.strip().lower(), name.strip()] for name in [name for name in [configured] + list(TB_FOODS) if bool((name.strip() if name is not None else None)) and not (name.strip().lower() in forbidden)]]}.values()))
+    forbidden = set(['banana', 'sliced banana', 'raw karambwan', 'karambwan', 'cooked karambwan', 'poorly cooked karambwan'])
+    return [name for name in quest_food_names(TB_FOODS, configured) if name.lower() not in forbidden]
 
 
 def food_forms_for_quest(configured=None):
@@ -156,13 +156,12 @@ def retain_loadout(snap, inventory, configured):
         slots += (1 if id == TB_ID.COINS or (gear.slot if gear is not None else None) == 'quiver' else qty)
         if (gear.slot if gear is not None else None):
             occupied.add(gear.slot)
-    food = min(plan.food, max(0, 28 - slots - plan.min_free))
+    food = food_allowance([Record({'id': id, 'name': names.get(id), 'count': count}) for id, count in ids.items()
+                           if (names.get(id) or '') in foods], min(plan.food, max(0, 28 - slots - plan.min_free)))
     for id, count in ids.items():
         _v9 = names.get(id)
         edible = ((_v9 if _v9 is not None else '') in foods)
-        qty = (min(count, food) if edible else (retained.get(id) if retained.get(id) is not None else 0))
-        if edible:
-            food -= qty
+        qty = food.get(id, retained.get(id, 0))
         if qty > 0:
             keep_ids.append(id)
         if qty < count and qty > 0:

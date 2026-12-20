@@ -7,6 +7,7 @@ from rs2004.entities import locs
 from rs2004.game import skills
 from rs2004.items import inventory
 from rs2004.quests.defs.doric import DORIC_PICKAXES
+from rs2004.quests.pickaxe import quest_pickaxe
 from rs2004.quests.defs.knightssword.areas import GENERAL_STORE, KS_ID, KS_NAME, KS_TILE, WYDIN
 from rs2004.quests.exec.primitives import is_underground
 from rs2004.quests.exec.prompts import drive_until, use_on_loc
@@ -166,13 +167,13 @@ def best_pick(level, has):
 
 
 def pickaxe_at(snap, mining_level):
-    if best_pick(mining_level, lambda p: pick_held(snap, p)):
+    pick = quest_pickaxe(snap, mining=mining_level)
+    if pick and pick.carried:
         return None
     if not snap.bank_known:
         return scan_bank
-    banked = best_pick(mining_level, lambda p: banked_id(snap, p.id) > 0)
-    if banked:
-        return withdraw([{'name': banked.name, 'qty': 1, 'id': banked.id}])
+    if pick:
+        return withdraw([{'name': pick.name, 'qty': 1, 'id': pick.id}])
     return Record({'kind': 'grab_ground', 'item': 'Bronze pickaxe', 'anchor': KS_TILE.PICKAXE_SPAWN, 'wait_if_missing': True})
 
 

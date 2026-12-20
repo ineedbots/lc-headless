@@ -21,7 +21,7 @@ from bots.account_leveler.equipment import gathering_tool
 from bots.account_leveler.planner import empty_memory, enabled_skills, plan_next, resolve_activity
 from bots.account_leveler.session import LevelerSession, uses_activity_cooldown
 from bots.account_leveler.stock import LevelerStock
-from bots.account_leveler.supplies import game_supply_port, provision, SupplyUnavailableError, SupplyStockError
+from bots.account_leveler.supplies import game_supply_port, provision, BankShortageError, SupplyUnavailableError, SupplyStockError
 from bots.account_leveler.shopping import audit_supplies
 from bots.account_leveler.actions import ActionQueue, activity_actions, describe_activity
 from bots.account_leveler.priority import can_resume_objective, training_priority
@@ -42,6 +42,7 @@ SETTINGS = {
     'market_budget': SettingDef('number', 50000, min=0, max=10000000, label='Market purchase budget'),
     'supplier_only': SettingDef('boolean', False, label='Supply Seers Market only'),
     'supply_seers': SettingDef('boolean', False, label='Sell surplus after reaching targets'),
+    'prefer_owned_melee': SettingDef('boolean', False, label='Prefer owned melee equipment', help='Use suitable banked melee equipment before buying upgrades.'),
     'hard_clues': SettingDef('boolean', False, label='Farm hard clues', help='Prepare requirements and farm Taverley hellhounds instead of the normal target.'),
     'market_axes': SettingDef('boolean', True, label='Try Seers market axes', help='One optional Rune axe purchase from seers market when near Seers on World 1. Falls back to available tools.'),
     'market_axe_budget': SettingDef('number', 50000, min=0, max=1000000, label='Market axe price limit', help='Also capped at 10% of banked gold; keeps 200 coins for travel.'),
@@ -52,6 +53,7 @@ SUPPLY_STOCK_COOLDOWN = 15 * 60000
 
 
 class AccountLeveler(LoopingBot):
+    gatherer = False
     loop_delay = 100
     _display_plan = None
     _shopping_checked = False
@@ -72,6 +74,8 @@ class AccountLeveler(LoopingBot):
     _target = 60
     _wilderness = True
     _dragon_stage = None
+    _jungle_stage = None
+    _next_jungle_read = 0
 
     def __init__(self):
         self._session = LevelerSession(empty_memory())
@@ -176,6 +180,17 @@ class AccountLeveler(LoopingBot):
                 self._phase = 'bank'
                 return
             snapshot = self._snapshot()
+            from bots.account_leveler.priority import defer_prayer
+            if plan.objective == 'prayer' and not snapshot.supplier_only and not snapshot.hard_clues and defer_prayer(snapshot.levels, snapshot.target) and not game.in_combat():
+                self._activity.stop()
+                self._session.complete(snapshot.now, False)
+                self._pending_plans = []
+                self._retry = None
+                self._phase = 'bank'
+                self._stock.invalidate()
+                self._set_status('Deferring Prayer until the other skills reach target')
+                self._save()
+                return
             clue_task = getattr(self._activity.child, 'solve_clue', None) if self._activity.child else None
             clue_ready = self._clue_prepare is not None and clue_task is not None and clue_task.status == 'requirements needed' and not clue_task.restoring
             if (self._crowded or clue_ready) and not game.in_combat():
@@ -217,14 +232,19 @@ class AccountLeveler(LoopingBot):
             reached = self._reached(plan, snapshot)
             pending_potions = plan.script == 'PotionMaker' and inventory.count_by_id(((herb_by_name(str(plan.settings.get('herb'))).unf_id if herb_by_name(str(plan.settings.get('herb'))) is not None else None) if (herb_by_name(str(plan.settings.get('herb'))).unf_id if herb_by_name(str(plan.settings.get('herb'))) is not None else None) is not None else 91)) > 0
             exhausted = not plan.quest and not plan.funding and not pending_potions and any([(stock_of(snapshot, requirement_key(need)) < need.minimum if need.minimum is not None else not need.equip and need.count > 1 and stock_of(snapshot, requirement_key(need)) == 0) for need in plan.needs])
-            depleted_on_finish = (self._activity.outcome.kind if self._activity.outcome is not None else None) == 'finished' and any([stock_of(snapshot, requirement_key(need)) < need.count for need in plan.needs])
+            finished = self._activity.outcome.reason if self._activity.outcome and self._activity.outcome.kind == 'finished' else None
+            child_out_of_stock = not plan.output and (plan.script == 'GemCutter' and finished == 'all gems confirmed empty in bank' or plan.script == 'JiveCrafting' and finished and finished.startswith('[crafting] the bank has no ') or plan.script == 'LeatherCrafter' and finished == 'no ' + str(plan.settings.get('leather_type')) + ' left in the bank')
+            depleted_on_finish = finished is not None and (child_out_of_stock or any([stock_of(snapshot, requirement_key(need)) < need.count for need in plan.needs]))
+            from bots.auto_fighter import SPELL_RESUPPLY, AMMO_RESUPPLY, missing_travel_supply
+            fighter_resupply = plan.script == 'AutoFighter' and finished in [SPELL_RESUPPLY, AMMO_RESUPPLY, missing_travel_supply('Coins')]
             session_expired = self._session.remaining_ms <= 0 and not (plan.script == 'EssMiner' and plan.output)
             course_exit = plan.script != 'GnomeCourse' or self._activity.child is None or self._activity.child.can_leave()
-            if not game.in_combat() and course_exit and (reached or exhausted or depleted_on_finish or session_expired):
+            if fighter_resupply or not game.in_combat() and course_exit and (reached or exhausted or depleted_on_finish or session_expired):
                 self._activity.stop()
-                if not reached and (exhausted or depleted_on_finish) and plan.objective != 'economy':
+                if not reached and (fighter_resupply or exhausted or depleted_on_finish) and plan.objective != 'economy':
                     self._session.resupply(_core.step_time())
-                    self._retry = plan
+                    replan_from_stock = not plan.output and (plan.script in ['GemCutter', 'JiveCrafting', 'LeatherCrafter'] or plan.script == 'CookBot' and plan.objective == 'cooking')
+                    self._retry = None if replan_from_stock or plan.script in ['Alcher', 'Superheater'] else plan
                     self._set_status(f'Supplies exhausted for {plan.label}; checking bank before continuing')
                 else:
                     self._report(Record({
@@ -265,6 +285,14 @@ class AccountLeveler(LoopingBot):
             yield from self._activity.loop()
             self._observe()
         except Exception as error:
+            if isinstance(error, BankShortageError) and self._session.plan and self._session.plan.script == 'BankFletcher' and self._session.plan.settings.get('material') == error.need.item:
+                self._session.resupply(_core.step_time())
+                self._retry = None
+                self._pending_plans = []
+                self._phase = 'bank'
+                self._stock.invalidate()
+                self._set_status(f'Bank has {error.available}/{error.need.count} {error.need.item}. Replanning fletching supplies')
+                return
             if isinstance(error, ActivityTravelError) and self._session.plan and self._session.plan.combat:
                 now = _core.step_time()
                 self._record_failure(str(error))
@@ -316,7 +344,7 @@ class AccountLeveler(LoopingBot):
             _fn5()
 
     def on_resume(self):
-        self._session.observe(f'resumed:{_core.step_time()}', _core.step_time())
+        self._session.reset_progress(_core.step_time())
         self._session.sample_work(_core.step_time(), False)
         _fn6 = getattr(self._activity.child, 'on_resume', None)
         if _fn6 is not None:
@@ -352,10 +380,13 @@ class AccountLeveler(LoopingBot):
             'bank_ready': self._stock.ready,
             'quests': {quest.name: quest.status == 'complete' for quest in quests.all()},
             'dragon_stage': self._dragon_stage,
+            'jungle_stage': self._jungle_stage,
+            'prefer_owned_melee': self.settings.bool('prefer_owned_melee', False),
             'quest_points': quests.points(),
             'target': self._target,
             'hard_clues': self.settings.bool('hard_clues', False),
-            'supplier_only': self.settings.bool('supplier_only', False),
+            'supplier_only': self.gatherer or self.settings.bool('supplier_only', False),
+            'sell_surplus': self.settings.bool('sell_surplus', False) if self.gatherer else None,
             'supply_seers': self.settings.bool('supply_seers', False),
             'seers_world': game.world() == 1,
             'bank_stock': self._stock.bank_stock,
@@ -374,6 +405,16 @@ class AccountLeveler(LoopingBot):
         if not (_w12):
             raise RuntimeError('Nearest bank could not be opened')
         snapshot = self._snapshot()
+        if snapshot.levels.get('herblore') >= 3 and quests.status('Jungle Potion') == 'in_progress' and snapshot.now >= self._next_jungle_read:
+            from rs2004.quests.defs.junglepotion import read_jungle_progress
+            self._next_jungle_read = snapshot.now + 60000
+            yield from bank.close()
+            progress = yield from read_jungle_progress()
+            self._jungle_stage = progress.stage if progress else None
+            opened = yield from self._supplies.bank()
+            if not opened:
+                raise RuntimeError('Could not reopen bank after reading Jungle Potion progress')
+            snapshot = self._snapshot()
         if dragon_ready(snapshot) and quests.status('Dragon Slayer') == 'in_progress':
             yield from bank.close()
             progress = yield from read_dragon_progress()
@@ -684,8 +725,27 @@ class AccountLeveler(LoopingBot):
             'phase': self._phase,
             'reason': reason,
             'detail': self._detail,
+            'evidence': self.failure_evidence(),
         })
         self._save()
+
+    def failure_evidence(self):
+        try:
+            plan = self._session.plan or self._display_plan
+            child = self._activity.child
+            detail = getattr(child, 'stall_details', None) if child else None
+            return {
+                'phase': self._phase, 'action': self._status, 'detail': str(self._detail or '')[:1000],
+                'plan_id': plan.id if plan else None, 'activity': plan.label if plan else None,
+                'objective': plan.objective if plan else None,
+                'destination': serializable(self._actions.destination),
+                'child_task': self._activity.current_task,
+                'child_detail': str(detail())[:1000] if callable(detail) else None,
+                'inventory': [[item.id, item.count] for item in inventory.items()[:28]],
+                'equipment': [[item.id, item.count] for item in equipment.items()[:14]],
+            }
+        except Exception:
+            return {'unavailable': True}
 
     def _fail(self, reason):
         now = _core.step_time()

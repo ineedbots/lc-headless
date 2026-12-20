@@ -1,6 +1,7 @@
 """Load only the training method selected by the planner."""
 
 MODULES = {
+    'ArdyThiever': 'ardy_thiever', 'RoguesPurse': 'rogues_purse', 'JiveCrafting': 'jive_crafting',
     'VialFiller': 'vial_filler', 'GemCutter': 'gem_cutter', 'Alcher': 'alcher', 'Superheater': 'superheater', 'BoneBurier': 'bone_burier', 'JiveRC': 'jive_rc',
     'AutoFighter': 'auto_fighter', 'RangingGuild': 'ranging_guild', 'Fisher': 'fisher', 'Woodcutter': 'woodcutter',
     'Miner': 'miner', 'CookBot': 'cook_bot', 'Firemaker': 'firemaker',

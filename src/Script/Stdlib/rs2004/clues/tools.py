@@ -49,7 +49,11 @@ class ShopSource:
 
 # Why: a trail that rolls an items row mustn't be abandoned for want of an 18gp purchase; only rows carrying
 # items reach this, today Rope (2811, Baxtorian Falls), from Aemad's counter in East Ardougne.
-_EXTRA_ITEM_SHOPS = {'rope': ShopSource('Aemad', Tile(2613, 3294, 0), 18)}
+_EXTRA_ITEM_SHOPS = {
+    'rope': ShopSource('Aemad', Tile(2613, 3294, 0), 18),
+    'machete': ShopSource('Jiminua', Tile(2767, 3122, 0), 60),
+    'bronze axe': ShopSource('Jiminua', Tile(2767, 3122, 0), 24),
+}
 
 # Why: the Kharidian desert has one baked entrance and it eats a Shantay pass, so without one the desert leaves the
 # graph; Shantay stocks the pass himself, north of his own gate, so the trip is payable from the side the bot is on.

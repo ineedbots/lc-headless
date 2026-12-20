@@ -127,6 +127,14 @@ class GrandRunTests(unittest.TestCase):
                 self.assertEqual(report['rows'][0]['elapsed_seconds'], 62)
                 self.assertFalse(grand.collect(root, False)['passed'])
 
+    def test_debug_result_source_suffix_is_accepted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            log = self.fixture(root)
+            log.write_text(log.read_text().rstrip() + ' [ScriptVm.cpp:433]\n')
+            with patch.object(grand, 'PHASES', ['16']):
+                self.assertTrue(grand.collect(root, True)['passed'])
+
     def test_missing_failed_duplicate_and_wrong_account_results_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

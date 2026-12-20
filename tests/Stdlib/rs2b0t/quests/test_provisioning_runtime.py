@@ -61,7 +61,7 @@ test('readiness distinguishes official requirements, failed combat profiles and 
 
 
 def workshop_loadout():
-    snap = QuestSnapshot(bank_known=True, inv_ids={}, bank_ids={}, inv={}, bank={}, worn=set(), worn_ids=set(), attack=99)
+    snap = QuestSnapshot(bank_known=True, inv_ids={}, bank_ids={}, inv={}, bank={}, worn=set(), worn_ids=set(), attack=99, mining=99)
     expect(workshop.has_weapon(snap)).to_be(False)
     expect(workshop.has_slash_tool(snap)).to_be(False)
     snap.worn = set(['odd dagger'])
@@ -70,14 +70,16 @@ def workshop_loadout():
     snap.inv = {'odd sword': 1}
     expect(workshop.has_held_slash_tool(snap)).to_be(True)
     snap.inv = {}
+    snap.mining = 1
     for fn, reason in [[lambda: workshop.surface_loadout(snap, True, True), 'Mining 30'],
                        [lambda: workshop.surface_loadout(snap, False, False), 'Hammer']]:
         expect(fn().reason).to_contain(reason)
+    snap.mining = 99
     snap.inv_ids[workshop.PICKAXES[0].id] = 1
     snap.inv_ids[workshop.EW_ITEM.HAMMER.id] = 1
-    expect(workshop.surface_loadout(snap, True, True).reason).to_contain('Coal')
+    expect(workshop.surface_loadout(snap, True, True).kind).to_be('mine_rock')
     snap.inv_ids[workshop.EW_ITEM.COAL.id] = 4
-    expect(workshop.surface_loadout(snap, True, True).reason).to_contain('Thread')
+    expect(workshop.surface_loadout(snap, True, True).prepare_items[0].item).to_be('Thread')
     snap.inv_ids[workshop.EW_ITEM.THREAD.id] = 1
     expect(workshop.surface_loadout(snap, True, True).reason).to_contain('melee weapon')
     snap.inv = {'odd sword': 1}
@@ -104,7 +106,7 @@ test('workshop batches food and tools and waits with precise reasons when critic
 
 
 def crest_bank():
-    snap = QuestSnapshot(bank_known=False, inv_ids={}, bank_ids={}, inv={}, bank={}, worn=set(), worn_ids=set(), attack=99)
+    snap = QuestSnapshot(bank_known=False, inv_ids={}, bank_ids={}, inv={}, bank={}, worn=set(), worn_ids=set(), attack=99, mining=99)
     expect(crest.has_weapon(snap)).to_be(False)
     expect(crest.wield_weapon(snap).kind).to_be('scan_bank')
     expect(crest.food_top_up(snap).kind).to_be('scan_bank')
@@ -267,7 +269,7 @@ test('red-worm gathering retries different vines and clears refused positions af
 
 
 def legends_materials():
-    snap = QuestSnapshot(bank_known=False, inv_ids={}, bank_ids={}, inv={}, bank={}, worn=set(), worn_ids=set(), attack=99)
+    snap = QuestSnapshot(bank_known=False, inv_ids={}, bank_ids={}, inv={}, bank={}, worn=set(), worn_ids=set(), attack=99, mining=99)
     item = Record({'id': 1, 'name': 'Material'})
     expect(legends.source(snap, item, 2, None, 20).kind).to_be('scan_bank')
     expect(legends.coin_top_up(snap).kind).to_be('scan_bank')

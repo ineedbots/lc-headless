@@ -1042,13 +1042,13 @@ test('recovering from the Rowdy slave fails at each of its steps', rowdy_failure
 def rock_slots():
     # A pickaxe held but not worn goes on.
     scene = Scene(tt.UNDERGROUND_JAIL)
-    scene.item(1, ITEM.PICKAXE)
+    scene.item(1265, ITEM.PICKAXE)
     expect(run(tt.free_punishment_rock_slots(scene.log))).to_be(True)
     expect(scene.worn).to_have_length(1)
 
     # None held: take the spawn.
     scene = Scene(tt.UNDERGROUND_JAIL)
-    scene.on_ground(2, ITEM.PICKAXE)
+    scene.on_ground(1265, ITEM.PICKAXE)
     expect(run(tt.free_punishment_rock_slots(scene.log))).to_be(True)
     expect(scene.worn[0].name).to_be(ITEM.PICKAXE)
 
@@ -1058,7 +1058,7 @@ def rock_slots():
     for n in range(14):
         droppable(scene, 1, ITEM.KEBAB)
     droppable(scene, 3, ITEM.HAMMER)
-    scene.on_ground(2, ITEM.PICKAXE)
+    scene.on_ground(1265, ITEM.PICKAXE)
     expect(run(tt.free_punishment_rock_slots(scene.log))).to_be(True)
     expect(scene.has(1)).to_be(False)
     expect(scene.has(3)).to_be(False)
@@ -1077,7 +1077,7 @@ def rock_slot_failures():
     expect(scene.logged('no Bronze pickaxe held or available')).to_be(True)
 
     scene = Scene(tt.UNDERGROUND_JAIL)
-    scene.on_ground(2, ITEM.PICKAXE, effect=lambda op: True)
+    scene.on_ground(1265, ITEM.PICKAXE, effect=lambda op: True)
     expect(run(tt.free_punishment_rock_slots(scene.log))).to_be(False)
 
     def stuck(name):
@@ -1085,7 +1085,7 @@ def rock_slot_failures():
         yield
 
     scene = Scene(tt.UNDERGROUND_JAIL)
-    scene.item(1, ITEM.PICKAXE)
+    scene.item(1265, ITEM.PICKAXE)
     spy_on(equipment, 'equip', impl=stuck)
     expect(run(tt.free_punishment_rock_slots(scene.log))).to_be(False)
     expect(scene.logged('could not wield')).to_be(True)

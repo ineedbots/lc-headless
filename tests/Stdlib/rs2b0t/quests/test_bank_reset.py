@@ -71,11 +71,11 @@ class Port:
         self.pack.append(item(id, qty))
         return True
 
-    def equip(self, id):
+    def equip(self, id, qty=1, worn_id=None):
         yield from ()
         if self.hit('equip'):
             return False
-        self.worn = [item(id)]
+        self.worn = [item(worn_id if worn_id is not None else id, qty)]
         self.pack = [i for i in self.pack if i.id != id]
         return True
 
@@ -159,7 +159,7 @@ test('deposit and equipment refusals can be retried without replacing the saved 
 
 
 def restore_refusals():
-    cases = [('open', 1, False), ('open', 3, False), ('withdraw', 1, False), ('close', 2, False), ('equip', 1, False), ('open', 4, False), ('snapshot', 6, False), ('withdraw', 2, False), ('withdraw', 2, True), ('close', 3, False)]
+    cases = [('open', 1, False), ('open', 2, False), ('withdraw', 1, False), ('close', 1, False), ('equip', 1, False), ('open', 3, False), ('snapshot', 5, False), ('withdraw', 2, False), ('withdraw', 2, True), ('close', 2, False)]
     for fault, at, effect in cases:
         port, reset, module = setup()
         expect(prepare(reset, module)).to_be(True)
@@ -186,6 +186,7 @@ def result(value):
 
 class Wearable:
     id = 43
+    count = 1
 
     def __init__(self, state):
         self.state = state
@@ -212,7 +213,7 @@ def native_adapter():
     spy_on(recovery.execution, 'delay_until', impl=lambda predicate, timeout: result(predicate()))
     spy_on(recovery.bank, 'is_open', impl=lambda: True)
     spy_on(recovery.bank, 'backpack_ready', impl=lambda log=None: result(True))
-    spy_on(recovery.bank, 'close', impl=lambda: result(True))
+    spy_on(recovery.bank, 'close', impl=lambda timeout_ms=3000: result(True))
     spy_on(recovery.bank, 'set_note_mode', impl=lambda wanted: result(True))
     spy_on(recovery.bank, 'withdraw_x_by_id', impl=lambda id, count: result(id == 43 and count == 1))
     spy_on(recovery.bank, 'deposit_all_matching', impl=lambda predicate: result(predicate('Weapon', 43)))
@@ -231,6 +232,7 @@ def native_adapter():
     expect(run_wait(port.unequip(43))).to_be(True)
     expect(run_wait(port.unequip(43))).to_be(True)
     expect(run_wait(port.withdraw(43, 1))).to_be(True)
+    spy_on(recovery.bank, 'is_open', impl=lambda: False)
     wearable.ops = []
     expect(run_wait(port.equip(43))).to_be(False)
     wearable.ops = ['Wear']

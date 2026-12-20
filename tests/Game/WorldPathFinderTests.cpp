@@ -114,6 +114,19 @@ namespace
     }
 }
 
+TEST_CASE("WorldPathFinder excludes named transports while retaining unrelated crossings", "[WorldPathFinder]")
+{
+    const auto fixture = Fixture{};
+    auto options = NavFindOptions_s{};
+    CHECK(fixture.Find(At(10, 10), At(10, 11, 1), options).ok);
+
+    options.policy.denyTransportNames = {"Staircase"};
+    CHECK_FALSE(fixture.Find(At(10, 10), At(10, 11, 1), options).ok);
+
+    options.policy.denyTransportNames = {"Web"};
+    CHECK(fixture.Find(At(10, 10), At(10, 11, 1), options).ok);
+}
+
 TEST_CASE("Navigation names missing data files and distinguishes an unknown data name", "[Navigation][CompletionCoverage]")
 {
     const auto cache = MakeCache();

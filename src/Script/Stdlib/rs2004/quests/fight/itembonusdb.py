@@ -1,4 +1,4 @@
-"""Generated from rs2b0t 9db30740 src/bot/data/itembonusdb.ts (MIT, see thirdparty/rs2b0t)."""
+"""Generated from rs2b0t 82100324 src/bot/data/itembonusdb.ts (MIT, see thirdparty/rs2b0t)."""
 from rs2004.catalogs.record import Record
 
 _FIELDS = ['obj', 'name', 'stab_attack', 'slash_attack', 'crush_attack', 'magic_attack', 'range_attack', 'stab_defence', 'slash_defence', 'crush_defence', 'magic_defence', 'range_defence', 'strength', 'prayer', 'attack_rate']
@@ -464,10 +464,12 @@ _ROWS = {
     3202: ('rune_halberd', 'Rune halberd', 48, 67, 0, -4, 0, -1, 4, 5, 0, 0, 68, 0, 7),
     3204: ('dragon_halberd', 'Dragon halberd', 70, 95, 0, -4, 0, -1, 4, 5, 0, 0, 89, 0, 7),
     3327: ('snelm_round_swamp', 'Myre snelm', 0, 0, 0, -3, -1, 7, 8, 6, -1, 7, 0, 0, None),
+    3329: ('snelm_round_red+black', "Blood'n'tar snelm", 0, 0, 0, -3, -1, 7, 8, 6, -1, 7, 0, 0, None),
     3331: ('snelm_round_yellow', 'Ochre snelm', 0, 0, 0, -3, -1, 7, 8, 6, -1, 7, 0, 0, None),
     3333: ('snelm_round_blue', 'Bruise blue snelm', 0, 0, 0, -3, -1, 7, 8, 6, -1, 7, 0, 0, None),
     3335: ('snelm_round_orange', 'Broken bark snelm', 0, 0, 0, -3, -1, 7, 8, 6, -1, 7, 0, 0, None),
     3337: ('snelm_point_swamp', 'Myre snelm', 0, 0, 0, -3, -1, 7, 8, 6, -1, 7, 0, 0, None),
+    3339: ('snelm_point_red+black', "Blood'n'tar snelm", 0, 0, 0, -3, -1, 7, 8, 6, -1, 7, 0, 0, None),
     3341: ('snelm_point_yellow', 'Ochre snelm', 0, 0, 0, -3, -1, 7, 8, 6, -1, 7, 0, 0, None),
     3343: ('snelm_point_blue', 'Bruise blue snelm', 0, 0, 0, -3, -1, 7, 8, 6, -1, 7, 0, 0, None),
     3385: ('splitbark_helm', 'Splitbark helm', 0, 0, 0, 2, -2, 10, 9, 11, 3, 0, 0, 0, None),

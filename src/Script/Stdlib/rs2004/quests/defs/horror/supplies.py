@@ -2,6 +2,8 @@
 
 import math
 from rs2004.quests.engine.types import quest_step
+from rs2004.quests.engine.quest_steps import prepare_item
+from rs2004.quests.defs.horror.food import BOSS_FOOD, is_boss_food
 from rs2004 import execution
 from rs2004.catalogs.loadout import weapon_of
 from rs2004.catalogs.record import Record
@@ -15,6 +17,8 @@ from rs2004.quests.defs.horror.areas import ARCHERY_SHOP, GENERAL_SHOP, HD_ID, H
 from rs2004.quests.defs.horror.prayer import MAX_FIGHT_DOSES, count_doses, dose_draw, doses_for, fight_prayer_need
 from rs2004.quests.exec.prompts import use_on_loc
 from rs2004.quests.food import quest_food
+from rs2004.quests.pickaxe import quest_pickaxe
+from rs2004.catalogs.tables import item_db
 from rs2004.quests.gear import quest_loadout
 from rs2004.quests.prayer import PRAYER_POTION_IDS
 from rs2004.quests.weapons import banked_pickaxe, live_best_weapon
@@ -97,6 +101,9 @@ def food_want(snap, stage):
     name = (quest_food.name.strip() if quest_food.name is not None else None)
     if not name:
         return None
+    present = ([item.name for item in BOSS_FOOD if snap.inv.get(item.name.lower(), 0) > 0] or [None])[0]
+    stocked = ([item.name for item in BOSS_FOOD if banked_id(snap, item.id) > 0] or [None])[0]
+    name = present or (name if snap.inv.get(name.lower(), 0) > 0 else None) or stocked or (name if is_boss_food(name) else 'Lobster')
     full = stage >= 2
     _v4 = snap.inv.get(name.lower())
     return Record({
@@ -176,10 +183,10 @@ def nails(snap):
         if from_steel:
             return from_steel
         # Prefer the best owned pickaxe; the ground-spawn fallback is bronze.
-        pick = banked_pickaxe(snap.bank_ids, (snap.attack if snap.attack is not None else 0))
-        if pick and not any([held_id(snap, p.id) > 0 or (snap.worn_ids is not None and p.id in snap.worn_ids) for p in PICKAXES]):
+        pick = quest_pickaxe(snap)
+        if pick and not pick.carried:
             return withdraw([{'name': pick.name, 'qty': 1, 'id': pick.id}])
-    return Record({'kind': 'custom', 'name': f'smith {need} nails', 'run': lambda log: smith_nails(need, log)})
+    return Record({'kind': 'custom', 'name': f'smith {need} nails', 'run': lambda log: smith_nails(need, log, snap)})
 
 
 # Why: both the Range and the Furnace are `forceapproach=east`, which rotates with placement: the Yanille range is angle 0 so east is east, the Ardougne furnace angle 2 so its "east" is west.
@@ -271,22 +278,32 @@ def swamp_tar(snap):
 
 # Why: split out of {@link dungeonKit} because with nav teleports on it's worth a Varrock counter before the 10-bar barcrawl, and a hop is only planned when the live pack can pay for it.
 # Why: law isn't in {@link kit}, which runs every decide tick: `smithNails` banks the pack for ore and law isn't on its keep-list, so a per-tick top-up and the nails leg would deposit each other's work forever.
+def banked_runes(snap, id, name, qty):
+    step = from_bank(snap, id, name, qty)
+    if step is None or step.kind != 'withdraw':
+        return step
+    configured = (quest_food.name or '').strip().lower()
+    food = ([item for item in item_db() if item.name.lower() == configured and item.consumable == 'eat'] or [None])[0]
+    if food is None:
+        return step
+    for item in step.items:
+        item['stackable'] = True
+    step.room = Record({'caps': [{'id': food.id, 'qty': FOOD_TARGET}]})
+    return step
+
+
 def rune_kit(snap, teleports=None):
-    """The rune kit, law from the bank, the elements from Aubury."""
     if teleports is None:
         teleports = traversal.teleports_enabled()
     if teleports and held_id(snap, HD_ID.LAW_RUNE) < LAW_LOW:
-        # Why: `bankIds` is blank until a booth has been opened, so an unread bank can't be called empty or the toggle does nothing.
-        if not snap.bank_known:
-            return scan_bank
-        banked = banked_id(snap, HD_ID.LAW_RUNE)
-        if banked > 0:
-            return withdraw([{'name': HD_ITEM.LAW_RUNE, 'qty': min(LAW_RUNES, banked), 'id': HD_ID.LAW_RUNE}])
-    for rune in RUNES:
-        # Half is the top-up mark: buying the last 100 after every splash would walk the bot back to Varrock mid-quest.
+        law = banked_runes(snap, HD_ID.LAW_RUNE, HD_ITEM.LAW_RUNE, LAW_RUNES)
+        if law:
+            return law
+    runes = RUNES + ([Record({'id': 558, 'name': 'Mind rune', 'qty': 300})] if snap.magic is not None and snap.magic < 35 else [])
+    for rune in runes:
         if held_id(snap, rune.id) < rune.qty / 2:
-            _v9 = from_bank(snap, rune.id, rune.name, rune.qty)
-            return (_v9 if _v9 is not None else buy(rune.name, rune.qty - held_id(snap, rune.id), RUNE_SHOP, 20000))
+            banked = banked_runes(snap, rune.id, rune.name, rune.qty)
+            return banked if banked is not None else buy(rune.name, rune.qty - held_id(snap, rune.id), RUNE_SHOP, 20000)
     return None
 
 
@@ -318,9 +335,6 @@ def dungeon_kit(snap, need_light):
     runes = rune_kit(snap)
     if runes:
         return runes
-    melee = melee_weapon(snap)
-    if melee:
-        return melee
     potions = prayer_potions(snap)
     if potions:
         return potions
@@ -339,7 +353,10 @@ def prayer_kit(snap, junior_first, prayer_level=None):
     if snap.prayer is None:
         return None
     need = fight_prayer_need((snap.magic if snap.magic is not None else 0), prayer_level, junior_first)
-    want = doses_for(need, snap.prayer, prayer_level)
+    if not need:
+        return None
+    mother = fight_prayer_need(snap.magic or 0, prayer_level, False)
+    want = doses_for(prayer_level, snap.prayer, prayer_level) + doses_for(need - mother, 0, prayer_level) + doses_for(mother, prayer_level, prayer_level)
     short = want - count_doses(snap.inv_ids)
     if short <= 0:
         return None
@@ -350,7 +367,7 @@ def prayer_kit(snap, junior_first, prayer_level=None):
     draw = dose_draw(short, (snap.bank_ids if snap.bank_ids is not None else {}))
     if draw.missing > 0:
         # Why: nothing sells prayer potions, so a bank short of them is a park, not a shop trip.
-        return quest_step('wait', reason=f'{draw.missing} prayer potion doses short for the cavern fights ({need} points asked, {snap.prayer} on the bar)')
+        return prepare_item('Prayer potion(3)', held_id(snap, 139) + banked_id(snap, 139) + math.ceil(draw.missing / 3))
     return withdraw(draw.lines)
 
 

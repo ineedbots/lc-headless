@@ -5,7 +5,7 @@ from bots.account_leveler.record import Record
 __all__ = ['uses_activity_cooldown', 'LevelerSession']
 
 def uses_activity_cooldown(plan):
-    return plan.combat == True or not not plan.quest or plan.script in ['RangingGuild', 'BankedClue', 'MarketSeller', 'HardClueAccess', 'ReclaimLawTalisman'] or plan.output is not None and plan.script == 'PotionMaker'
+    return plan.combat == True or not not plan.quest or plan.script in ['RangingGuild', 'BankedClue', 'MarketSeller', 'HardClueAccess', 'ReclaimLawTalisman', 'RoguesPurse'] or plan.output is not None and plan.script == 'PotionMaker'
 
 
 class LevelerSession:
@@ -19,20 +19,26 @@ class LevelerSession:
         self.memory = memory
         self._failures = Record({})
 
-    def start(self, plan, now, random):
+    def start(self, plan, now, random=None):
         self.plan = plan
         self.memory.objective = plan.objective
         self.memory.attempted[plan.objective] = now
-        self.remaining_ms = (10 + min(1, max(0, random())) * 10) * 60000
+        self.remaining_ms = 10 * 60 * 60000
         self._progress_at = now
         self._progress = ''
         self._sampled_at = None
 
+    def reset_progress(self, now):
+        self._progress_at = now
+        self._progress = ''
+
     def observe(self, signature, now):
         if signature == self._progress:
-            return
+            return False
+        changed = self._progress != ''
         self._progress = signature
         self._progress_at = now
+        return changed
 
     def stalled(self, now):
         return now - self._progress_at > 180000

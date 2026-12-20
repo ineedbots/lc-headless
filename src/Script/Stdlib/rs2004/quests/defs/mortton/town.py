@@ -1,5 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/mortton/town.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.catalogs.item_name import item_name
+
 from rs2004.reach import find_scene_target
 from rs2004.quests.exec.primitives import after_dialogue_action
 import _core
@@ -372,7 +374,7 @@ def drop_down(wants, log):
             before = inventory.count_by_id(want.id)
             item = ([i for i in inventory.items() if i.id == want.id] or [None])[0]
             if not item or not (item.interact('Drop')):
-                log(f'item {want.id} would not drop')
+                log(f'{item_name(want.id)} would not drop')
                 return False
             _w24 = yield from execution.delay_until(lambda: inventory.count_by_id(want.id) < before, 5000)
             if not (_w24):

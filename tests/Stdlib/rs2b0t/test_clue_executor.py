@@ -8,6 +8,30 @@ from rs2004 import execution
 from rs2004.clues.data import CLUE_DB, KILL_ANCHORS
 from rs2004.clues.executor import ClueExecutor
 
+
+def bounded_abandonment_reports():
+    import json
+    scene = Scene(Tile(3200, 3200, 0))
+    executor = ClueExecutor()
+    executor.trace.begin(2677, 'Easy clue')
+    for index in range(80):
+        executor.trace.note(str(index) + 'x' * 500)
+    executor.session_legs = 3
+    executor._dump_failure('no progress', scene.log)
+    events = [line[len('clue_incident '):] for line in scene.lines if line.startswith('clue_incident ')]
+    expect(len(events)).to_be(1)
+    event = json.loads(events[0])
+    expect(event['clue_id']).to_be(2677)
+    expect(event['evidence']['legs_solved']).to_be(3)
+    expect(len(event['evidence']['trace'])).to_be(60)
+    expect(all([len(line['m']) <= 400 for line in event['evidence']['trace']])).to_be(True)
+    executor._end('abandon', scene.log, 'intentional retry', False)
+    expect(len([line for line in scene.lines if line.startswith('clue_incident ')])).to_be(1)
+    expect(scene.logged('intentional retry')).to_be(True)
+
+
+test('clue abandonment reports retain bounded evidence and can suppress retry incidents without losing the trace', bounded_abandonment_reports)
+
 CHALLENGE_CLUE = 2853
 ANSWER = 5096
 RIDDLE_CLUE = 2831

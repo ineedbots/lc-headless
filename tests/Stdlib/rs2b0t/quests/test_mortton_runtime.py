@@ -1,3 +1,4 @@
+from rs2004.catalogs.item_name import item_name
 """Shades of Mort'ton's legs against spied facades: the villagers and their serum, the diary, the herbs and the
 vials, Razmire's counters, the Varrock burn, the temple rebuild and the sacred flame, the pyre, the shades, and the
 journal reader, each through its success and its failures."""
@@ -421,7 +422,7 @@ def drops_down():
     expect(place.pack).to_equal([])
     place.hold(SM_ID.REMAINS, interact=lambda op: False)
     expect(run_wait(town.drop_down([Record({'id': SM_ID.REMAINS, 'keep': 0})], place.log))).to_be(False)
-    expect(place.logged(f'item {SM_ID.REMAINS} would not drop')).to_be(True)
+    expect(place.logged(f'{item_name(SM_ID.REMAINS)} would not drop')).to_be(True)
     place.pack[0]._fields['interact'] = lambda op: True
     expect(run_wait(town.drop_down([Record({'id': SM_ID.REMAINS, 'keep': 0})], place.log))).to_be(False)
 

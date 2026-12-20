@@ -209,3 +209,16 @@ def _fn18():
 
 
 describe('parseHeroQuestJournal — items and completion', _fn18)
+
+
+
+def completed_handoffs():
+    from rs2004.quests.defs.heroquest.journal import journal_gang
+    expect(journal_gang(HERO_STAGE.PHOENIX_CHARLIE)).to_be('phoenix')
+    expect(journal_gang(HERO_STAGE.BLACKARM_LOOTED)).to_be('blackarm')
+    expect(journal_gang(HERO_STAGE.STARTED)).to_be(None)
+    expect(parse_hero_quest_journal("I gave Scarface Pete's candlestick to Katrine").stage).to_be(HERO_STAGE.BLACKARM_ARMBAND)
+    expect(parse_hero_quest_journal('A rival gang member collected a candlestick for me').stage).to_be(HERO_STAGE.PHOENIX_KILLED_GRIP)
+
+
+test('journal handoff text identifies the active gang and completed trades', completed_handoffs)

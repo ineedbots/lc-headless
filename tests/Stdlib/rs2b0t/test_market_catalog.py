@@ -273,3 +273,17 @@ def _fn44():
 
 describe('clientName', _fn44)
 
+
+def noted_display_labels():
+    expect(display_name(CAT, 441)).to_be('Iron ore (noted)')
+    cat = build_catalog([
+        rec(1751, 'Dragonhide'),
+        rec(1752, 'Dragonhide', {'certlink': 1751, 'certtemplate': 799}),
+    ])
+    expect(display_name(cat, 1752)).to_be('Blue dragonhide (noted)')
+    expect(display_name(cat, 999999, 'Observed item')).to_be('Observed item')
+    expect(display_name(cat, 999999)).to_be('item 999999')
+
+
+test('market labels preserve aliases on notes and use observed names for unknown items', noted_display_labels)
+

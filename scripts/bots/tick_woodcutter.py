@@ -126,6 +126,13 @@ class TickWoodcutter(LoopingBot):
             return
         if chat_dialog.is_open() or reader.modals().main != -1:
             return
+        if self.bank_mode and inventory.is_full():
+            if self.stand is None:
+                self.request_finish('No bank available')
+                return
+            self.status = 'Banking'
+            yield from kit.restock(self)
+            return
         carrier = kit.carrier(self.active)
         if carrier is None or not kit.has_axe() or not inventory.contains('Knife'):
             self.status = 'Provisioning'

@@ -190,10 +190,7 @@ def _fold(cat, items, coin_id):
             coins += units
             continue
         id = unnoted_id(cat, item.id)
-        if id in cat.by_id:
-            name = display_name(cat, id)
-        else:
-            name = item.name if item.name is not None else f'item {id}'
+        name = display_name(cat, id, item.name)
         if id in goods:
             goods[id]['count'] += units
         else:

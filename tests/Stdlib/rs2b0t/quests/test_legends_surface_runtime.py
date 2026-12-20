@@ -18,10 +18,10 @@ def answer(value):
 def totem_axe_and_healing():
     scene = Scene(LQ_TILE.GOLD_ROCKS)
     tree = spy_on(totem, 'tree_at', returns=None)
-    spy_on(totem, 'use_on_loc', impl=answer(False))
-    expect(run_wait(totem.axe_on(1, 'Tree', scene.at, 2, scene.log))).to_be(False)
+    expect(run_wait(totem.use_on_tree(1, 2, scene.at))).to_be(False)
+    scene.item(1, 'Axe')
     tree.mock_return_value(Fake())
-    expect(run_wait(totem.axe_on(1, 'Tree', scene.at, 2, scene.log))).to_be(True)
+    expect(run_wait(totem.use_on_tree(1, 2, scene.at))).to_be(True)
     spy_on(combat, 'hurt', returns=True)
     scene.item(379, 'Lobster', actions=['Eat'])
     plan = Fake(done=lambda: False, ms=1000)
@@ -393,32 +393,74 @@ def totem_growth():
     expect(run_wait(totem.grow_totem_pole(scene.log))).to_be(False)
     scene.item(LQ_ID.GOLD_BOWL_BLESSED_PURE, 'Water')
     soil = totem.nearest_of(totem.FERTILE_SOILS)
-    use = spy_on(totem, 'use_on_loc', impl=answer(False))
     expect(run_wait(totem.grow_totem_pole(scene.log))).to_be(False)
-    scene.loc('Sapling', id=LQ_LOC_ID.YOMMI_SAPLING, tile=soil)
-    expect(run_wait(totem.grow_totem_pole(scene.log))).to_be(False)
-    scene.locs = []
-    scene.loc('Adult', id=LQ_LOC_ID.YOMMI_ADULT, tile=soil)
-    axe = spy_on(totem, 'axe_on', impl=answer(False))
-    expect(run_wait(totem.grow_totem_pole(scene.log))).to_be(False)
-    cuts = []
+    stages = [LQ_LOC_ID.FERTILE_SOIL, LQ_LOC_ID.YOMMI_SAPLING, LQ_LOC_ID.YOMMI_ADULT,
+              LQ_LOC_ID.YOMMI_FELLED, LQ_LOC_ID.YOMMI_TRIMMED, LQ_LOC_ID.YOMMI_TOTEM]
+    changes = []
 
-    def cut(id, name, near, next_, log):
-        cuts.append(id)
-        if next_ == LQ_LOC_ID.YOMMI_TOTEM:
-            scene.loc('Totem', id=next_, tile=soil, effect=give(scene, LQ_ID.TOTEM_POLE))
+    def advance(target):
+        changes.append(target.id)
+        next_id = stages[stages.index(target.id) + 1]
+        scene.locs = []
+        scene.loc('Yommi', id=next_id, tile=soil, effect=give(scene, LQ_ID.TOTEM_POLE))
         return True
-        yield
 
-    axe.mock_implementation(cut)
+    for item in scene.pack:
+        item._fields['use_on'] = advance
+    scene.loc('Fertile soil', id=LQ_LOC_ID.FERTILE_SOIL, tile=soil)
     expect(run_wait(totem.grow_totem_pole(scene.log))).to_be(True)
-    expect(len(cuts)).to_be(3)
+    expect(changes).to_equal(stages[:-1])
     expect(run_wait(totem.grow_totem_pole(scene.log))).to_be(True)
     scene.at = None
     expect(totem.nearest_of(totem.FERTILE_SOILS)).to_equal(totem.FERTILE_SOILS[0])
 
 
 test('Yommi growth requires water and a rune axe then fells, trims, carves and lifts the pole', totem_growth)
+
+
+def yommi_failure_acknowledgements(mode):
+    scene = Scene(LQ_TILE.MAP_WEST)
+    spy_on(totem, 'enter_jungle', impl=answer(True))
+    spy_on(execution, 'delay_until', impl=lambda predicate, *args: answer(predicate())())
+    state = Fake(attempts=0)
+    spy_on(totem, 'modal_text', lambda: 'withers and dies' if mode == 'wither' and state.attempts else '')
+    for item_id in [LQ_ID.RUNE_AXE, LQ_ID.GOLD_BOWL_BLESSED_PURE, LQ_ID.YOMMI_SEEDS_GERM]:
+        scene.item(item_id, 'Yommi kit')
+    soil = totem.nearest_of(totem.FERTILE_SOILS)
+    stages = [LQ_LOC_ID.FERTILE_SOIL, LQ_LOC_ID.YOMMI_SAPLING, LQ_LOC_ID.YOMMI_ADULT,
+              LQ_LOC_ID.YOMMI_FELLED, LQ_LOC_ID.YOMMI_TRIMMED, LQ_LOC_ID.YOMMI_TOTEM]
+    def advance(target):
+        state.attempts += 1
+        if mode == 'wither':
+            scene.take(LQ_ID.YOMMI_SEEDS_GERM)
+            return True
+        if mode == 'timeout' or mode == 'stuck' and target.id == LQ_LOC_ID.YOMMI_SAPLING:
+            return True
+        next_id = stages[stages.index(target.id) + 1]
+        scene.locs = []
+        scene.loc('Yommi', id=next_id, tile=soil, effect=lambda op: False)
+        return True
+    for item in scene.pack:
+        item._fields['use_on'] = advance
+    scene.loc('Fertile soil', id=LQ_LOC_ID.FERTILE_SOIL, tile=soil)
+    expect(run_wait(totem.grow_totem_pole(scene.log))).to_be(False)
+    reason = {'wither': 'withered', 'timeout': 'neither a sapling', 'stuck': 'did not change', 'lift': 'would not lift'}[mode]
+    expect(scene.logged(reason)).to_be(True)
+
+
+test_each(['wither', 'timeout', 'stuck', 'lift'])('Yommi %s failure preserves a bounded retry and refuses false completion', yommi_failure_acknowledgements)
+
+
+def missing_fertile_soil():
+    scene = Scene(LQ_TILE.MAP_WEST)
+    scene.at = None
+    expect(run_wait(totem.find_soil(scene.log))).to_be_null()
+    scene.at = LQ_TILE.MAP_WEST
+    scene.walk_ok = False
+    expect(run_wait(totem.find_soil(scene.log))).to_be_null()
+
+
+test('Yommi soil search rejects an unplaced player and exhausts only its listed inaccessible patches', missing_fertile_soil)
 
 
 def evil_totem_and_seeds():

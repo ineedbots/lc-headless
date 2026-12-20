@@ -86,6 +86,7 @@ class AIOQuester(TaskBot):
     loop_delay = 600
 
     def on_start(self):
+        self._food_choice = None
         from rs2004.quests.defs.dragonslayer.supplies import DragonSupplies
         self.previous_wilderness_planks = DragonSupplies.wilderness_planks
         DragonSupplies.wilderness_planks = self.settings.bool('gather_wilderness_planks', True)
@@ -144,9 +145,16 @@ class AIOQuester(TaskBot):
         self.engine = QuestEngine(self)
         self.partner_coordinator = PartnerCoordinator(str(_core.step_time()) + ':' + str(time.time()) + ':' + (game.my_name() or ''), {'blackarmgang': arrav_config.partner, 'hero': hero_config.partner}, _core.step_time())
         self.refresh_partners()
+        from bots.aioquester.tamayu_market import TamayuSpearMarket
+        from rs2004.quests.defs.tbwt import tamayu_market
+        self.tamayu_market = TamayuSpearMarket(self.log)
+        tamayu_market.offer = self.tamayu_market.offer
         self.add(ContinueDialog(), EatFood(self), self.engine)
 
     def on_stop(self, reason):
+        from rs2004.quests.defs.tbwt import tamayu_market
+        tamayu_market.offer = None
+        self._food_choice = None
         self.partnership_paused = True
         self.last_partner_update = -1000
         self.refresh_partners()
@@ -167,7 +175,7 @@ class AIOQuester(TaskBot):
     def heard(self, e):
         text = (e.text or '').lower()
         if 'oh dear' in text and 'you are dead' in text:
-            self.died = True
+            self.died = Record({'preparation_step': self.preparation.status or self.step_desc}) if self.preparation is not None else True
             self.deaths += 1
             if self.preparation is not None:
                 self.preparation.interrupt('player died')
@@ -183,8 +191,23 @@ class AIOQuester(TaskBot):
     def food_item(self):
         configured = self.settings.str('food', FALLBACK_FOOD)
         module = def_by_id(self.running_id) if self.running_id else None
-        request = quest_food_request(module, configured) if module else None
-        return request.item if request else configured
+        if not module:
+            return configured
+        engine = getattr(self, 'engine', None)
+        bank = engine.bank_stock if engine else None
+        previous = getattr(self, '_food_choice', None)
+        if previous and previous.quest == module.record.id and previous.configured == configured and previous.bank is bank:
+            return previous.item
+        stock = {name: count for name, count in (bank or {}).items()}
+        for item in inventory.items():
+            if item.name and not item.noted:
+                name = item.name.lower()
+                stock[name] = stock.get(name, 0) + item.count
+        request = quest_food_request(module, configured, stock)
+        item = request.item if request else configured
+        self._food_choice = Record({'quest': module.record.id, 'configured': configured, 'item': item})
+        self._food_choice.bank = bank
+        return item
 
     def verbose(self):
         return self.settings.bool('verbose', True)
@@ -290,6 +313,13 @@ class AIOQuester(TaskBot):
 
     def automatic_recovery(self):
         return True
+
+    def restart_pending(self):
+        return self.restart_requested
+
+    def report_quest(self, event):
+        """Keep structured, bounded failure evidence in the account's normal log."""
+        self.log('quest_incident ' + json.dumps({key: getattr(event, key) for key in event.keys()}))
 
     def consume_restart(self):
         requested = self.restart_requested

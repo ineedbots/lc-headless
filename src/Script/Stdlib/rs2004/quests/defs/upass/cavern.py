@@ -1,6 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/upass/cavern.ts (MIT, see thirdparty/rs2b0t)."""
 
 from rs2004.reach import find_scene_target
+from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.dialogue import chat_dialog, modals
 from rs2004.entities import npcs
@@ -53,23 +54,28 @@ def descend_to_dwarves(log):
     return _result5
 
 
-def ascend_from_dwarves(log):
-    """Back up the tunnel to the level-1 platforms."""
-    _w6 = yield from walk_to(UP_TILE.TUNNEL_FROM_DWARVES, 3, log)
-    if not (_w6):
-        return False
-    yield from settle_scene()
-    tunnel = loc_by_id(UP_LOC.TUNNEL_UP, None, 8)
-    op = ((tunnel.actions() if tunnel is not None else None) or [None])[0]
-    if not tunnel or not op or not (tunnel.interact(op)):
-        log('no wall tunnel up out of the dwarves cave')
-        return False
-    _result7 = yield from drive_until(lambda: (((game.tile().level if game.tile() is not None else None) if (game.tile().level if game.tile() is not None else None) is not None else 0)) == 1, [], log, 15000)
-    return _result7
+from rs2004.quests.defs.upass.pass_ import ascend_from_dwarves
 
 
 def ask_nilhoof(log):
     return talk_to(UP_NPC.NILHOOF, 'Nilhoof', UP_TILE.NILHOOF, [], log)
+
+
+def reclaim_doll(log):
+    if held_id(UP_ITEM.DOLL.id) > 0:
+        return True
+    if inventory.is_full():
+        vial = ([item for item in inventory.items() if item.name == 'Vial'] or [None])[0]
+        food = ([item for item in inventory.items() if 'Eat' in item.actions()] or [None])[0]
+        freed = vial.interact('Drop') if vial else (food.interact('Eat') if food else False)
+        if not freed:
+            log('need one free slot to reclaim the doll from Nilhoof')
+            return False
+        changed = yield from execution.delay_until(lambda: inventory.free() > 0, 3000)
+        if not changed:
+            return False
+    yield from ask_nilhoof(log)
+    return held_id(UP_ITEM.DOLL.id) > 0
 
 
 def ask_klank(log):

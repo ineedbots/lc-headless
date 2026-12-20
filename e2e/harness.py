@@ -116,11 +116,20 @@ def prepare(args, suite):
     print(f'Prepared {run_dir}\nAccounts: {", ".join(manifest["accounts"].values())}\nNext: {sys.argv[0]} seed --run-dir {run_dir}')
 
 
+def log_result(line, marker):
+    payload = line.split(marker, 1)[1].lstrip()
+    row, end = json.JSONDecoder().raw_decode(payload)
+    suffix = payload[end:].strip()
+    if suffix and not re.fullmatch(r'\[[^\[\]\r\n]+:\d+\]', suffix):
+        raise ValueError('Unexpected text after ' + marker.strip() + ' result.')
+    return row
+
+
 def results(text, marker, expected):
     found = {}
     for line in text.splitlines():
         if marker in line:
-            row = json.loads(line.split(marker, 1)[1])
+            row = log_result(line, marker)
             found[row['case']] = row
     for case, name in expected.items():
         row = found.get(case)

@@ -274,6 +274,9 @@ def fill_bowl_from_pool(log):
     """Syphon the jungle pool into the blessed bowl."""
     if held_id(LQ_ID.GOLD_BOWL_BLESSED_PURE) > 0:
         return True
+    entered = yield from enter_jungle(log)
+    if not entered:
+        return False
     _w18 = yield from cut_reed(log)
     if not (_w18):
         return False
@@ -296,7 +299,7 @@ def find_pool_dried(log):
 
 
 # Why: Use the west wall from its own tile; a nearby diagonal section crosses on the wrong axis.
-def enter_octagram(log):
+def enter_octagram(log, entry='water'):
     """Douse the flames with pure water and step into the octagram."""
     if in_octagram(game.tile()):
         return True
@@ -311,13 +314,13 @@ def enter_octagram(log):
     if not (_w23):
         return False
     yield from settle_scene()
-    if held_id(LQ_ID.GOLD_BOWL_BLESSED_PURE) > 0:
+    if entry == 'water' and held_id(LQ_ID.GOLD_BOWL_BLESSED_PURE) > 0:
         splashed = yield from use_on_loc(LQ_ID.GOLD_BOWL_BLESSED_PURE, Record({'name': LQ_LOC.FIRE_WALL, 'near': LQ_TILE.FIRE_WALL_WEST, 'within': 2}), [], lambda: in_octagram(game.tile()), log)
         if splashed:
             yield from settle_scene()
             return True
     # Why: Chopping through the dense jungle empties the bowl, so fill it after the last crossing.
-    if held_id(LQ_ID.GOLD_BOWL_BLESSED_PURE) == 0:
+    if entry == 'water' and held_id(LQ_ID.GOLD_BOWL_BLESSED_PURE) == 0:
         log('no pure water in the bowl at the flames — the fill has to be the last thing before the cave, as crossing the band boils it off')
     # Why: After the demon dies, Touch crosses the flames without water; keep the attempt bounded because it cannot work earlier.
     touched = yield from prompt_loc(Record({
@@ -360,15 +363,41 @@ def ask_for_seeds(log):
     """Ask the freed Ungadulu for the 3 Yommi tree seeds."""
     if held_id(LQ_ID.YOMMI_SEEDS) > 0 or held_id(LQ_ID.YOMMI_SEEDS_GERM) > 0:
         return True
-    _w28 = yield from enter_octagram(log)
-    if not (_w28):
+    from rs2004.quests.defs.legends.scene import clear_boxes
+    from rs2004.quests.defs.legends.viyeldi import leave_caves
+    from rs2004.quests.defs.legends.areas import LQ_BANK
+    from rs2004.bank import banking
+    entered = yield from enter_octagram(log, 'touch')
+    if not entered:
         return False
-    status = yield from reach.npc_dialog(LQ_NPC.UNGADULU, LQ_TILE.OCTAGRAM_INSIDE, log=log)
-    if status != 'done':
-        log('Ungadulu never opened a dialogue')
+    walked = yield from traversal.walk_resilient(LQ_TILE.OCTAGRAM_INSIDE, radius=1, log=log)
+    if not walked:
         return False
-    _result29 = yield from drive_until(lambda: held_id(LQ_ID.YOMMI_SEEDS) > 0, SEEDS_PREFER, log, 90000)
-    return _result29
+    shaman = yield from find_scene_target(lambda: npcs.query().name(LQ_NPC.UNGADULU).action('Talk-to').within(12).nearest())
+    if shaman is None or not shaman.interact('Talk-to'):
+        return False
+
+    def received():
+        return held_id(LQ_ID.YOMMI_SEEDS) > 0
+
+    def answered():
+        return received() or 'you already have some yommi tree seeds' in modal_text()
+
+    replied = yield from drive_boxes(answered, 90000, SEEDS_PREFER, log)
+    if not replied:
+        return False
+    yield from clear_boxes()
+    if received():
+        return True
+    log('Ungadulu confirmed existing Yommi seeds. Checking the bank.')
+    left = yield from leave_caves(log)
+    if not left:
+        return False
+    left = yield from leave_jungle(log)
+    if not left:
+        return False
+    result = yield from banking.open(stand=LQ_BANK.SHILO, log=log)
+    return result
 
 
 GERMINATE_ATTEMPTS = 4
@@ -420,3 +449,21 @@ def bowls_held():
         [LQ_ID.GOLD_BOWL_BLESSED_WATER, 'blessed+water'],
     ]
     return ', '.join([row[1] for row in names if held_id(row[0]) > 0]) or 'none'
+
+
+
+def finish_bravery_potion(herb, mixture_id, log):
+    from rs2004.quests.defs.legends.scene import clear_boxes
+    yield from execution.delay_ticks(2)
+    yield from clear_boxes()
+    if held_id(LQ_ID.BRAVERY_POTION) > 0:
+        return True
+    ingredient = ([item for item in inventory.items() if item.id == herb.id] or [None])[0]
+    mixture = ([item for item in inventory.items() if item.id == mixture_id] or [None])[0]
+    if ingredient is None or mixture is None or not ingredient.use_on(mixture):
+        return False
+    made = yield from drive_boxes(lambda: held_id(LQ_ID.BRAVERY_POTION) > 0, 10000, [], log)
+    if not made:
+        return False
+    yield from clear_boxes()
+    return True

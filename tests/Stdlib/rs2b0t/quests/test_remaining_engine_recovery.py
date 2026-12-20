@@ -118,22 +118,18 @@ test('finished-area recovery retries only to its limit and a failed retreat stop
 def bank_detours():
     import rs2004.traversal as travel
     scene, runner, module, snap = world()
-    walked = spy_on(travel.traversal, 'walk_resilient', impl=lambda *args, **kwargs: result(True))
     spy_on(preparation, 'resume_preparation', returns=Record({'keep_ids': [], 'caps': []}))
-    spy_on(engine, 'execute_step', impl=lambda *args: result(True))
+    execute = spy_on(engine, 'execute_step', impl=lambda *args: result(True))
     snap.tile = Tile(3200, 3400, 0)
-    destination = {'tile': {'x': 3185, 'z': 3436, 'level': 0}}
-    spy_on(travel, 'nearest_walkable_bank', returns=destination)
-    spy_on(travel, 'bank_cost_for_navigator', returns=lambda *args: 0)
-    expect(run_wait(runner._prepare_resume(module, 'imp', snap, []))).to_be(True)
+    expect(run_wait(runner._prepare_resume(module, 'imp', snap, []))).to_be(False)
+    expect(len(execute.calls)).to_be(0)
+    expect('imp' in runner._freshened).to_be(False)
+    expect(run_wait(runner._prepare_resume(module, 'imp', snap, [], quest_step('withdraw', items=[], bank=scene.at)))).to_be(True)
     expect('imp' in runner._freshened).to_be(True)
     runner._freshened.clear()
-    spy_on(travel, 'nearest_walkable_bank', returns=None)
+    snap.tile = scene.at
     expect(run_wait(runner._prepare_resume(module, 'imp', snap, []))).to_be(True)
-    expect('imp' in runner._freshened).to_be(False)
-    snap.tile = Tile(2500, 3300, 0)
-    expect(run_wait(runner._prepare_resume(module, 'imp', snap, []))).to_be(False)
-    expect(run_wait(runner._prepare_resume(module, 'imp', snap, [], quest_step('withdraw', items=[], bank=scene.at)))).to_be(True)
+    expect('imp' in runner._freshened).to_be(True)
 
 
-test('resumed inventory uses a reachable mainland bank and avoids remote detours', bank_detours)
+test('resumed inventory only prepares at a nearby bank or during an explicit bank step', bank_detours)

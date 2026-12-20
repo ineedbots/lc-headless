@@ -270,7 +270,7 @@ class CoalTrucks(LoopingBot):
             return
         if result == 'wrong-item':
             self.status = 'wrong item used; stopped'
-            self.request_finish('CoalTrucks: the truck refused the item we used on it')
+            raise RuntimeError('CoalTrucks: the truck refused the item we used on it')
             return
         # The message can beat the pack by a tick, so it waits for the coal to go; 'full' moves none.
         if result == 'all' or result == 'partial':
@@ -319,7 +319,7 @@ class CoalTrucks(LoopingBot):
             self.bank_fails += 1
             if self.bank_fails >= MAX_BANK_FAILS:
                 self.status = 'cannot reach the bank; stopped'
-                self.request_finish('CoalTrucks: could not open the Seers bank')
+                raise RuntimeError('CoalTrucks: could not open the Seers bank')
                 return
             self.log('could not open the bank; will retry')
             return
@@ -343,7 +343,7 @@ class CoalTrucks(LoopingBot):
         from_bank = best_pickaxe(skills.level('mining'), lambda name: bank.count(name) > 0)
         if from_bank is None:
             self.status = 'no pickaxe; stopped'
-            self.request_finish('CoalTrucks: no usable pickaxe held or banked')
+            raise RuntimeError('CoalTrucks: no usable pickaxe held or banked')
             return
         if bank.withdraw(from_bank):
             self.log(f'withdrew a {from_bank}')

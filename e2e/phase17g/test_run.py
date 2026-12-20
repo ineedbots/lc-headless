@@ -63,6 +63,16 @@ class RunTests(unittest.TestCase):
         row = {'case': 'ik', 'name': 'G17testik', 'passed': True}
         self.assertEqual(harness.results('INFO E2E_RESULT ' + json.dumps(row), 'E2E_RESULT ', expected)['ik'], row)
 
+    def test_debug_source_suffix_is_accepted_but_other_trailing_text_is_rejected(self):
+        expected = {'ik': 'g17testik'}
+        row = {'case': 'ik', 'name': 'G17testik', 'passed': True}
+        for marker in ['E2E_SEEDED ', 'E2E_RESULT ']:
+            line = 'INFO ' + marker + json.dumps(row)
+            self.assertEqual(harness.results(line + ' [ScriptVm.cpp:433]', marker, expected)['ik'], row)
+            for suffix in [' garbage', ' {}', ' [invalid]']:
+                with self.assertRaises(ValueError):
+                    harness.results(line + suffix, marker, expected)
+
     def test_repeated_seeding_and_unprepared_runs_never_launch_a_client(self):
         run_dir = self.folder / 'run'
         run_dir.mkdir()

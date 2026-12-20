@@ -29,14 +29,14 @@ class Reset:
         yield from ()
         return self.prepare_ok
 
-    def restore(self, log):
+    def restore(self, log, read_bank=None):
         self.calls.append('restore')
         if self.restore_ok:
             self.pending = False
         yield from ()
         return self.restore_ok
 
-    def tick(self, module, snap, log):
+    def tick(self, module, snap, log, read_bank=None):
         prepared = yield from self.prepare(module, snap, log)
         if not prepared:
             return False
@@ -337,7 +337,7 @@ def recovery_interruptions():
     expect(runner.running_id).to_be(None)
     expect(host.notes).to_contain('started')
     runner._begin_recovery('cook', 'stalled')
-    def throws(module, snap, log):
+    def throws(module, snap, log, read_bank=None):
         raise RuntimeError('bank unavailable')
         yield
     spy_on(reset, 'tick', impl=throws)

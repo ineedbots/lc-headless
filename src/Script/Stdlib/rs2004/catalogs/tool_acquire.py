@@ -77,14 +77,7 @@ GERRANT_ONLY_FISHING = ['feather', 'fly fishing rod']
 VARROCK_ANVIL_STAND = Tile(3188, 3425, 0)
 VARROCK_ANVIL_BANK = Tile(3185, 3440, 0)
 
-PICKAXE_SHOP_COSTS = {
-    'Bronze pickaxe': 1,
-    'Iron pickaxe': 140,
-    'Steel pickaxe': 500,
-    'Mithril pickaxe': 1300,
-    'Adamant pickaxe': 3200,
-    'Rune pickaxe': 32000,
-}
+PICKAXE_SHOP_COSTS = {pickaxe.name: pickaxe.cost for pickaxe in reversed(PICKAXES)}
 AXE_SHOP_COSTS = {
     'Bronze axe': 16,
     'Iron axe': 56,

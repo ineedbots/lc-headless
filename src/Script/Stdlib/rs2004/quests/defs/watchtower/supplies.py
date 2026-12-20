@@ -1,6 +1,8 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/watchtower/supplies.ts (MIT, see thirdparty/rs2b0t)."""
 
 from rs2004.catalogs.record import Record
+from rs2004.quests.pickaxe import quest_pickaxe
+from rs2004.quests.engine.quest_steps import prepare_item
 from rs2004.geometry import Tile
 from rs2004.quests.defs.watchtower.areas import RELIC_PARTS, WT_ITEM, WT_TILE
 from rs2004.quests.food import quest_food
@@ -86,7 +88,7 @@ def bank_only(snap, item, qty=1):
     in_bank = banked(snap, item.id)
     if in_bank > 0:
         return withdraw_from([{'name': item.name, 'id': item.id, 'qty': min(qty - held(snap, item.id), in_bank)}])
-    return Record({'kind': 'wait', 'reason': f'no {item.name} in the bank — it is a drop-only item'})
+    return prepare_item(item.name, qty)
 
 
 def source_coins(snap, want):
@@ -121,6 +123,11 @@ def source_pestle(snap):
 # Why: Aemad stocks bronze, which is all a max-stats miner needs here.
 def source_pickaxe(snap):
     """Source a pickaxe, or null when one is held."""
+    pick = quest_pickaxe(snap)
+    if pick and pick.carried:
+        return None
+    if pick:
+        return fit_supplies(snap, withdraw_from([{'name': pick.name, 'id': pick.id, 'qty': 1}]))
     return source(snap, WT_ITEM.PICKAXE, 1, ARDOUGNE_ADVENTURER, PICKAXE_PRICE)
 
 
@@ -164,7 +171,7 @@ def source_food(snap, want):
         stocked = snap.bank.get(food.lower(), 0) if snap.bank is not None else 0
         if stocked > 0:
             return Record({'kind': 'withdraw', 'items': [{'name': food, 'qty': min(want - carried, stocked, room)}], 'bank': WT_TILE.YANILLE_BANK})
-    return Record({'kind': 'wait', 'reason': 'no food in the bank for Watch Tower'})
+    return Record({'kind': 'wait', 'reason': 'restock food for the shaman enclave', 'prepare_food': Record({'item': quest_food.name or 'Lobster', 'count': want})})
 
 
 QUEST_ITEMS = [getattr(WT_ITEM, key) for key in WT_ITEM.keys()]
@@ -198,6 +205,8 @@ def quest_kit(snap, food_want):
         return None
     items = []
     for item in phase_items(snap):
+        if (snap.worn_ids is not None and item.id in snap.worn_ids) or item.name.lower() in snap.worn:
+            continue
         missing = 1 - held(snap, item.id)
         if missing > 0 and banked(snap, item.id) > 0:
             items.append({'name': item.name, 'id': item.id, 'qty': missing})

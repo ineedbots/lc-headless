@@ -58,6 +58,19 @@ def names(options=None):
 DRESSED = Record({'worn': KIT, 'inv': [['coins', 500], ['lobster', 6]]})
 
 
+def banked_lubufu_catch():
+    state = snap(Record({'lubufu': TB_LUBUFU.FETCH_KARAMBWANJI,
+                         'worn': KIT, 'inv': [['coins', 500], ['lobster', 6]],
+                         'bank_ids': [[TB_ID.RAW_KARAMBWANJI, 10]], 'free_slots': 14}))
+    step = prepare(state)
+    expect(step.kind).to_be('withdraw')
+    expect(step.items[0]['id']).to_be(TB_ID.RAW_KARAMBWANJI)
+    expect(step.items[0]['qty']).to_be(min(10, TB_LUBUFU.GIVEN_KARAMBWANJI - TB_LUBUFU.FETCH_KARAMBWANJI))
+
+
+test('Lubufu uses the banked catch before sourcing a replacement fishing net', banked_lubufu_catch)
+
+
 def _upstream_fn2():
     _upstream_merged3 = {}
     for _k, _v in (DRESSED._fields if isinstance(DRESSED, Record) else DRESSED).items():
@@ -306,7 +319,7 @@ def _fn35():
     test('arrows fall back down the tiers', _fn39)
 
     def _fn40():
-        step = prepare(snap(Record({'ranged': 20, 'bank': [['Magic shortbow', 1]], 'inv': [['lobster', 6], ['coins', 500]]})))
+        step = prepare(snap(Record({'lubufu': TB_LUBUFU.COMPLETE, 'tiadeche': TB_TIADECHE.REQUEST_MANUAL, 'tamayu': TB_TAMAYU.COMPLETE, 'tinsay': TB_TINSAY.FETCH_SANDWICH, 'ranged': 20, 'bank': [['Magic shortbow', 1]], 'inv': [['lobster', 6], ['coins', 500]]})))
         expect((step.kind if step is not None else None)).to_be('wait')
         expect((step.kind if step is not None else None) == 'wait' and step.reason).to_contain('Ranged 20')
     test('an empty quiver rack parks with a reason naming the level', _fn40)
@@ -529,7 +542,7 @@ def _upstream_fn41():
         _upstream_merged69 = {}
         for _k, _v in (DRESSED._fields if isinstance(DRESSED, Record) else DRESSED).items():
             _upstream_merged69[_k] = _v
-        for _k, _v in {'worn': [], 'inv': list(((DRESSED.inv if DRESSED.inv is not None else []))) + list(carried)}.items():
+        for _k, _v in {'lubufu': TB_LUBUFU.COMPLETE, 'tiadeche': TB_TIADECHE.REQUEST_MANUAL, 'tamayu': TB_TAMAYU.COMPLETE, 'tinsay': TB_TINSAY.FETCH_SANDWICH, 'worn': [], 'inv': list(((DRESSED.inv if DRESSED.inv is not None else []))) + list(carried)}.items():
             _upstream_merged69[_k] = _v
         step = prepare(snap(Record(_upstream_merged69)))
         expect((step.kind if step is not None else None)).to_be('custom')
@@ -564,9 +577,9 @@ def _upstream_fn41():
         for _k, _v in {'inv_ids': shop_bought}.items():
             _upstream_merged75[_k] = _v
         step = prepare(snap(Record(_upstream_merged75)))
-        expect((step.kind if step is not None else None)).to_be('wait')
-        expect((step.kind if step is not None else None) == 'wait' and step.reason).to_contain(TB_NAME.NET)
-    test('a bank with none of it parks with a reason rather than looping', _upstream_fn74)
+        expect((step.kind if step is not None else None)).to_be('buy')
+        expect(step.item).to_be(TB_NAME.NET)
+    test('a missing fishing net is bought from a fishing shop', _upstream_fn74)
 
     def _upstream_fn76():
         _upstream_merged77 = {}

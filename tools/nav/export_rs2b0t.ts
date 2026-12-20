@@ -65,6 +65,8 @@ const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value, (_ke
 
 const edges: unknown[] = [];
 for (const door of allDoorRows()) {
+    // #1440 replaces the Yanille lockpick door with two directed actions.
+    if (door.locId === 2559) continue;
     const [dx, dz] = DOOR_DIR[door.dir];
     const a = { x: door.x, z: door.z, level: door.level };
     const b = { x: door.x + dx, z: door.z + dz, level: door.level };
@@ -74,7 +76,43 @@ for (const door of allDoorRows()) {
     }
 }
 
-for (const edge of activateTransportRows([...allTransportRows(), ...stairs])) {
+// Selective #1440 overlays, so the pinned regeneration baseline remains usable.
+for (const stair of stairs) {
+    if (stair.locId === 1729 && stair.locX === 2620 && stair.locZ === 9562) {
+        stair.from = { x: 2620, z: 9565, level: 0 };
+        stair.kind = 'dungeon';
+    }
+    if (stair.locId === 1728 && stair.locX === 2620 && stair.locZ === 9497) stair.kind = 'dungeon';
+}
+
+const point = (x: number, z: number) => ({ x, z, level: 0 });
+const northBars = point(2599, 9494);
+const southBars = point(2598, 9489);
+const upstream1440: any[] = [
+    { from: point(2464, 4818), to: point(2858, 3378), kind: 'portal', locName: 'Portal', action: 'Use', locId: 2472, locX: 2464, locZ: 4817 },
+    { from: northBars, to: southBars, kind: 'shortcut', locName: 'Monkeybars', action: 'Swing across', locId: 2321, locX: 2598, locZ: 9494,
+        requires: { skills: [{ name: 'agility', level: 57 }] } },
+    { from: southBars, to: northBars, kind: 'shortcut', locName: 'Monkeybars', action: 'Swing across', locId: 2321, locX: 2598, locZ: 9489 },
+    { from: point(2601, 9481), to: point(2601, 9482), kind: 'shortcut', locName: 'Door', action: 'Pick Lock', locId: 2559, locX: 2601, locZ: 9482,
+        requires: { skills: [{ name: 'thieving', level: 82 }], items: [{ name: 'Lockpick', count: 1 }] } },
+    { from: point(2601, 9482), to: point(2601, 9481), kind: 'door', locName: 'Door', action: 'Open', locId: 2559, locX: 2601, locZ: 9482 },
+];
+for (const [x, z, dx, dz] of [[3030, 3852, 1, 0], [3083, 3833, 1, 0], [3115, 3859, 0, 1]]) {
+    for (const direction of [-1, 1]) {
+        upstream1440.push({ from: point(x - dx * direction, z - dz * direction), to: point(x + dx * direction, z + dz * direction),
+            kind: 'door', locName: 'Web', action: 'Slash', locId: 733, locX: x, locZ: z });
+    }
+}
+
+const transportRows = allTransportRows();
+for (const overlay of upstream1440) {
+    const same = (row: any) => row.locId === overlay.locId && row.action === overlay.action
+        && row.from.x === overlay.from.x && row.from.z === overlay.from.z && row.from.level === overlay.from.level
+        && row.to.x === overlay.to.x && row.to.z === overlay.to.z && row.to.level === overlay.to.level;
+    if (!transportRows.some(same)) transportRows.push(overlay);
+}
+
+for (const edge of activateTransportRows([...transportRows, ...stairs])) {
     if (edge.disabledReason || edge.blacklist === true) {
         continue;
     }

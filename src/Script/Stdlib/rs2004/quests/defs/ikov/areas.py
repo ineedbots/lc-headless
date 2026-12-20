@@ -90,7 +90,9 @@ IKOV_NAME = Record({
     'LIMPWURT_ROOT': 'Limpwurt root',
     'LOBSTER': 'Lobster',
 })
-IKOV_FOODS = ['lobster', 'swordfish', 'tuna']
+from rs2004.quests.food import QUEST_RATIONS
+
+IKOV_FOODS = QUEST_RATIONS
 ROOTS_WANTED = 20
 # Why: he has 59 hp, 4 shots in 5 land recoverable and the leg sweeps them mid-fight, so this is a floor one chest circuit clears.
 ARROWS_WANTED = 20

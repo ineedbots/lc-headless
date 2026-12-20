@@ -807,7 +807,7 @@ def missing_shield_bank(state):
     world.worn = []
     world.open = state != 'closed'
     world.bank = []
-    spy_on(bank, 'loaded', returns=state != 'unloaded')
+    spy_on(bank, 'ready', returns=state not in ['unloaded', 'closed'])
     expect(run_wait(supply.withdraw_gear(world.bot, world.site))).to_be(False)
     expect(world.bot.parked).to_be(state == 'missing')
 

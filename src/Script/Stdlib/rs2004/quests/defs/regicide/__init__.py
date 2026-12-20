@@ -5,21 +5,24 @@ from rs2004.catalogs._items import ITEM_DB
 from rs2004.game import skills
 from rs2004.messages import game_messages
 from rs2004.quests.data import quest_record
-from rs2004.quests.defs.regicide.areas import RG_ITEM, RG_MIXES, RG_TILE, carried, count_held, held, regicide_area
+from rs2004.quests.defs.regicide.areas import RG_ITEM, RG_MIXES, RG_TILE, banked, carried, count_held, held, regicide_area
 from rs2004.quests.defs.regicide.bomb import catch_rabbit, cook_rabbit, distil_naphtha, fill_tar, fuse_bomb, grind_quicklime, grind_sulphur, heat_quicklime, mix_bomb, take_barrel, take_pot, take_sulphur, weave_cloth
 from rs2004.quests.defs.regicide.finish import feed_lazy_guard, fire_catapult, meet_arianwyn, report_to_iorwerth, report_to_lathas
-from rs2004.quests.defs.regicide.isafdar import ask_iorwerth, ask_tracker, brief_from_lathas, enter_camp, follow_tracks, kill_soldier, meet_scouts, take_summons
+from rs2004.quests.defs.regicide.isafdar import ask_iorwerth, ask_tracker, brief_from_lathas, enter_camp, follow_tracks, kill_soldier, meet_scouts, take_summons, should_retreat
 from rs2004.quests.defs.regicide.journal import RG_FLAG, RG_STAGE, read_regicide_progress
 from rs2004.quests.defs.regicide.pack import manage_pack
-from rs2004.quests.defs.regicide.pass_ import enter_tirannwn, leave_tirannwn
+from rs2004.quests.defs.regicide.pass_ import bridge_gear_pending, enter_tirannwn, leave_tirannwn
 from rs2004.quests.defs.regicide.pockets import pocket_at
 from rs2004.quests.defs.regicide.spade import recover_spade, recovery_failed as spade_recovery_failed, reset_recovery as reset_spade_recovery
-from rs2004.quests.defs.regicide.supplies import COAL_TARGET, KEEP_IDS, KIT, RETURN_KIT, STILL_FOOD, bow_carried, kit_shortfall, source_coal, source_kit
+from rs2004.quests.defs.regicide.supplies import COAL_TARGET, FOOD_TARGET, KEEP_IDS, KIT, RETURN_KIT, STILL_FOOD, bow_carried, kit_shortfall, source_coal, source_kit
 from rs2004.quests.defs.upass import inside_pass
+from rs2004.quests.defs.upass.areas import upass_area
 from rs2004.quests.defs.upass.supplies import BOW_IDS, draw_gear, melee_carried, wear_gear
 from rs2004.quests.engine.types import QuestModule, has_flag
 from rs2004.quests.engine.trace import format_tile
 from rs2004.quests.prayer import PRAYER_POTION_IDS, potion_step
+from rs2004.quests.food import QUEST_RATIONS, carried_rations, ration_loadout
+from rs2004.quests.pickaxe import quest_pickaxes
 
 __all__ = ['decide', 'regicide']
 
@@ -47,7 +50,7 @@ def outfit(snap, area):
         return None
     junk = any([not (id in KEEP_IDS) for id in (snap.inv_ids if snap.inv_ids is not None else {}).keys()])
     if junk and ((snap.free_slots if snap.free_slots is not None else SLOTS_NEEDED)) < SLOTS_NEEDED:
-        return Record({'kind': 'deposit', 'keep': [RG_ITEM.SHARK.name], 'keep_ids': KEEP_IDS, 'bank': RG_TILE.ARDOUGNE_BANK})
+        return Record({'kind': 'deposit', 'keep': QUEST_RATIONS, 'keep_ids': KEEP_IDS, 'bank': RG_TILE.ARDOUGNE_BANK})
     gear = wear_gear(snap, gear_slots(snap))
     if gear:
         return gear
@@ -69,11 +72,11 @@ FIRE_ARROW_SLOTS = 3
 
 
 # Why: the walk back is planned. `sourceKit` only adds, so a pack that finished the still crosses carrying leftover coal and food with no room for the fire arrow. The leftovers have to be banked on the way past, which a kit list can't say and a plan can.
-def return_run():
+def return_run(snap):
     return (Record({
         'what': 'the walk back through the pass',
         'allow': list(BOW_IDS) + PRAYER_POTION_IDS,
-        'caps': [(Record({'item': supply.item, 'qty': supply.qty})) for supply in [supply for supply in RETURN_KIT if supply.item.id != RG_ITEM.SHORTBOW.id]],
+        'caps': [Record({'item': supply.item, 'qty': supply.qty}) for supply in RETURN_KIT if supply.item.id not in [RG_ITEM.SHORTBOW.id, RG_ITEM.SHARK.id]] + ration_loadout(FOOD_TARGET, lambda item: carried(snap, item) + banked(snap, item)),
         'free_needed': FIRE_ARROW_SLOTS,
     }))
 
@@ -84,7 +87,7 @@ def cross_in(snap):
     kit = (RETURN_KIT if carrying_bomb else KIT)
     # Why: shaped only on the mainland: from inside the pass a bank step aims the walk at Ardougne, the wrong side of every crossing already made.
     if regicide_area(snap.tile) == 'mainland':
-        _v4 = ((manage_pack(snap, return_run()) if carrying_bomb else None))
+        _v4 = ((manage_pack(snap, return_run(snap)) if carrying_bomb else None))
         shaped = (_v4 if _v4 is not None else source_kit(snap, kit))
         if shaped:
             return shaped
@@ -96,7 +99,10 @@ def cross_in(snap):
                 return Record({'kind': 'wait', 'reason': 'no spade in pack or bank; the bounded spawn recovery failed'})
             return custom('recover a spade from the nearest spawn', recover_spade)
         reset_spade_recovery()
-    _v5 = ready_for_tirannwn(snap, kit)
+    area = regicide_area(snap.tile)
+    reached_main_cavern = area in ['voyage', 'pit'] or upass_area(snap.tile) in ['main', 'witch', 'temple', 'dwarves', 'kalrag', 'voyage']
+    required = [supply for supply in kit if supply.item.id != RG_ITEM.SHARK.id] if reached_main_cavern else kit
+    _v5 = ready_for_tirannwn(snap, required)
     return (_v5 if _v5 is not None else custom('walk the Underground Pass to the Well of Voyage', enter_tirannwn, navigation_progress=True))
 
 
@@ -170,11 +176,10 @@ def coal_run(snap):
         RG_ITEM.QUICKLIME_DUST.id,
         RG_ITEM.POT.id,
         RG_ITEM.COOKED_RABBIT.id,
-        RG_ITEM.PICKAXE.id,
         RG_ITEM.PESTLE.id,
         RG_ITEM.COAL.id,
-    ],
-        'caps': [Record({'item': RG_ITEM.SHARK, 'qty': STILL_FOOD})],
+    ] + [pick.id for pick in quest_pickaxes],
+        'caps': ration_loadout(STILL_FOOD, lambda item: carried(snap, item) + banked(snap, item)),
         'free_needed': max(0, COAL_TARGET - carried(snap, RG_ITEM.COAL)),
     }))
 
@@ -214,6 +219,8 @@ def bomb_leg(snap, area):
 
 
 def stage_step(snap, area, stage):
+    if area == 'pass' and bridge_gear_pending():
+        return custom('restore gear after the bridge shot', enter_tirannwn)
     # Finish dressing at the bank as one operation before a packed piece becomes the chosen outfit.
     if area == 'mainland' and stage <= RG_STAGE.SPOKEN_LATHAS:
         prepared = outfit(snap, area)
@@ -298,7 +305,7 @@ def observe(snap, step):
         kit('tinderbox', RG_ITEM.TINDERBOX),
         kit('coal', RG_ITEM.COAL),
         kit('rabbit', RG_ITEM.COOKED_RABBIT),
-        kit('food', RG_ITEM.SHARK),
+        f'food={carried_rations(snap)}',
     ])
     bomb = ' '.join([
         kit('empty', RG_ITEM.BARREL),
@@ -323,6 +330,15 @@ def inside_regicide(t):
     return t is not None and (regicide_area(t) in ('tirannwn', 'voyage', 'pit') or inside_pass(t))
 
 
+def travel_area(tile):
+    area = regicide_area(tile)
+    return upass_area(tile) if area in ['pass', 'mainland'] else area
+
+
+def auto_retaliate(snap):
+    return regicide_area(snap.tile) != 'tirannwn' or snap.stage is None or snap.stage != RG_STAGE.SPOKEN_TRACKER2 or not should_retreat()
+
+
 regicide = QuestModule(**{
     'record': quest_record('regicide'),
     'bank': RG_TILE.ARDOUGNE_BANK,
@@ -330,7 +346,9 @@ regicide = QuestModule(**{
     'pray': Record({'protect': 'melee', 'potions': 2}),
     'read_progress': read_regicide_progress,
     'resume_at': inside_regicide,
-    'sustain': Record({'foods': [RG_ITEM.SHARK.name], 'eat_below_hp': 0.7}),
+    'travel_area': travel_area,
+    'auto_retaliate': auto_retaliate,
+    'sustain': Record({'foods': QUEST_RATIONS, 'eat_below_hp': 0.7}),
     'warn_readiness': lambda: f'Regicide needs Underground Pass complete, Agility 56 and Crafting 10, and burns about {COAL_TARGET} coal at the still.',
     'observe': observe,
     'decide': decide,

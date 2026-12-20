@@ -18,6 +18,10 @@ class WoodcutCycle:
         self.fletches = 0
         self.last_batch = None
         self.gaps = []
+        self.last_xp = -1
+        self.last_gain = -1
+        self.resyncs = 0
+        self.working = False
 
     def observe(self, anim):
         if anim == 1248:
@@ -45,11 +49,22 @@ class WoodcutCycle:
     def step(self, tick, now, gap, age, key, adjacent, anim, xp):
         if tick == self.seen:
             return
-        skipped = self.seen >= 0 and tick != self.seen + 1
+        elapsed = tick - self.seen
+        skipped = self.seen >= 0 and elapsed > 1
+        if xp != self.last_xp or elapsed > 8 or tick < self.seen:
+            self.last_gain = tick
+            self.last_xp = xp
         self.seen = tick
-        if skipped or gap < 200 or gap > 1200 or age > 250:
+        self.working = 867 <= anim <= 879
+        if tick - max(self.last_gain, self.recovery) >= 100:
             self.reset(tick)
-            return
+            self.recovery = tick + 100
+            self.streak = 0
+        if skipped or gap < 200 or gap > 1200 or age > 250:
+            self.resyncs += 1
+            self.reset(tick)
+            if tick >= self.recovery:
+                return
         if key != self.key:
             self.key = key
             self.approach = -100

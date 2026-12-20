@@ -84,11 +84,11 @@ def _fn9(*_args):
 test('firemaking and smelting use supported Seers and Ardougne facilities', _fn9)
 
 def _fn10(*_args):
-    expect(method(snapshot(Record({'thieving': 24})), 'thieving').settings.get('target')).to_be('Farmer')
+    expect(method(snapshot(Record({'thieving': 24})), 'thieving').settings.get('thieve_target')).to_be('Farmer')
     plan = method(snapshot(Record({'thieving': 25})), 'thieving')
-    expect(plan.settings).to_match_object(Record({'target': 'Warrior woman', 'action': 'Pickpocket', 'banking': 'Auto'}))
+    expect(plan.settings).to_match_object(Record({'thieve_target': 'Warrior woman', 'solve_clues': False}))
     expect(plan.travel).to_match_object(Record({'x': 2629, 'z': 3295, 'level': 0}))
-    transit(plan)
+    expect(plan.script).to_be('ArdyThiever')
 test('member thieving advances to verified Ardougne warrior women at 25', _fn10)
 
 def _fn11(*_args):
@@ -100,7 +100,7 @@ def _fn11(*_args):
             s.stock['coins'] = 199
         if change == 'combat':
             s.levels['hitpoints'] = 10
-        for skill in ['woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing', 'thieving']:
+        for skill in ['woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing']:
             plan = method(s, skill)
             _v12 = (plan.travel.x if plan.travel is not None else None)
             expect((_v12 if _v12 is not None else 3200)).to_be_greater_than(2900)
@@ -149,11 +149,16 @@ test('every selected members plan uses installed script settings and preserves r
 def _fn19(*_args):
     for skill in ['agility', 'crafting']:
         s = snapshot()
+        if skill == 'crafting':
+            s.levels['crafting'] = 20
         s.stock['shrimps'] = 0
         plan = method(s, skill)
         expect((plan.travel.x if plan.travel is not None else None)).to_be_less_than(2800)
         expect(([need for need in plan.needs if need.item == 'Coins'] or [None])[0]).to_match_object(Record({'count': 200, 'carry': 200}))
-        expect((([need for need in plan.needs if need.item == plan.food] or [None])[0].carry if ([need for need in plan.needs if need.item == plan.food] or [None])[0] is not None else None)).to_be(12)
+        if skill == 'agility':
+            expect(([need for need in plan.needs if need.item == plan.food] or [None])[0].carry).to_be(12)
+        else:
+            expect(plan.script).to_be('FlaxAIO')
 test('existing members-only agility and flax plans prepare food and boat fares before explicit travel', _fn19)
 
 def _fn20(*_args):

@@ -48,19 +48,23 @@ def open_trade(partner, log):
     deadline = _core.step_time() + MEET_MS
     next_request_at = 0
     waited_for = False
+    seen = False
     while True:
-        action = decide_open_trade(Record({'trade_active': trade.active(), 'partner_near': partner_near(partner), 'now_ms': _core.step_time(), 'deadline_ms': deadline, 'next_request_at_ms': next_request_at}))
+        near = partner_near(partner)
+        seen = seen or near
+        action = decide_open_trade(Record({'trade_active': trade.active(), 'partner_near': near, 'now_ms': _core.step_time(), 'deadline_ms': deadline, 'next_request_at_ms': next_request_at}))
         if action == 'done':
             return True
         if action == 'give-up':
-            log(f'trade with \'{partner}\' never opened within {round(MEET_MS / 1000)}s')
+            why = 'was in range but the trade did not open' if seen else 'was never in trade range'
+            log(f"Trade timed out: '{partner}' {why} within {round(MEET_MS / 1000)}s")
             return False
         if action == 'request':
             if not (trade.request(partner)):
                 log(f'could not open a trade with \'{partner}\'')
                 return False
             next_request_at = _core.step_time() + OPEN_REQUEST_EVERY_MS
-        elif not waited_for and not partner_near(partner):
+        elif not waited_for and not near:
             # Why: the giver leaves as soon as its own item lands, so the taker's partner is en route.
             log(f'waiting for \'{partner}\' to come back into trade range')
             waited_for = True
@@ -98,11 +102,12 @@ def run_handoff(spec):
         log(f'nothing to give: no {name} ({id}) in the pack')
         return False
     # Why: a main modal left over from the last conversation swallows the Trade-with click, and the window then never opens for either side.
-    if reader.modals().main != -1:
+    if not trade.active() and reader.modals().main != -1:
         yield from modals.close()
-    _w1 = yield from traversal.walk_resilient(spec.rendezvous, radius=2, attempts=3, timeout_ms=MEET_MS, log=log)
-    if not (_w1):
-        return False
+    if not trade.active():
+        reached = yield from traversal.walk_resilient(spec.rendezvous, radius=2, attempts=3, timeout_ms=MEET_MS, log=log)
+        if not reached:
+            return False
     # Why: a wait step would park the quest after 15 identical passes, so openTrade owns both the wait for a partner and the clicking.
     _c2 = not trade.active()
     if _c2:

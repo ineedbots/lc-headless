@@ -8,6 +8,38 @@ from bots.firegiant.logic import attack_range_for, east_first_key, leg_for, loot
 import bots.fire_giant as fire_giant
 
 
+def special_attack_dispatch():
+    state = Fake(attacks=0, disarms=0)
+    def attack(op):
+        state.attacks += 1
+        return True
+    giant = Fake(index=7, targets_another_player=lambda: False, interact=attack)
+    bot = Fake(use_special=True, ammo='Rune arrow', died=False, need_eat=lambda: False,
+               uses_safespot=lambda: True, at_safespot=lambda: True, in_attack_range=lambda target: True,
+               field_giants=lambda: [giant], log=lambda message: None)
+    spy_on(special, 'wielded', lambda: 'Magic shortbow')
+    spy_on(special, 'armed', lambda: True)
+    def disarm():
+        state.disarms += 1
+        return True
+        yield
+    spy_on(special, 'disarm', disarm)
+    spy_on(equipment, 'items', lambda: [Fake(name='Rune arrow', count=1)])
+    spy_on(event_signal, 'pending', lambda: False)
+    fight = fire_giant.Fight(bot)
+    result = yield from fight._attack(giant, True)
+    expect(result).to_be(True)
+    expect(state.disarms).to_be(1)
+    expect(state.attacks).to_be(1)
+    bot.at_safespot = lambda: False
+    result = yield from fight._attack(giant)
+    expect(result).to_be(False)
+    expect(state.attacks).to_be(1)
+
+
+test('a shortbow with one arrow disarms its special before resuming and holds the safespot', special_attack_dispatch)
+
+
 def at(x, z, level=0):
     return Tile(x, z, level)
 

@@ -1,7 +1,7 @@
 """GatheringBot's optional tick manipulation, on this revision's server timings: rs2b0t's
 scripts/GatheringBot/TickManipLogic.ts (MIT, see thirdparty/rs2b0t). The client can't read the server's action
 delay, so a profile infers it from xp, the inventory and tick edges. It hasn't shipped in rs2b0t: every setting
-resolves to Off."""
+resolves to Off except the released three tick woodcutting cycle."""
 
 import math
 
@@ -15,8 +15,9 @@ FLETCHABLE_LOG_NAMES = ['Logs', 'Oak logs', 'Willow logs', 'Maple logs', 'Yew lo
 KNIFE_DELAY_MAKE_MATCH = 'shaft'
 FISH_TICK_MANIP_OPTIONS = ['Off', '4t fly reclick', 'Knife delay (+2)', 'Tannerfishing']
 MINE_TICK_MANIP_OPTIONS = ['Off', 'Iron cadence (pick-aware)']
-WC_TICK_MANIP_OPTIONS = ['Off', 'Knife delay (+2)', '2t retaliate oaks', '3t farmer willows', '3t willows shortbow rapid']
-TICK_MANIP_UNSHIPPED_HELP = 'Tick methods are not shipped yet (WIP). Leave Off — AFK gather only. Non-Off values in saved settings are ignored.'
+THREE_TICK_WOODCUT = '3-tick knife and log'
+WC_TICK_MANIP_OPTIONS = ['Off', THREE_TICK_WOODCUT, 'Knife delay (+2)', '2t retaliate oaks', '3t farmer willows', '3t willows shortbow rapid']
+TICK_MANIP_UNSHIPPED_HELP = 'Three-tick knife and log is available for woodcutting. Other tick methods remain experimental and resolve to Off.'
 SHORTBOW_NAMES = ['Shortbow', 'Oak shortbow', 'Willow shortbow', 'Maple shortbow', 'Yew shortbow', 'Magic shortbow']
 TANNERFISH_EAT_HP = 0.55
 
@@ -72,6 +73,8 @@ def parse_mine_tick_manip(label):
 
 
 def parse_wc_tick_manip(label):
+    if label.strip().lower() == THREE_TICK_WOODCUT:
+        return 'three-tick-chop'
     n = label.strip().lower()
     if n in ['knife delay (+2)', 'knife delay', 'knife-delay']:
         return 'knife-delay'
@@ -118,6 +121,8 @@ def mine_tick_manip_profile(method, label=None):
 
 def wc_tick_manip_profile(method, label=None):
     named = {'method': method, 'label': label if label is not None else method_label('wc', method)}
+    if method == 'three-tick-chop':
+        return profile('wc', with_fields(named, {'native_cycle_ticks': 3}))
     if method == 'knife-delay':
         return profile('wc', with_fields(named, {'use_knife_delay': True, 'native_cycle_ticks': 3}))
     if method == '2t-oaks':
@@ -131,13 +136,15 @@ def wc_tick_manip_profile(method, label=None):
 
 def tick_manip_ui_options(full):
     """A skill's settings options: only Off until tick manipulation ships."""
-    return list(full) if TICK_MANIP_SHIPPED else ['Off']
+    return list(full) if TICK_MANIP_SHIPPED else [label for label in full if label in ['Off', THREE_TICK_WOODCUT]]
 
 
 # Why: while it hasn't shipped this is always Off and the label is ignored; tests of the methods call the profile
 # builders directly.
 def profile_for_setting(skill, label):
     """The runtime profile a settings label resolves to."""
+    if skill == 'wc' and parse_wc_tick_manip(label) == 'three-tick-chop':
+        return wc_tick_manip_profile('three-tick-chop', THREE_TICK_WOODCUT)
     if not TICK_MANIP_SHIPPED:
         return off_profile(skill)
     name = label.strip() or 'Off'

@@ -12,6 +12,9 @@ def economy_reserve(item, supplier_only=False):
     from bots.account_leveler.rune_training import RUNE_TARGETS
     lower = item.lower()
     if supplier_only:
+        from bots.gathering.fish_cook import is_cooked_fish_name
+        if lower.startswith('raw ') and (is_cooked_fish_name(lower[4:]) or lower in ['raw giant carp', 'raw lava eel', 'raw karambwanji']):
+            return None
         if lower.endswith(' rune') or lower.endswith(' arrow'):
             return 1000
         from rs2004.market.catalog import worth_stocking, tradeable
@@ -41,7 +44,7 @@ def sale_quantity(item, banked, supplier_only=False):
 def sale_plan(s, memory):
     from rs2004.market import live_catalog
     from bots.jive_market_dumper import dumpables
-    if not s.seers_world:
+    if not s.seers_world or s.sell_surplus is False:
         return None
     banked = s.bank_stock if s.bank_stock is not None else s.stock
     rows = [Record({'id': int(key[1:]), 'count': count}) for key, count in banked.items() if key.startswith('#') and count >= LOT]
@@ -65,8 +68,10 @@ def supplier_production(s, memory, random):
     from bots.account_leveler.methods import producer
     from bots.account_leveler.catalog import WOODS, FISH
     from bots.account_leveler.crowding import crowd_blocked
-    products = ['Coal', 'Iron ore', 'Bronze bar', 'Iron bar', 'Steel bar', 'Rune essence']
-    products += [wood.item for wood in WOODS] + ['Raw ' + fish.food.lower() for fish in FISH]
+    products = ['Coal', 'Iron ore', 'Bronze bar', 'Iron bar', 'Steel bar', 'Rune essence', 'Flax']
+    products += [wood.item for wood in WOODS]
+    if s.sell_surplus is False:
+        products += ['Raw ' + fish.food.lower() for fish in FISH if s.levels.get('fishing') >= fish.level]
     if s.quests.get('Rune Mysteries Quest'):
         from bots.account_leveler.rune_training import RUNE_TARGETS
         products += list(RUNE_TARGETS.keys())
@@ -74,6 +79,8 @@ def supplier_production(s, memory, random):
     banked = s.bank_stock if s.bank_stock is not None else s.stock
     for item in products:
         reserve = economy_reserve(item, bool(s.supplier_only))
+        if s.sell_surplus is False and item.lower().startswith('raw '):
+            reserve = 0
         if reserve is None:
             continue
         owned = banked.get(item.lower(), 0)
@@ -82,7 +89,7 @@ def supplier_production(s, memory, random):
         plan = producer(s, 'economy', Record({'item': item, 'count': count}), memory, random)
         if not plan or plan.prerequisite_levels or not plan.output or plan.output.item != item or crowd_blocked(plan, memory, s.now):
             continue
-        if memory.cooldowns.get(plan.id, 0) > s.now or any([stock_of(s, requirement_key(need)) < need.count for need in plan.needs]):
+        if memory.cooldowns.get(plan.id, 0) > s.now or any([stock_of(s, requirement_key(need)) < need.count and not (plan.script == 'Woodcutter' and need.item == 'Knife') for need in plan.needs]):
             continue
         if plan.quest or plan.script in ['ReclaimLawTalisman', 'AIOQuester']:
             continue
@@ -104,10 +111,19 @@ def supplier_production(s, memory, random):
             plan.settings['output_count'] = plan.output.count
         candidates.append((1 if plan.id in memory.recent else 0, plan.output.count - owned, random(), plan))
     from bots.account_leveler.combat import combat_plan
-    for target, item in [('Chicken', 'Feather'), ('Cow', 'Cow hide'), ('Giant', 'Big bones'), ('Chaos druid', 'Herb')]:
+    from bots.account_leveler.combat_progression import training_tier
+    tier = training_tier(s.levels)
+    hunts = [('Giant', 'Big bones'), ('Chaos druid', 'Herb')]
+    if tier == 0:
+        hunts.append(('Chicken', 'Feather'))
+    if tier < 3:
+        hunts.append(('Cow', 'Cow hide'))
+    if s.sell_surplus is not False:
+        hunts += [('Guard', 'Steel arrow'), ('Fire giant', 'Rune arrow')]
+    for target, item in hunts:
         if economy_reserve(item, bool(s.supplier_only)) is None:
             continue
-        plan = combat_plan(s, 'attack', memory, random, '#199' if item == 'Herb' else None, target)
+        plan = feather_plan(s, memory, random) if target == 'Chicken' else combat_plan(s, 'attack', memory, random, '#199' if item == 'Herb' else item, target)
         if plan is None or any([stock_of(s, requirement_key(need)) < need.count for need in plan.needs]):
             continue
         plan.objective = 'economy'
@@ -116,13 +132,64 @@ def supplier_production(s, memory, random):
         plan.settings['bury_bones'] = False
         plan.settings['bury_big_bones'] = False
         plan.settings['solve_clues'] = False
+        plan.settings['bank_every_minutes'] = 8
         key = '#199' if item == 'Herb' else item.lower()
         owned = banked.get(key, 0)
-        plan.output = Record({'item': item, 'id': 199 if item == 'Herb' else None, 'count': (owned // LOT + 1) * LOT})
+        reserve = economy_reserve(item, bool(s.supplier_only))
+        first_sale = LOT + reserve + (1 if s.supplier_only and reserve else 0)
+        plan.output = Record({'item': item, 'id': 199 if item == 'Herb' else None,
+                              'count': first_sale if owned < first_sale else (owned // LOT + 1) * LOT})
+        candidates.append((1 if plan.id in memory.recent else 0, plan.output.count - owned, random(), plan))
+    for plan in supplier_dragons(s, memory, random):
+        owned = banked.get(requirement_key(plan.output).lower(), 0)
         candidates.append((1 if plan.id in memory.recent else 0, plan.output.count - owned, random(), plan))
     candidates = [row for row in candidates if not sale_cooling(row[3].output, memory, s.now)]
     candidates.sort(key=lambda row: (row[0], row[1], row[2]))
     return candidates[0][3] if candidates else None
+
+
+def supplier_dragons(s, memory, random):
+    from bots.account_leveler.dragons import ADULT_DRAGONS, dragon_prayer
+    plans = []
+    banked = s.bank_stock if s.bank_stock is not None else s.stock
+    for camp in ADULT_DRAGONS:
+        plan = dragon_prayer(s, memory, random, 'supply', camp.id)
+        if plan is None or any([stock_of(s, requirement_key(need)) < need.count for need in plan.needs]):
+            continue
+        bones = banked.get('dragon bones', 0)
+        hides = banked.get('#' + str(camp.hide), 0)
+        hide_first = hides % LOT > bones % LOT
+        owned = hides if hide_first else bones
+        plan.output = Record({'item': 'Dragonhide' if hide_first else 'Dragon bones',
+                              'id': camp.hide if hide_first else None, 'count': (owned // LOT + 1) * LOT})
+        plan.supply_tier = camp.supply_tier
+        plan.settings['bury_bones'] = False
+        plans.append(plan)
+    return plans
+
+
+def flax_plan():
+    from bots.account_leveler.methods import activity
+    plan = activity('economy', 'gather-flax', 'FlaxAIO', Record({'picking': True, 'spinning': False}), [Record({'item': 'Coins', 'count': 200, 'carry': 200})])
+    plan.travel = Tile(2725, 3493, 0)
+    return plan
+
+
+def feather_plan(s, memory, random):
+    from bots.account_leveler.combat import combat_plan
+    plan = combat_plan(s, 'attack', memory, random, 'Feather', 'Chicken')
+    if plan is None:
+        return None
+    plan.food = None
+    plan.needs = [need for need in plan.needs if need.equip and stock_of(s, requirement_key(need)) >= need.count]
+    plan.settings['food_withdraw'] = 0
+    plan.settings['panic_hp'] = 0
+    plan.settings['travel_coins'] = 0
+    plan.settings['solve_clues'] = False
+    plan.settings['bury_bones'] = False
+    plan.settings['bury_big_bones'] = False
+    plan.settings['bank_every_minutes'] = 8
+    return plan
 
 
 def processing_plans(s):
@@ -134,6 +201,18 @@ def processing_plans(s):
         plan = activity('economy', 'supply-' + name.lower().replace(' ', '-'), script, Record(settings), needs)
         plan.output = Record({'item': name, 'id': item_id, 'count': 1000})
         plans.append(plan)
+    from bots.bank_fletcher import PRODUCT_OPTIONS, attach_plan_for
+    bank_stock = s.bank_stock if s.bank_stock is not None else s.stock
+    for product in PRODUCT_OPTIONS:
+        recipe = attach_plan_for(product)
+        if recipe is None or recipe.product == 'Headless arrow' or s.levels.get('fletching') < recipe.level:
+            continue
+        reserve = economy_reserve(recipe.product, bool(s.supplier_only))
+        if reserve is None:
+            continue
+        needed = max(1, LOT + reserve + (1 if s.supplier_only and reserve else 0) - bank_stock.get(recipe.product.lower(), 0))
+        if all([stock_of(s, ingredient) >= needed for ingredient in recipe.inputs]):
+            add('BankFletcher', recipe.product, {'product': product, 'mode': 'auto'}, [banked(ingredient, 1) for ingredient in recipe.inputs])
     for gem in GEMS:
         if s.levels.get('crafting') >= gem.level:
             add('GemCutter', gem.name, {'gems': [gem.name]}, [tool('Chisel'), banked('Uncut ' + gem.name.lower(), 1)], gem.cut_id)

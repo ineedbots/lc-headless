@@ -3,6 +3,7 @@
 from rs2004.reach import find_scene_target
 import _core
 from rs2004 import execution
+from rs2004.quests.pickaxe import live_quest_pickaxe
 from rs2004.bank import bank
 from rs2004.catalogs.places import in_ess_mine
 from rs2004.catalogs.record import Record
@@ -480,17 +481,21 @@ def mine_essence(log):
     if here is None:
         return False
     if not in_ess_mine(here.x, here.z):
-        if not any([('pickaxe' in (i.name if i.name is not None else '').lower()) for i in inventory.items()]):
-            for pick in ['Bronze pickaxe', 'Iron pickaxe', 'Steel pickaxe']:
-                yield from execute_step(Record({'kind': 'withdraw', 'items': [{'name': pick, 'qty': 1}], 'bank': VARROCK_EAST_BANK}), HOPS, log)
-                if any([('pickaxe' in (i.name if i.name is not None else '').lower()) for i in inventory.items()]):
-                    break
-            # Why: Bob's Axes stocks 5 bronze pickaxes in Lumbridge, so an empty bank costs a short walk instead of the essence round.
-            if not any([('pickaxe' in (i.name if i.name is not None else '').lower()) for i in inventory.items()]):
-                log('priestperil: no pickaxe held or banked — buying a Bronze pickaxe from Bob')
-                yield from execute_step(Record({'kind': 'buy', 'item': 'Bronze pickaxe', 'qty': 1, 'shop': BOB, 'est_gp': 10}), HOPS, log)
-            if not any([('pickaxe' in (i.name if i.name is not None else '').lower()) for i in inventory.items()]):
-                log('priestperil: Bob sold no pickaxe — cannot mine essence yet')
+        opened = yield from open_bank_leg('no bank for a mining pickaxe', VARROCK_EAST_BANK, log)
+        if not opened:
+            return False
+        ready = yield from bank.wait_ready()
+        if not ready:
+            return False
+        pick = live_quest_pickaxe()
+        if pick and not pick.carried:
+            ready = yield from bank.withdraw_x_by_id(pick.id, 1)
+        yield from bank.close()
+        if not ready:
+            return False
+        if pick is None:
+            yield from execute_step(Record({'kind': 'buy', 'item': 'Bronze pickaxe', 'qty': 1, 'shop': BOB, 'est_gp': 10}), HOPS, log)
+            if live_quest_pickaxe(carried_only=True) is None:
                 return False
         _w63 = yield from walk_to(AUBURY_TILE, 4, log)
         if not (_w63):

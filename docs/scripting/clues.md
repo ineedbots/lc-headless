@@ -10,6 +10,15 @@
 
 ClueSolver (`scripts/bots/clue_solver.py`) is built on it. So is every bot that carries a clue drop: ArdyCakes, ArdyFighter, ArdyThiever, AutoFighter, GreenDragon, JiveDragons and RockCrab. A script imports it:
 
+On World 1, standalone ClueSolver can buy missing guardian supplies from Seers
+Market before packing the trail. It preserves the scroll, verifies noted receipts
+after depositing them, and keeps a coin reserve. Failed orders wait five minutes;
+the progress report includes the supply incident until the kit becomes available.
+Accounts on other worlds use their bank and local acquisition routes.
+Abandoned trails write a bounded `clue_incident` JSON record alongside their full
+trace. The first retry and a host's intentional abandonment suppress the incident
+record while retaining the trace for diagnosis.
+
 ```python
 from rs2004.clues import SolveClue, SolveClueHost, held_clue_like_id, walk_to_bank
 ```

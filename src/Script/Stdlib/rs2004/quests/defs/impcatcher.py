@@ -1,5 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/impcatcher.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.catalogs.item_name import item_name
+
 import _core
 import math
 import random as _random
@@ -213,14 +215,14 @@ def take_bead(bead, log):
         return False
     drop = ground_items.query().where(lambda item: item.id == id).action('Take').within(BEAD_RADIUS).nearest()
     if not drop:
-        log(f'the {(bead.name if bead.name is not None else id)} at ({where.x},{where.z}) was taken by someone else')
+        log(f'the {item_name(id, bead.name)} at ({where.x},{where.z}) was taken by someone else')
         return False
     before = inventory.count_by_id(id)
     if not (drop.interact('Take')):
         return False
     took = yield from execution.delay_until(lambda: inventory.count_by_id(id) > before, TAKE_MS)
     if took:
-        log(f'picked up {(drop.name if drop.name is not None else id)}')
+        log(f'picked up {item_name(id, drop.name)}')
     return took
 
 

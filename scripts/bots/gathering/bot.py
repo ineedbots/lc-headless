@@ -44,6 +44,9 @@ from bots.gathering.tick_manip import FLETCHABLE_LOG_NAMES, KNIFE_DELAY_MAKE_MAT
 from bots.gathering.tick_manip import is_fletchable_log_name, is_shortbow_name, mining_rate_for_pickaxe, profile_for_setting
 from bots.gathering import tool_acquire_exec, three_tick
 from bots.gathering.tick_manip import three_tick_fly_profile
+from bots.gathering.woodcut_session import WoodcutSession
+from rs2004.catalogs.tools import exact_tool
+from rs2004.catalogs.item_name import item_name
 from rs2004.catalogs.fishing import FishingMethod, FishingGearPiece
 
 LOCAL_BURN_HALF = 8
@@ -131,6 +134,8 @@ def is_tiered_tool(reqs, name):
 
 
 class GatheringBot(TaskBot):
+    woodcut_cycle = None
+
     def on_start(self):
         self.loop_delay = 600
         self.started_at = time.time()
@@ -202,6 +207,7 @@ class GatheringBot(TaskBot):
         self.cooldown_until = {}
         self.xp_start = {}
         self.tick_manip = profile_for_setting('mine', 'Off')
+        self.woodcut_cycle = None
         yield from execution.delay_until(lambda: game.ingame() and game.tile() is not None, 0)
         s = self.settings
         raw = s.raw()
@@ -316,6 +322,9 @@ class GatheringBot(TaskBot):
         purge = s.bool('purge_pack_on_start', True)
         if purge and not self.startup_provision_pending and not self.power_mode and not self.is_mule_cooker() and not self.is_mule_supplier() and self.desert_camp_route is None:
             keep = list(self.gear_keep) + tool_keep_names(self.tool_reqs)
+            carrier = self.woodcut_cycle.carrier() if self.woodcut_cycle else None
+            if carrier:
+                keep.append(carrier.name)
             if self.fish_method is not None:
                 keep = keep + [g.name for g in self.fish_method.gear]
             stand, destination = self.script_bank_target()
@@ -443,6 +452,10 @@ class GatheringBot(TaskBot):
             self.log('3-tick fly: drops catches in each batch; bank trips restock gear and feathers')
             return
         if self.tick_manip.method == 'off':
+            return
+        if self.tick_manip.method == 'three-tick-chop' and not self.is_mule_cooker() and not self.is_mule_supplier():
+            self.tool_reqs.append(exact_tool(TICK_MANIP_KNIFE))
+            self.woodcut_cycle = WoodcutSession(self)
             return
         if self.power_mode:
             self.log(f"tick manip: '{self.tick_manip.label}' disabled under Bank=false (power)")
@@ -1154,7 +1167,8 @@ class GatheringBot(TaskBot):
         return self.held_count(TINDERBOX) > 0
 
     def log_count(self):
-        return inventory.count(self.burn_logs)
+        carrier = self.woodcut_cycle.carrier() if self.woodcut_cycle else None
+        return inventory.count(self.burn_logs) - (1 if carrier and carrier.name == self.burn_logs else 0)
 
     def bank_catch_blocked_by_burn(self):
         if not self.burn_enabled():
@@ -1563,6 +1577,8 @@ class GatheringBot(TaskBot):
 
     def delay_log_item(self):
         """The tree's own log first, else any fletchable one."""
+        if self.woodcut_cycle:
+            return self.woodcut_cycle.carrier()
         if self.chopping:
             exact = inventory.first(logs_for_tree(self.target))
             if exact is not None:
@@ -2053,10 +2069,8 @@ class GatheringBot(TaskBot):
         self.status = 'dropping'
 
         def droppable():
-            keep = None
-            if self.tick_manip.use_knife_delay:
-                log_item = first_where(inventory.items(), lambda i: is_fletchable_log_name(i.name))
-                keep = log_item.slot if log_item is not None else None
+            log_item = self.woodcut_cycle.carrier() if self.woodcut_cycle else (first_where(inventory.items(), lambda item: is_fletchable_log_name(item.name)) if self.tick_manip.use_knife_delay else None)
+            keep = log_item.slot if log_item else None
             return [i for i in self.products() if i.slot != keep]
 
         for _ in range(3):
@@ -2145,6 +2159,17 @@ class GatheringBot(TaskBot):
         if self.fishing and self.cook_mode == 'bank-raw-then-cook':
             return f'bank {cook_filter_label(self.cook_fish_filter)} to {self.bank_raw_target} then cook batches'
         return f'banking {self.product_label()} when full'
+
+    def on_tick(self, event):
+        if self.woodcut_cycle:
+            self.woodcut_cycle.on_tick(event)
+
+    def on_stop(self):
+        if self.woodcut_cycle:
+            self.woodcut_cycle.stop()
+
+    def stall_details(self):
+        return self.status + ', ' + self.woodcut_cycle.stall_details() if self.woodcut_cycle else self.status
 
     def on_progress_report(self):
         minutes = (time.time() - self.started_at) / 60

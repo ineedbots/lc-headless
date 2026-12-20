@@ -1,6 +1,8 @@
 """Gear, potions, food and the bank trip that lays out the shared loadout: rs2b0t's scripts/JiveKQ/supply.ts (MIT,
 see thirdparty/rs2b0t). The Wait functions are used with yield from."""
 
+from rs2004.catalogs.item_name import item_name
+
 from rs2004.catalogs import boost_faded
 from bots.jivekq.loadout import AIR, ARROWS, BOW, DUELING_RINGS, FOOD, GEAR, LAW, PASS, trip_pack
 from bots.jivekq.policy import BANK, Supplies
@@ -146,11 +148,11 @@ def _withdraw(id, count):
     if need <= 0:
         return
     if bank.count_by_id(id) < need:
-        raise BankShortage(f'KQ bank needs {need} more of item {id}')
+        raise BankShortage(f'KQ bank needs {need} more of {item_name(id)}')
     took = yield from bank.withdraw_x_by_id(id, need)
     if not took:
         yield from _bank_ready()
-        raise RuntimeError(f'KQ could not withdraw item {id}')
+        raise RuntimeError(f'KQ could not withdraw {item_name(id)}')
 
 
 def provision(slot, log, wait_for_gear=False):
@@ -200,7 +202,7 @@ def _prepare(slot, log, wait_for_gear):
     for id in GEAR:
         on = yield from equip(id)
         if not on:
-            raise RuntimeError(f'Cannot equip KQ item {id}; check level and quest requirements')
+            raise RuntimeError(f'Cannot equip {item_name(id)}; check level and quest requirements')
     while skills.effective('hitpoints') < skills.level('hitpoints') - 5 or prayer.points() < prayer.max() - 5:
         opened = yield from _open(log)
         if not opened:

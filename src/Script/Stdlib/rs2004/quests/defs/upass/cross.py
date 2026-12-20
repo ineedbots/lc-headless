@@ -3,11 +3,13 @@
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.entities import locs
+from rs2004.execution import event_signal
 from rs2004.game import game
 from rs2004.items import inventory
 from rs2004.messages import game_messages
 from rs2004.navigation import navigator
 from rs2004.quests.defs.upass.route import UPASS_AREAS, UPASS_CROSSINGS
+from rs2004.quests.defs.upass.areas import UP_LOC
 from rs2004.quests.defs.upass.verdict import said_since, verdict_since
 from rs2004.quests.exec.prompts import settle_scene
 from rs2004.traversal import traversal
@@ -16,8 +18,7 @@ __all__ = ['area_at', 'chain_from', 'cross_once']
 
 # Why: Resolve the current area once instead of repeatedly scoring distance, walls, and spent crossings.
 USED_ON = {
-    2275: Record({'item': 954, 'name': 'Rope'}),
-    2276: Record({'item': 954, 'name': 'Rope'}),
+    UP_LOC.ROCKSWING_ANCHOR: Record({'item': 954, 'name': 'Rope'}),
     3216: Record({'item': 952, 'name': 'Spade'}),
 }
 TABLE_LEVEL = 0
@@ -43,13 +44,14 @@ def area_at(me):
     return None
 
 
-def chain_from(from_, goal):
+def chain_from(from_, goal, stage=3):
     """The first crossing along the shortest chain of areas from `from` to `goal`, or null when there is none."""
     if from_ == goal:
         return None
     seen = set([from_])
+    crossings = [edge for edge in UPASS_CROSSINGS if stage >= (edge.min_stage or 0) and stage <= (edge.max_stage if edge.max_stage is not None else float('inf'))]
     frontier = []
-    for edge in UPASS_CROSSINGS:
+    for edge in crossings:
         if edge.from_ == from_ and not (edge.to in seen):
             seen.add(edge.to)
             frontier.append(Record({'area': edge.to, 'first': edge}))
@@ -59,7 +61,7 @@ def chain_from(from_, goal):
             return hit.first
         next_ = []
         for step in frontier:
-            for edge in UPASS_CROSSINGS:
+            for edge in crossings:
                 if edge.from_ == step.area and not (edge.to in seen):
                     seen.add(edge.to)
                     next_.append(Record({'area': edge.to, 'first': step.first}))
@@ -69,9 +71,7 @@ def chain_from(from_, goal):
 
 def operate(edge, log):
     """Send the crossing's op, or use the item it wants on the loc."""
-    # Why: a row of identical locs ties by Chebyshev distance, and the ledge's stand is 1 from both (2374,9644) and its diagonal (2374,9643), where the server answers "I can't reach that!". The op has to go to the cardinal one. This departs from rs2b0t, whose tie went the right way.
-    found = locs.query().where(lambda l: l.id == edge.loc).within(8).results()
-    loc = (sorted(found, key=lambda l: abs(l.tile().x - edge.stand.x) + abs(l.tile().z - edge.stand.z)) or [None])[0]
+    loc = locs.query().where(lambda l: l.id == edge.loc and edge.at.equals(l.tile())).within(8).nearest()
     if not loc:
         log(f'pass: loc {edge.loc} is not in the scene from ({(here().x if here() is not None else None)},{(here().z if here() is not None else None)})')
         return False
@@ -96,7 +96,7 @@ def wait_out_forced_move(me):
     return False
 
 
-def cross_once(dest, log):
+def cross_once(dest, log, stage=3):
     """Take one crossing out of the current area toward `dest`. Returns 'crossed' when the area changed, 'same' when it did not, and 'nowhere' when there is no chain."""
     me = here()
     if not me:
@@ -113,6 +113,8 @@ def cross_once(dest, log):
         # Why: standing on a tile the pack calls blocked, so nothing about the graph applies until the nearest anchor puts you back on it.
         log(f'pass: ({me.x},{me.z}) is not on the walkable graph — stepping back onto it')
         for area in UPASS_AREAS:
+            if event_signal.pending():
+                return 'refused'
             _w2 = yield from traversal.walk_resilient(area.anchor, radius=2, attempts=1, timeout_ms=15000)
             if _w2:
                 return 'crossed'
@@ -123,7 +125,7 @@ def cross_once(dest, log):
         return 'nowhere'
     if from_ == goal:
         return 'nowhere'
-    edge = chain_from(from_, goal)
+    edge = chain_from(from_, goal, stage)
     if not edge:
         log(f'pass: no chain of crossings from {from_} to {goal}')
         return 'nowhere'
@@ -140,13 +142,14 @@ def cross_once(dest, log):
     said = verdict_since(mark)
     if said == 'refused' or said == 'failed':
         log(f"pass: {edge.op} {edge.loc} {said} — {said_since(mark, 2)}")
-        return 'same'
+        return 'refused' if said == 'refused' else 'same'
 
     # Why: `delayUntil` polls every frame and can't await, so watch the landing tile and ask the area once after.
     def _fn5():
         t = here()
-        return t is not None and t.x == edge.lands.x and t.z == edge.lands.z and t.level == edge.lands.level
-    yield from execution.delay_until(_fn5, (CROSS_MS if said == 'crossing' else QUIET_MS))
+        return verdict_since(mark) in ['failed', 'refused'] or (t is not None and t.x == edge.lands.x and t.z == edge.lands.z and t.level == edge.lands.level)
+    timeout = 30000 if edge.loc in [UP_LOC.LEDGE, UP_LOC.PIPE_AREA2] else (CROSS_MS if said == 'crossing' or edge.loc == UP_LOC.ROCKSWING_ANCHOR else QUIET_MS)
+    yield from execution.delay_until(_fn5, timeout)
     yield from settle_scene()
     _v6 = here()
     now = (_v6 if _v6 is not None else me)

@@ -91,7 +91,7 @@ class BankSorter(TaskBot):
         self.status = 'walking to the bank'
         opened = yield from banking.open()
         if not opened:
-            self.request_finish('BankSorter: could not open a bank')
+            raise RuntimeError('BankSorter: could not open a bank')
             return
 
         found = []

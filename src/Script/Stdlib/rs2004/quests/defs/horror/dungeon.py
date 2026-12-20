@@ -1,6 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/horror/dungeon.ts (MIT, see thirdparty/rs2b0t)."""
 
-from rs2004.reach import find_scene_target
+from rs2004.reach import find_scene_target, reach
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.entities import locs
@@ -8,7 +8,7 @@ from rs2004.game import game
 from rs2004.items import inventory
 from rs2004.messages import game_messages
 from rs2004.quests.defs.horror.areas import HD_ID, HD_ITEM, HD_LOC, HD_TILE
-from rs2004.quests.defs.horror.lighthouse import in_basement
+from rs2004.quests.defs.horror.lighthouse import in_basement, in_quest_lighthouse
 from rs2004.quests.exec.prompts import drive_until, settle_scene
 from rs2004.traversal import traversal
 
@@ -217,4 +217,46 @@ def _climb_out(log):
         return False
     yield from settle_scene()
     result = yield from leave_lighthouse(log)
+    return result
+
+
+
+def leave_for_supplies(log):
+    here = game.tile()
+    if here is None:
+        return False
+
+    def cross(name, op, near, expect, id=None):
+        result = yield from reach.loc_op(name, op, near, expect, id=id, log=log)
+        return result == 'done' and expect()
+
+    if in_cavern(here):
+        return_value = yield from cross(HD_LOC.LADDER, 'Climb', HD_TILE.CAVERN_LANDING.translate(0, -2),
+                                        lambda: in_basement(game.tile()), 4413)
+        return return_value
+    if in_basement(here):
+        if here.z >= 4627:
+            def south_of_wall():
+                tile = game.tile()
+                return tile is not None and tile.z < 4627
+            result = yield from cross(HD_LOC.WALL, 'Open', HD_TILE.WALL_NORTH.translate(-2, 0), south_of_wall, 4546)
+            return result
+        result = yield from cross(HD_LOC.LADDER, 'Climb', HD_TILE.BASEMENT_LADDER,
+                                  lambda: in_quest_lighthouse(game.tile()), 4412)
+        return result
+    if here.level > 0:
+        stand = HD_TILE.QUEST_STAIRS_L1 if here.level == 1 else (HD_TILE.QUEST_STAIRS_L2 if in_quest_lighthouse(here) else HD_TILE.REAL_STAIRS_L2)
+
+        def descended():
+            tile = game.tile()
+            return tile is not None and tile.level < here.level
+
+        result = yield from cross(HD_LOC.STAIRS, 'Climb-down', stand, descended)
+        return result
+    door = HD_TILE.QUEST_LIGHTHOUSE_L0.translate(0, -1)
+    walked = yield from traversal.walk_resilient(door, radius=0, attempts=3, timeout_ms=30000, log=log)
+    if not walked:
+        return False
+    result = yield from cross(HD_LOC.DOORWAY, 'Walk-through', door,
+                              lambda: game.tile() is not None and HD_TILE.LIGHTHOUSE_DOOR.equals(game.tile()))
     return result

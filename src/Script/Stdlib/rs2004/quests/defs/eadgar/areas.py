@@ -76,7 +76,7 @@ ER_TILE = Record({
     'RACK': Tile(2828, 10095, 0),
     'STOREROOM_DOOR_OUT': Tile(2869, 10084, 0),
     'STOREROOM_DOOR_IN': Tile(2869, 10085, 0),
-    'GOUTWEED_CRATE': Tile(2856, 10075, 0),
+    'GOUTWEED_CRATE': Tile(2856, 10074, 0),
     'PETE': Tile(2611, 3285, 0),
     'AVIARY_HATCH': Tile(2610, 3287, 0),
     'AEMAD': Tile(2613, 3294, 0),

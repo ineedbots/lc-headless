@@ -608,12 +608,12 @@ class GnomeMagicChopper(LoopingBot):
     def stop_no_knife(self, context):
         self.status = 'no knife, stopped'
         self.log(f'{context}: no Knife in inventory or gnome bank, stopping (withdraw a Knife, then restart)')
-        self.request_finish(f'{context}: no Knife in inventory or gnome bank')
+        raise RuntimeError(f'{context}: no Knife in inventory or gnome bank')
 
     def stop_no_axe(self, context):
         self.status = 'no axe, stopped'
         self.log(f'{context}: no usable axe in pack or gnome bank, stopping (withdraw an axe your Woodcutting can use, then restart)')
-        self.request_finish(f'{context}: no usable axe in pack or gnome bank')
+        raise RuntimeError(f'{context}: no usable axe in pack or gnome bank')
 
     def prep_wc_gear(self):
         """Whether this loop spent itself readying the gear. Use with yield from."""

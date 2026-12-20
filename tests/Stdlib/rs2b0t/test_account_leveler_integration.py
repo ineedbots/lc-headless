@@ -58,7 +58,8 @@ def _fn3(*_args):
             plan = combat_plan(s, objective, memory, lambda: 0)
             style = 'melee' if objective == 'attack' else ('range' if objective == 'ranged' else 'mage')
             tier = camp.training_tier or TARGET_TIERS.get(camp.target, 0)
-            if (objective == 'ranged' and tier > 2) or (camp.styles and style not in camp.styles):
+            ranged_ready = camp.ranged and s.levels.get('ranged') >= camp.ranged.level and s.levels.get('defence') >= camp.ranged.defence and s.levels.get('hitpoints') >= camp.ranged.hp
+            if (objective == 'ranged' and tier > 2 and not ranged_ready) or (camp.styles and style not in camp.styles):
                 expect(plan, camp.id).to_be_null()
                 continue
             expect((plan.id if plan is not None else None), camp.id).to_be(camp.id)

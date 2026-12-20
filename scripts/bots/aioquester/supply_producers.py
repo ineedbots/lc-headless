@@ -9,8 +9,51 @@ from rs2004.geometry import Tile
 
 __all__ = ['quest_supply_producer']
 
-def quest_supply_producer(s, need, memory, random):
+def quest_supply_producer(s, need, memory, random, reserved=None):
+    from bots.account_leveler.methods import activity, banked, tool
+    from bots.account_leveler.equipment import gathering_tool
+    from rs2004.quests.defs.observatory.areas import OBS_TILE
+    from rs2004.quests.defs.fishingcontest.areas import FC_TILE
     _case1 = need.item.lower()
+    glass = {'unpowered orb': ['Glassblowing pipe', 'Molten glass'], 'molten glass': ['Bucket of sand', 'Soda ash'], 'soda ash': ['Seaweed']}
+    if _case1 in glass:
+        plan = activity('supplies', 'quest-glass-' + _case1, 'QuestGlassSupply', Record({'item': need.item}), [tool(item) for item in glass[_case1]])
+        plan.output = Record({'item': need.item, 'count': stock_of(s, need.item) + 1})
+        return plan
+    if _case1 == 'prayer potion(4)':
+        from bots.aioquester.decant_prayer import decant_prayer_plan
+        return decant_prayer_plan(s, need, reserved or [])
+    if _case1 == 'prayer potion(3)':
+        missing = need.count - stock_of(s, need.item)
+        unfinished = min(missing, stock_of(s, '#99'))
+        herbs = missing - unfinished
+        needs = ([banked('Ranarr weed', herbs), banked('Vial of water', herbs)] if herbs > 0 else []) + ([Record({'item': 'Unfinished potion', 'id': 99, 'count': unfinished})] if unfinished else []) + [banked('Snape grass', missing)]
+        plan = activity('herblore', 'quest-prayer-potions', 'PotionMaker', Record({'herb': 'Ranarr weed', 'secondary': 'Snape grass', 'output_id': 139, 'output_count': need.count}), needs)
+        plan.output = Record({'item': need.item, 'count': need.count})
+        return plan
+    if _case1 == 'snape grass':
+        plan = activity('supplies', 'quest-snape-grass', 'HerbloreSecondaries', Record({'secondary': 'Snape grass', 'food_withdraw': 0}))
+        plan.output = Record({'item': 'Snape grass', 'count': need.count})
+        return plan
+    if _case1 == 'gold bar':
+        plan = activity('smithing', 'quest-gold-bar', 'SmelterBot', Record({'bar': 'Gold'}), [banked('Gold ore', need.count - stock_of(s, need.item))])
+        plan.travel = Tile(3269, 3167, 0)
+        plan.output = Record({'item': 'Gold bar', 'count': need.count})
+        return plan
+    if _case1 == 'gold ore':
+        plan = activity('mining', 'quest-gold-ore', 'Miner', Record({'rocks': ['Gold'], 'location': 'North Brimhaven Mine', 'withdraw_coins': 60, 'bank': True, 'tool_acquire': 'Off', 'forgetful_bank': False}), [gathering_tool(s, 'pickaxe'), Record({'item': 'Coins', 'count': 60, 'carry': 60})])
+        plan.output = Record({'item': 'Gold ore', 'count': need.count})
+        return plan
+    if _case1 in ['glassblowing pipe', 'bucket of sand', 'spade', 'lockpick']:
+        locations = {'glassblowing pipe': Tile(2652, 3454, 0), 'bucket of sand': OBS_TILE.SAND_SPAWN, 'spade': FC_TILE.SPADE_ARDOUGNE, 'lockpick': Tile(2615, 9571, 0)}
+        plan = activity('supplies', 'quest-ground-' + _case1.replace(' ', '-'), 'QuestGroundSupply', Record({'item': need.item}))
+        plan.travel = locations[_case1]
+        plan.output = Record({'item': need.item, 'count': need.count})
+        if _case1 == 'lockpick':
+            from bots.account_leveler.combat import food_for
+            plan.food = food_for(s, 6)
+            plan.needs = [tool('Knife'), Record({'item': plan.food, 'count': 6, 'carry': 6})]
+        return plan
     if _case1 == 'agility potion(3)':
         missing = need.count - stock_of(s, need.item)
         unfinished = min(missing, stock_of(s, '#3002'))
@@ -95,7 +138,9 @@ def quest_supply_producer(s, need, memory, random):
             'output': Record({'item': 'Seaweed', 'count': need.count}),
         })
     elif _case1 == 'bat bones':
-        plan = combat_plan(s, 'attack', memory, random)
+        owned = Record(s._fields)
+        owned.prefer_owned_melee = True
+        plan = combat_plan(owned, 'attack', memory, random)
         if not plan:
             return None
         tile = Tile(2589, 3478, 0)

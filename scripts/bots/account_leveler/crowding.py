@@ -40,7 +40,16 @@ def training_area(plan):
     spot = None
     bank_tile = None
     radius = 10
-    if plan.script in ['Miner', 'Woodcutter']:
+    if plan.script == 'ArdyThiever':
+        from rs2004.catalogs.thieving import target_spot
+        target = target_spot(plan.settings.get('thieve_target'))
+        spot, radius = target.anchor, target.leash
+    elif plan.script == 'JiveDragons':
+        if plan.settings.get('site') == 'wilderness-red':
+            return None
+        spot = Tile(3096, 3814, 0) if plan.settings.get('site') == 'wilderness-green' else Tile(2890, 9797, 0)
+        radius = 16
+    elif plan.script in ['Miner', 'Woodcutter']:
         rows = MINING_LOCATIONS if plan.script == 'Miner' else WOODCUTTING_LOCATIONS
         for row in rows:
             if row.name == plan.settings.get('location'):
@@ -80,6 +89,10 @@ def training_area(plan):
 def crowd_blocked(plan, memory, now):
     area = training_area(plan)
     return area is not None and spot_crowded(area.spot, memory, now)
+
+
+def gathering_firemaking_yews(plan):
+    return plan.script == 'Woodcutter' and plan.objective == 'firemaking' and plan.settings.get('tree_name') == 'Yew'
 
 
 def on_training_site(area, tile):

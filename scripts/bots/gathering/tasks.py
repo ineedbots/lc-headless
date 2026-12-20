@@ -500,6 +500,9 @@ class BankCatch(Task):
             bot.set_status('bank: nearest bank')
             banked = yield from banking.bank_nearest(deposit, log=log, after_deposit=self.refresh_raw)
             if not banked:
+                if getattr(bot, 'woodcut_cycle', None):
+                    bot.set_status('Bank unreachable, retrying with logs in pack')
+                    return
                 bot.set_status('bank: unreachable — dropping')
                 bot.log('bank: unreachable — dropping')
                 yield from bot.drop_products()
@@ -533,6 +536,8 @@ class BankCatch(Task):
             if not ready:
                 bot.stop_strict_bank_failure('desert camp: Shantay bank item list did not reload after deposit')
                 return
+        if getattr(bot, 'woodcut_cycle', None):
+            yield from bot.woodcut_cycle.withdraw_carrier()
         healed = yield from bot.heal_miner_at_bank(log)
         if not healed:
             return
@@ -1403,11 +1408,12 @@ class Gather(Task):
         best = pick_bucket_nearest(rocks, lambda l: rock_tier_by_id(l.id), lambda l: l.distance()) if len(rocks) > 0 else None
         if best is None:
             return None
-        if random.random() < 0.1:
+        if random.random() < 0.02:
             # Why: variety across the tied rocks, never a lower tier.
             tier = rock_tier_by_id(best.id)
-            tied = [l for l in rocks if rock_tier_by_id(l.id) == tier]
-            return tied[math.floor(random.random() * len(tied))]
+            tied = [rock for rock in rocks if rock is not best and rock.distance() <= 3 and rock_tier_by_id(rock.id) == tier]
+            if tied:
+                return tied[math.floor(random.random() * len(tied))]
         return best
 
     def validate(self):
@@ -1520,6 +1526,10 @@ class Gather(Task):
         if bot.fishing:
             yield from self.execute_fish()
             return
+        if getattr(bot, 'woodcut_cycle', None):
+            chopped = yield from bot.woodcut_cycle.chop()
+            if chopped:
+                return
         yield from self.execute_mine()
 
     def after_roll_tick_manip(self, reclick):
@@ -1530,6 +1540,8 @@ class Gather(Task):
         if profile.method == 'off':
             return False
         bot.note_gather_roll()
+        if profile.method == 'three-tick-chop':
+            return bool(bot.woodcut_cycle and bot.woodcut_cycle.carrier())
         if profile.use_knife_delay:
             if not bot.has_knife_delay_kit() and not chat_dialog.is_make_menu():
                 bot.log('tick: knife delay needs Knife + 1 fletchable log')

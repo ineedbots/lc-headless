@@ -3,6 +3,8 @@
 import math
 from rs2004.catalogs.record import Record
 from rs2004.game import skills
+from rs2004.quests.food import QUEST_RATIONS
+from rs2004.quests.pickaxe import quest_pickaxe
 from rs2004.quests.defs.familycrest.areas import ANTIPOISON_IDS, DUEL_RING_IDS, FC_BANK, FC_ID, FC_ITEM, FC_SHOP, PICKAXES
 from rs2004.quests.weapons import best_banked, best_held, pack_weapon, wielded_weapon
 from rs2004.traversal import traversal
@@ -13,7 +15,7 @@ FC_OFFICIAL_SKILLS = Record({'mining': 40, 'crafting': 40, 'smithing': 40, 'magi
 # Why: the hellhounds (lvl 122) at the perfect-gold rocks aggro at any reachable combat level, and Chronozon (lvl 170, att 173 / str 172) is in the wilderness where the not-too-strong check doesn't apply.
 # Why: only max stats have cleared a headed run; lower this once a realistic profile does (docs/QUESTS.md polish goal).
 FC_PROVEN_COMBAT_FLOOR = Record({'attack': 99, 'strength': 99, 'defence': 99, 'hitpoints': 99})
-FC_FOODS = ['Shark', 'Lobster', 'Trout', 'Herring']
+FC_FOODS = [name for name in QUEST_RATIONS if name.lower() not in ['tuna', 'bass', 'salmon', 'shrimps', 'swordfish']]
 FOOD_WITHDRAW = 10
 RUNE_BUY = Record({'air': 600, 'water': 200, 'earth': 200, 'fire': 250, 'death': 60})
 # Why: a `buy` step withdraws this much when the pack is under it, so each estimate stays under the leg's coin float or every purchase walks back to a bank.
@@ -87,12 +89,12 @@ def banked_antipoison(snap):
 
 
 def has_pickaxe(snap):
-    return any([held(snap, p.id) > 0 or worn(snap, p.id) for p in PICKAXES])
+    return quest_pickaxe(snap, carried_only=True) is not None
 
 
 def best_bank_pickaxe(snap):
-    _v6 = ([p for p in PICKAXES if banked(snap, p.id) > 0] or [None])[0]
-    return (_v6 if _v6 is not None else None)
+    pick = quest_pickaxe(snap)
+    return pick if pick and not pick.carried else None
 
 
 def has_weapon(snap):
@@ -208,7 +210,8 @@ def buy(item, qty, shop, est_gp):
     return Record({'kind': 'buy', 'item': item.name, 'qty': qty, 'shop': shop, 'est_gp': est_gp})
 
 
-CREST_KEEP_IDS = [FC_ID.CREST_FROM_CALEB, FC_ID.CREST_FROM_AVAN, FC_ID.CREST_FROM_CHRONOZON, FC_ID.FAMILY_CREST]
+CREST_PART_IDS = [FC_ID.CREST_FROM_CALEB, FC_ID.CREST_FROM_AVAN, FC_ID.CREST_FROM_CHRONOZON]
+CREST_KEEP_IDS = CREST_PART_IDS + [FC_ID.FAMILY_CREST]
 
 
 def deposit(keep, bank=None):

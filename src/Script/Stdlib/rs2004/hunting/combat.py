@@ -124,6 +124,16 @@ def _taken_by_another(is_ours, in_combat, targets_me, targets_another):
     return targets_another or (in_combat and not targets_me)
 
 
+def _claimed_by_another(site, npc, check_combat_bar=False):
+    multiway = getattr(site, 'multiway', None)
+    if multiway and npc.name == site.target:
+        tile = npc.network_tile()
+        origin = body_origin(tile, npc.size)
+        if multiway(Tile(origin.x, origin.z, tile.level)):
+            return False
+    return npc.targets_another_player() or (check_combat_bar and npc.in_combat and not npc.targets_me())
+
+
 def anchor_for(site, style, index):
     """The tile a style fights from: the melee anchor, or the safespot at index."""
     if style == 'melee':
@@ -184,7 +194,7 @@ def _huntable_near(site, name, ours, radius, from_):
             near = n.distance() <= radius and site.in_area(n.tile())
         else:
             near = gap_to(from_, n.network_tile(), n.size) <= radius and site.in_area(n.network_tile()) and _sighted_from(from_, n)
-        return near and not _taken_by_another(n.index == ours, n.in_combat, n.targets_me(), n.targets_another_player())
+        return near and (n.index == ours or not _claimed_by_another(site, n, True))
 
     return npcs.query().name(name).action(ATTACK).where(huntable).results()
 
@@ -445,7 +455,7 @@ class Fight(Task):
                 live = _first(field, lambda n: n.index == self.engaged)
                 if live is None and facing is not None and facing.index == self.engaged:
                     live = facing
-            if live is not None and live.targets_another_player():
+            if live is not None and _claimed_by_another(self.site, live):
                 host.log(f'{name} {live.index} was taken by another player. Finding another.')
                 self.skip[live.index] = _now() + TAKEN_SKIP_MS
                 self._clear_target()
@@ -563,7 +573,11 @@ class Fight(Task):
             now = _now()
             return [n for n in _adults_near(self.site, self.engaged, min(radius, engage_range_for('range')), self._anchor())
                     if (self.engaged is None or n.index == self.engaged) and _skipped_until(self.skip, n.index) < now]
-        reach = 1000000 if _rotates_spawns(self.host) else radius
+        pen = getattr(self.site, 'target_pen', None)
+        if pen:
+            return [npc for npc in _adults_near(self.site, self.engaged, min(radius, engage_range_for(style)), self._anchor())
+                    if pen(npc.network_tile())]
+        reach = 1000000 if _rotates_spawns(self.host) or (self.site.key == 'kbd-lair' and style == 'melee') else radius
         adults = _adults_near(self.site, self.engaged, reach, self._anchor() if _uses_safespot(style) else None)
         if style == 'melee':
             if self.site.key == TAVERLEY_BLUE.key:
@@ -734,7 +748,7 @@ class Fight(Task):
                 self.skip[target.index] = _now() + CHASE_SKIP_MS
                 return False
             current = self._current(target)
-            if current is None or current.targets_another_player() or not reachability.can_reach(current.tile()) or event_signal.pending() \
+            if current is None or _claimed_by_another(self.site, current) or not reachability.can_reach(current.tile()) or event_signal.pending() \
                     or host.died or not host.has_food():
                 return False
             target = current
@@ -742,7 +756,7 @@ class Fight(Task):
         if _shield_down(host):
             return False
         current = self._current(target) if _uses_safespot(style) or chases_target(self.site, style) else target
-        if current is None or not game.scene_ready() or event_signal.pending() or host.died or current.targets_another_player() \
+        if current is None or not game.scene_ready() or event_signal.pending() or host.died or _claimed_by_another(self.site, current) \
                 or (_uses_safespot(style) and (not _at_tile(self._anchor()) or not self._in_reach(current) or _skipped_until(self.skip, current.index) > _now())):
             yield from self._idle()
             return False

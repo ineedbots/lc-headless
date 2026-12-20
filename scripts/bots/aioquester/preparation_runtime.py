@@ -7,7 +7,7 @@ from rs2004.catalogs import sustain
 from bots.account_leveler.record import Record
 from bots.account_leveler.planner import enabled_skills, empty_memory
 from bots.account_leveler.stock import LevelerStock
-from bots.account_leveler.supplies import game_supply_port, provision
+from bots.account_leveler.supplies import game_supply_port, provision, SupplyStockError
 from bots.account_leveler.types import requirement_key, stock_of
 from bots.account_leveler.manifests import manifest_for
 from bots.account_leveler.zanaris import game_zanaris_port, in_zanaris, leave_zanaris
@@ -64,7 +64,7 @@ class GameEnvironment:
 
     def progress(self, plan):
         targets = plan.prerequisite_levels or ({plan.objective: 0} if plan.objective in enabled_skills else {})
-        return json.dumps([{skill: skills.xp(skill) for skill in targets.keys()}, stock_of(self.snapshot(), plan.output.item) if plan.output else None])
+        return json.dumps([{skill: skills.xp(skill) for skill in targets.keys()}, skills.xp('hitpoints') if plan.combat and plan.output else None, stock_of(self.snapshot(), plan.output.item) if plan.output else None])
 
     def can_stop(self):
         return not game.in_combat() and not in_quest_arena()
@@ -91,6 +91,12 @@ class GameEnvironment:
             raise PreparationError('Cannot close bank after storing cakes')
 
     def meta(self, name):
+        if name == 'QuestGlassSupply':
+            from bots.aioquester.glass_supply import glass_supply_activity
+            return glass_supply_activity()
+        if name == 'QuestDecantPrayer':
+            from bots.aioquester.decant_prayer import decant_prayer_activity
+            return decant_prayer_activity()
         if name == 'QuestGroundSupply':
             return ground_supply_activity()
         if name == 'QuestToadflax':
@@ -111,6 +117,7 @@ class QuestPreparation:
         self.memory = empty_memory()
         self.plan = None
         self.request = ''
+        self.gather_vials = False
         self.signature = ''
         self.progress_at = 0
         self.failures = 0
@@ -153,6 +160,7 @@ class QuestPreparation:
         if key != self.request:
             self.reset()
             self.request = key
+            self.gather_vials = False
             self.failures = 0
         generation = self.generation
         try:
@@ -191,7 +199,11 @@ class QuestPreparation:
             yield from self.environment.bank()
             if generation != self.generation:
                 return 'working'
-            decision = plan_preparation(self.environment.snapshot(), request, self.memory)
+            snapshot = self.environment.snapshot()
+            if self.gather_vials:
+                snapshot = Record(snapshot._fields)
+                snapshot.unavailable_items = list(snapshot.unavailable_items or []) + ['vial of water']
+            decision = plan_preparation(snapshot, request, self.memory)
             if decision.kind == 'blocked':
                 raise PreparationError(decision.reason)
             if decision.kind == 'refresh':
@@ -214,7 +226,8 @@ class QuestPreparation:
                 if generation != self.generation:
                     return 'working'
                 supplied = self.environment.snapshot()
-                missing = [need for need in self.plan.needs if stock_of(supplied, requirement_key(need)) < need.count]
+                required = self.plan.needs + ([self.plan.output] if self.plan.output else [])
+                missing = [need for need in required if stock_of(supplied, requirement_key(need)) < need.count]
                 if missing:
                     return self.fail('Supplies still missing: ' + ', '.join([need.item for need in missing]))
                 self.reset()
@@ -233,6 +246,11 @@ class QuestPreparation:
             self.reset()
             raise
         except Exception as error:
+            if isinstance(error, SupplyStockError) and 'vial of water' in error.items and not self.gather_vials:
+                self.gather_vials = True
+                self.reset()
+                self.set_status('Vial suppliers are out of stock; gathering empty vials to fill')
+                return 'working'
             return self.fail(str(error))
 
     def upkeep(self):

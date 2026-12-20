@@ -24,11 +24,12 @@ from rs2004.quests.data import QUESTS
 from rs2004.quests.engine.banked_draw import BANKED_DRAW_CAP, BANKED_DRAW_KIT, draw_banked_quest_items
 from rs2004.quests.engine.escape_kit import ESCAPE_DRAWS, escape_draw
 from rs2004.quests.engine.near_deaths import NearDeathLedger
-from rs2004.quests.engine.room import RoomNotes
+from rs2004.quests.engine.incidents import QuestIncidents
+from rs2004.quests.engine.room import RoomNotes, UNBANKABLE_IDS
 from rs2004.quests.engine.stranded import StrandLedger, pocket_quests
 from rs2004.quests.defs import QUEST_DEFS, def_by_id
 from rs2004.quests.eligibility import evaluate
-from rs2004.quests.engine.provisioning import COIN_FLOAT, coin_float_plan, deposit_plan, float_draw_plan, plan_provisioning
+from rs2004.quests.engine.provisioning import COIN_FLOAT, coin_float_plan, spillover_step, float_draw_plan, plan_provisioning
 from rs2004.quests.engine.provisioning import food_redraw_plan, should_freshen_pack
 from rs2004.quests.engine.queue import QueueRow, next_quest, queue_rows
 from rs2004.quests.engine.trace import FAIL_WARN, StepTracker, format_duration, format_tile, inv_delta
@@ -131,8 +132,14 @@ class _SubLog:
     def __init__(self, engine, verbose):
         self.engine = engine
         self.verbose = verbose
+        self.dialogue = None
+        self.trade = None
 
     def __call__(self, m):
+        if m.startswith('Trade timed out: '):
+            self.trade = m[:240]
+        if 'no preferred option in [' in m.lower():
+            self.dialogue = m.strip()[:600]
         # Verbose keeps the repeats: a sub-log that fires once per rock is the record of a mining leg.
         if self.verbose:
             self.engine.host.log(f'  {m}')
@@ -143,9 +150,13 @@ class _SubLog:
 
 
 class QuestEngine(Task):
-    def __init__(self, host):
+    def __init__(self, host, previous_quest=None):
+        self._previous_quest = previous_quest
+        self._session_start = True
+        self._visited_travel_areas = set()
         Task.__init__(self, label='quest engine')
         self.host = host
+        self._incidents = QuestIncidents(host)
         self._near_deaths = NearDeathLedger()
         self._strands = StrandLedger()
         self._room_notes = RoomNotes()
@@ -156,7 +167,7 @@ class QuestEngine(Task):
         self._records = [d.record for d in QUEST_DEFS]
         self._watchdog = ProgressWatchdog()
         self._failed_watchdog = ProgressWatchdog()
-        self._pending_failed_signature = None
+        self._pending_failure = None
         self._no_progress_count = 0
         self._combat_idle_since = None
         self._combat_xp = 0
@@ -214,6 +225,14 @@ class QuestEngine(Task):
         return not chat_dialog.can_continue() and game.tile() is not None
 
     def execute(self):
+        try:
+            yield from self._tick_quest()
+        except Exception as error:
+            if self.running_id and getattr(error, 'name', '') != 'ScriptAborted':
+                self._report(self.running_id, 'quest execution threw an exception: ' + str(error), 'blocked')
+            raise error
+
+    def _tick_quest(self):
         # Death participates in the event signal, so it's consumed before the signal is checked.
         recovered = yield from self._recover_death_if_pending()
         if recovered:
@@ -290,7 +309,10 @@ class QuestEngine(Task):
                     return
                 self.running_id = owner
             else:
-                self.running_id = next_quest(self._order, selectable, elig, self._parked)
+                if self._choose_session_quest(selectable, elig, picked):
+                    return
+                if self.running_id is None:
+                    self.running_id = next_quest(self._order, selectable, elig, self._parked)
                 if self.running_id is None and callable(getattr(self.host, 'prepare', None)):
                     for candidate in self._records:
                         req = candidate.requirements
@@ -327,24 +349,23 @@ class QuestEngine(Task):
         if snap.journal == 'unknown':
             self.host.note_state(rows, id, 'waiting for quest journal', 0, len(self._parked))
             return
-        preparing = yield from self._prepare_candidate(id, module, snap)
+        self._incidents.observe(id, snap)
+        inside_resume = snap.tile is not None and module.resume_at is not None and module.resume_at(snap.tile)
+        if self._session_start and snap.journal == 'in_progress' and not self._at_bank(snap.tile):
+            self._prepared.add(id)
+            self._deposited.add(id)
+            self._provisioned.add(id)
+            self.host.log(f'{module.record.name}: resuming from the journal with the current pack')
+        self._session_start = False
+        preparing = False
+        if not inside_resume:
+            preparing = yield from self._prepare_candidate(id, module, snap)
         if preparing:
             return
         combat_active = self._combat_advancing(snap)
 
-        if self._pending_failed_signature is not None:
-            if not combat_active and progress_signature(snap) == self._pending_failed_signature:
-                self.host.log(f'no progress after {self._no_progress_count} steps on {module.record.name}')
-                if self._begin_recovery(id, 'no progress after failed step'):
-                    return
-                self._park_or_give_up(id, module.record.name)
-                self._reset_watchdog()
-                self.running_id = None
-                return
-            self._pending_failed_signature = None
-            self._failed_watchdog.reset()
-            self._no_progress_count = 0
-            snap.no_progress = 0
+        if self._confirm_failure(id, module, snap, combat_active):
+            return
 
         # Why: a fight shaped as a step returns here every pass, so this is the only place its prayer can be held.
         # Why: the server runs one op per tick, so a pass that prays yields instead of also swinging.
@@ -353,7 +374,6 @@ class QuestEngine(Task):
             return
 
         # A resumed quest must escape its sealed area before generic banking can run.
-        inside_resume = module.resume_at is not None and module.resume_at(snap.tile)
         freshened = False
         if not inside_resume:
             freshened = yield from self._freshen_pack(module, id, snap, rows)
@@ -399,12 +419,12 @@ class QuestEngine(Task):
             keep = [i.name.lower() for i in module.record.items] + [t.lower() for t in (tools or [])]
             if food_name:
                 keep.append(food_name.lower())
-            spillover = deposit_plan(snap.inv, keep)
-            if len(spillover) == 0:
+            spillover = spillover_step(snap, keep)
+            if spillover is None:
                 self._deposited.add(id)
             else:
                 self.host.note_state(rows, id, 'banking spillover', self._no_progress_count, len(self._parked))
-                banked = yield from execute_step(quest_step('deposit', keep=keep, bank=bank_for(module), leave_open=True), module.hops or [], self._log)
+                banked = yield from execute_step(self._with_field(self._with_field(spillover, 'bank', bank_for(module)), 'leave_open', True), module.hops or [], self._log)
                 if banked:
                     self._deposited.add(id)
                 else:
@@ -429,10 +449,17 @@ class QuestEngine(Task):
             prepared = yield from self._prepare_resume(module, id, snap, rows, step)
             if prepared:
                 return
+        if step.kind == 'wait' and (step.prepare_food or step.prepare_items) and callable(getattr(self.host, 'prepare', None)):
+            self._preparation = Record({'id': id, 'request': Record({'food': step.prepare_food}),
+                                        'stage_items': step.prepare_items, 'progress': snap.progress,
+                                        'reset': QuestBankReset(self.host.food_item()), 'phase': 'bank', 'tries': 0})
+            yield from self._run_preparation()
+            return
         partner_waiting = self._monitor_progress(id, step, snap, combat_active)
         if partner_waiting is None:
             return
         step_desc = describe_step(step)
+        self._incidents.steps[id] = step_desc
         self.host.note_state(rows, id, step_desc, self._no_progress_count, len(self._parked))
 
         verbose = self.host.verbose()
@@ -466,7 +493,7 @@ class QuestEngine(Task):
         ready = yield from prepare_quest_retaliation(module, snap)
         ok = False
         if ready:
-            ok = yield from execute_step(run_step, module.hops or [], _SubLog(self, verbose))
+            ok = yield from self._execute_traced(id, run_step, module.hops or [], verbose, started_at)
         self._note_draw(id, step, ok, snap)
         took = _now_ms() - started_at
 
@@ -486,7 +513,8 @@ class QuestEngine(Task):
 
         if ok:
             self._fail_streak = 0
-            self._failed_watchdog.reset()
+            if not self._journal_wait(step, snap, module, partner_waiting):
+                self._failed_watchdog.reset()
         else:
             self._fail_streak += 1
             if self._fail_streak % FAIL_WARN == 0:
@@ -516,7 +544,7 @@ class QuestEngine(Task):
             elif count >= NO_PROGRESS_PARK and not ok and (module.read_progress is not None or module.read_stage is not None):
                 # Why: journal oracles can open and close modals; confirm on the next normal read, not with an extra
                 # post-step action.
-                self._pending_failed_signature = signature
+                self._pending_failure = Record({'signature': signature, 'stage': stage, 'step': step_desc})
             elif count >= NO_PROGRESS_PARK:
                 self.host.log(f'no progress after {count} steps on {module.record.name}')
                 if self._begin_recovery(id, 'no progress after failed step'):
@@ -677,13 +705,18 @@ class QuestEngine(Task):
 
     def _recover_death_if_pending(self):
         """True when a death was consumed this pass. Use with yield from."""
-        if not self.host.consume_death():
+        death = self.host.consume_death()
+        if not death:
             return False
         if self.running_id is None:
             self.host.log('died before a quest step was active — restarting quest selection')
             self._forget_step()
             return True
         dead_id = self.running_id
+        if isinstance(death, Record):
+            self._report(dead_id, 'died during quest preparation', step=death.preparation_step)
+        else:
+            self._report(dead_id, 'died during quest')
         dead_module = def_by_id(dead_id)
         self._clear_draws(dead_id)
         if self._automatic_recovery():
@@ -775,8 +808,7 @@ class QuestEngine(Task):
     def _prepare_resume(self, module, id, snap, rows, step=None):
         from rs2004.quests.engine.resume_preparation import resume_preparation
         from rs2004.bank import NEARBY_BANK_RADIUS
-        from rs2004.navigation import navigator
-        from rs2004.traversal import NAV_PURE_WALK, bank_cost_for_navigator, nearest_bank, nearest_walkable_bank, traversal
+        from rs2004.traversal import nearest_bank
 
         if id in self._freshened or snap.journal != 'in_progress' or inventory.count_by_id(431) > 0:
             return False
@@ -790,27 +822,15 @@ class QuestEngine(Task):
         stand = nearby['tile'] if nearby is not None else None
         at_bank = stand is not None and stand['level'] == snap.tile.level and Tile(stand['x'], stand['z'], stand['level']).distance_to(snap.tile) <= NEARBY_BANK_RADIUS
         bank_step = step is not None and step.kind in ['scan_bank', 'withdraw']
-        mainland = snap.tile.level == 0 and 2944 <= snap.tile.x < 3392 and 3200 <= snap.tile.z < 3520
-        detour = not at_bank and not bank_step and mainland and nearby is not None
-        if not at_bank and not bank_step and not detour:
+        if not at_bank and not bank_step:
             return False
         destination = step.bank if bank_step else None
-        if detour:
-            reachable = nearest_walkable_bank(snap.tile, bank_cost_for_navigator(navigator, max_expansions=500000))
-            stand = reachable['tile'] if reachable is not None else None
-        if at_bank or detour:
+        if at_bank:
             destination = Tile(stand['x'], stand['z'], stand['level']) if stand is not None else None
         tries = self._freshen_tries.get(id, 0) + 1
         self._freshen_tries[id] = tries
         self.host.note_state(rows, id, 'preparing inventory for resumed quest', self._no_progress_count, len(self._parked))
-        arrived = True
-        if detour:
-            arrived = False
-            if destination is not None:
-                arrived = yield from traversal.walk_resilient(destination, radius=3, attempts=2, timeout_ms=90000, log=self._log, **NAV_PURE_WALK)
-        prepared = False
-        if arrived:
-            prepared = yield from execute_step(quest_step('deposit', keep=[], keep_ids=plan.keep_ids, bank=destination, leave_open=True), module.hops or [], self._log)
+        prepared = yield from execute_step(quest_step('deposit', keep=[], keep_ids=plan.keep_ids, bank=destination, leave_open=True), module.hops or [], self._log)
         if prepared:
             for cap in plan.caps:
                 while inventory.count_by_id(cap.id) > cap.qty:
@@ -850,7 +870,7 @@ class QuestEngine(Task):
         self._freshen_tries[id] = tries
         self.host.note_state(rows, id, 'banking the pack to nothing', self._no_progress_count, len(self._parked))
         self.host.log(f'{module.record.name} not started, banking {carried} carried slot(s) so it provisions from empty ({tries}/{FRESH_GIVE_UP})')
-        emptied = yield from execute_step(quest_step('deposit', keep=[], bank=bank_for(module), leave_open=True), module.hops or [], self._log)
+        emptied = yield from execute_step(quest_step('deposit', keep=[], keep_ids=list(UNBANKABLE_IDS), bank=bank_for(module), leave_open=True), module.hops or [], self._log)
         if emptied:
             self._freshened.add(id)
         elif tries >= FRESH_GIVE_UP:
@@ -892,9 +912,10 @@ class QuestEngine(Task):
         return True
 
     def _reset_watchdog(self):
+        self._visited_travel_areas.clear()
         self._watchdog.reset()
         self._failed_watchdog.reset()
-        self._pending_failed_signature = None
+        self._pending_failure = None
         self._no_progress_count = 0
         self._tracker.reset()
         self._fail_streak = 0
@@ -919,7 +940,7 @@ class QuestEngine(Task):
         later); a skip blocks the quest for the session."""
         name = elig[id].name if id in elig else id
         self.host.log(f'skip requested — blocking {name} for this session')
-        self._block(id, ['skipped by user this session'])
+        self._block(id, ['skipped by user this session'], False)
         self._parked.discard(id)
         self._clear_draws(id)
         for table in [self._parked_reasons, self._park_counts, self._freshen_tries, self._retreat_tries]:
@@ -934,7 +955,9 @@ class QuestEngine(Task):
         self._last_step_logged = ''
         self.running_id = None
 
-    def _block(self, id, reasons):
+    def _block(self, id, reasons, report=True):
+        if report:
+            self._report(id, '; '.join(reasons), 'blocked')
         self._blocked[id] = reasons
         self._reset_watchdog()
 
@@ -942,6 +965,7 @@ class QuestEngine(Task):
         reasons = list(reasons or [])
         if not reasons and self._last_step_logged:
             reasons = [f'no progress on {self._last_step_logged}']
+        self._report(id, '; '.join(reasons) or 'quest parked without progress')
         if reasons:
             self._parked_reasons[id] = reasons
         else:
@@ -1001,6 +1025,7 @@ class QuestEngine(Task):
             prayer_level=skills.level('prayer'),
             ranged=skills.level('ranged'),
             magic=skills.effective('magic'),
+            mining=skills.effective('mining'),
             free_slots=inventory.free(),
             combat_xp=combat_xp,
         )
@@ -1044,6 +1069,10 @@ class QuestEngine(Task):
     def coordination_progress(self):
         return self._coordination
 
+    @property
+    def bank_stock(self):
+        return self._last_bank_counts
+
 
     def _needs_preparation(self, request, stock):
         return any([skills.level(req.skill) < req.level for req in ((request.skills if request.skills is not None else []))]) or any([((stock.get(req.item.lower()) if stock.get(req.item.lower()) is not None else 0)) < req.count for req in ((request.items if request.items is not None else []))]) or not not request.food and ((stock.get(request.food.item.lower()) if stock.get(request.food.item.lower()) is not None else 0)) < request.food.count
@@ -1057,6 +1086,7 @@ class QuestEngine(Task):
 
 
     def _preparation_note(self, id, message):
+        self._incidents.steps[id] = message
         self.host.note_state(self._current_rows(), id, message, self._no_progress_count, len(self._parked))
 
 
@@ -1100,16 +1130,22 @@ class QuestEngine(Task):
                 task.tries = 0
                 self._refresh_bank_counts()
                 _v59 = quest_preparation_request(module, self.host.food_item(), quests.status(module.record.name), self._last_bank_counts, self._last_bank_id_counts, task.progress)
+                previous_food = task.request.food
                 task.request = (_v59 if _v59 is not None else task.request)
+                if task.request.food is None:
+                    task.request.food = previous_food
                 _merged60 = {}
                 for _k, _v in (task.request._fields if isinstance(task.request, Record) else task.request).items():
                     _merged60[_k] = _v
-                for _k, _v in {'items': list((task.request.items if task.request.items is not None else [])) + list(task.reset.supplies)}.items():
+                for _k, _v in {'items': list(task.request.items or []) + list(task.stage_items or []) + list(task.reset.supplies)}.items():
                     _merged60[_k] = _v
                 task.request = Record(_merged60)
                 task.phase = ('restore' if task.skip or task.retry else 'work')
             if task.phase == 'work':
                 result = yield from self.host.prepare(task.request)
+                died = yield from self._recover_death_if_pending()
+                if died:
+                    return
                 _fn61 = getattr(self.host, 'preparation_status', None)
                 _v62 = (_fn61() if _fn61 is not None else None)
                 self._preparation_note(task.id, (_v62 if _v62 is not None else 'preparing quest requirements'))
@@ -1126,7 +1162,7 @@ class QuestEngine(Task):
             self._preparation_note(task.id, 'restoring quest inventory and equipment')
             _c65 = task.reset.pending
             if _c65:
-                _w66 = yield from task.reset.restore(log)
+                _w66 = yield from task.reset.restore(log, self._refresh_bank_counts)
                 _c65 = not (_w66)
             if _c65:
                 task.tries += 1
@@ -1134,9 +1170,6 @@ class QuestEngine(Task):
                     self.host.finish(f'cannot restore {module.record.name}: {task.reset.reason}')
                 return
             self._preparation = None
-            self._bank_known = False
-            self._last_bank_counts.clear()
-            self._last_bank_id_counts.clear()
             self._reset_watchdog()
             self._provisioned.discard(task.id)
             self._clear_draws(task.id)
@@ -1162,6 +1195,10 @@ class QuestEngine(Task):
         except Exception as error:
             if getattr(error, 'name', '') == 'ScriptAborted':
                 raise error
+            died = yield from self._recover_death_if_pending()
+            if died:
+                return
+            self._report(task.id, 'quest preparation failed: ' + str(error))
             _fn68 = getattr(self.host, 'stop_preparation', None)
             if _fn68 is not None:
                 _fn68()
@@ -1174,6 +1211,8 @@ class QuestEngine(Task):
 
 
     def _begin_recovery(self, id, reason, force_bank=False):
+        if not force_bank:
+            self._report(id, reason)
         _fn69 = getattr(self.host, 'automatic_recovery', None)
         if not (_fn69() if _fn69 is not None else None):
             return False
@@ -1190,11 +1229,13 @@ class QuestEngine(Task):
                 'reset': QuestBankReset(self.host.food_item()),
                 'tries': 0,
                 'abort': f'{reason}; refresh and bank restart exhausted; aborted for this session',
+                'manual': force_bank,
             })
         else:
             self._recovery = Record({
                 'id': id,
                 'mode': ('bank' if force_bank or count == 2 else 'refresh'),
+                'manual': force_bank,
                 'reset': QuestBankReset(self.host.food_item()),
                 'tries': 0,
             })
@@ -1212,6 +1253,7 @@ class QuestEngine(Task):
             task.mode = 'bank'
         _fn71 = getattr(self.host, 'consume_restart', None)
         if (_fn71() if _fn71 is not None else None):
+            task.manual = True
             task.mode = 'bank'
         if event_signal.pending():
             return
@@ -1226,16 +1268,13 @@ class QuestEngine(Task):
                     yield from quests.journal(module.record.name)
                     yield from modals.close_if_open()
             else:
-                _w73 = yield from task.reset.tick(module, self._build_snapshot(module), lambda message: self.host.log(message))
+                _w73 = yield from task.reset.tick(module, self._build_snapshot(module), lambda message: self.host.log(message), self._refresh_bank_counts)
                 if not (_w73):
                     escaped = yield from self._try_leave(module)
                     task.tries = 0 if escaped else task.tries + 1
                     if task.tries >= FRESH_GIVE_UP:
                         self.host.finish(f'cannot safely restart {module.record.name}: {task.reset.reason}')
                     return
-                self._bank_known = False
-                self._last_bank_counts.clear()
-                self._last_bank_id_counts.clear()
                 self._prepared.discard(task.id)
                 self._provisioned.discard(task.id)
                 self._deposited.add(task.id)
@@ -1253,7 +1292,7 @@ class QuestEngine(Task):
             if task.skip:
                 self._apply_user_skip(task.id, {})
             elif task.abort:
-                self._block(task.id, [task.abort])
+                self._block(task.id, [task.abort], not task.manual)
                 self.running_id = None
         except Exception as error:
             if getattr(error, 'name', '') == 'ScriptAborted':
@@ -1269,6 +1308,8 @@ class QuestEngine(Task):
         stock = {name: count for name, count in self._last_bank_counts.items()}
         ids = {key: count for key, count in self._last_bank_id_counts.items()}
         for item in inventory.items() + equipment.items():
+            if getattr(item, 'noted', False):
+                continue
             if item.name:
                 name = item.name.lower()
                 stock[name] = stock.get(name, 0) + item.count
@@ -1285,6 +1326,8 @@ class QuestEngine(Task):
     def _monitor_progress(self, id, step, snap, combat_active):
         waiting = getattr(self.host, 'waiting_for_partner', None)
         partner_waiting = step.kind in ['wait', 'custom'] and step.cooperative == True and waiting is not None and waiting(id)
+        if not self._journal_wait(step, snap, def_by_id(id), partner_waiting):
+            self._pending_failure = None
         signature = progress_signature(snap if step.navigation_progress else snap.with_fields({'tile': None}))
         key = f'{id}|{signature}'
         if partner_waiting:
@@ -1293,22 +1336,100 @@ class QuestEngine(Task):
             if progress_key != self._partner_progress:
                 self._partner_progress = progress_key
                 self._partner_progress_at = _now_ms()
-            elif _now_ms() - self._partner_progress_at >= 600000 and self._begin_recovery(id, 'ten minutes without partnership progress'):
-                return None
+            elif _now_ms() - self._partner_progress_at >= 600000:
+                if self._park_at_handoff(id, step, snap) or self._begin_recovery(id, 'ten minutes without partnership progress'):
+                    return None
             self._watchdog.reset()
             self._failed_watchdog.reset()
             self._no_progress_count = 0
         else:
             self._partner_progress = ''
         if self._automatic_recovery():
-            if key != self._progress_key or combat_active or partner_waiting:
+            if key != self._progress_key:
+                self._visited_travel_areas.clear()
+            module = def_by_id(id)
+            area = module.travel_area(snap.tile) if snap.tile is not None and module is not None and module.travel_area else None
+            new_area = area and area != 'unknown' and area not in self._visited_travel_areas
+            if new_area:
+                self._visited_travel_areas.add(area)
+            if key != self._progress_key or combat_active or partner_waiting or new_area:
                 self._progress_key = key
                 self._progress_at = _now_ms()
             elif _now_ms() - self._progress_at >= 300000:
+                if self._park_at_handoff(id, step, snap):
+                    return None
                 reason = 'five minutes without navigation, quest, inventory or combat progress' if step.navigation_progress else 'five minutes without quest, inventory or combat progress'
                 self._begin_recovery(id, reason)
                 return None
         return partner_waiting
+
+    def _journal_wait(self, step, snap, module, partner_waiting):
+        return not partner_waiting and step.kind == 'wait' and snap.stage is None and module is not None and (module.read_progress is not None or module.read_stage is not None)
+
+    def _execute_traced(self, id, step, hops, verbose, started_at):
+        log = _SubLog(self, verbose)
+        ok = yield from execute_step(step, hops, log)
+        self._incidents.trace(id, describe_step(step), ok, _now_ms() - started_at, log.dialogue, log.trade)
+        return ok
+
+    def _report(self, id, reason, status='open', step=None):
+        if not self._incidents.enabled():
+            return
+        skip_pending = getattr(self.host, 'skip_pending', None)
+        restart_pending = getattr(self.host, 'restart_pending', None)
+        if (callable(skip_pending) and skip_pending()) or (callable(restart_pending) and restart_pending()):
+            return
+        if (self._preparation and (self._preparation.skip or self._preparation.retry)) or (self._recovery and (self._recovery.skip or self._recovery.manual)):
+            return
+        self._incidents.report(id, reason, status, step=step, engine=self)
+
+    def _confirm_failure(self, id, module, snap, combat_active):
+        pending = self._pending_failure
+        if pending is None or (pending.stage is not None and snap.stage is None and not combat_active):
+            return False
+        self._pending_failure = None
+        if not combat_active and progress_signature(snap) == pending.signature:
+            self.host.log(f'no progress after {self._no_progress_count} steps on {module.record.name}')
+            if not self._begin_recovery(id, 'no progress after failed step'):
+                self._park_or_give_up(id, module.record.name)
+                self._reset_watchdog()
+                self.running_id = None
+            return True
+        self._failed_watchdog.reset()
+        self._no_progress_count = 0
+        snap.no_progress = 0
+        return False
+
+    def _park_at_handoff(self, id, step, snap):
+        if step.kind != 'custom' or step.handoff_at is None or snap.tile is None or step.handoff_at.distance_to(snap.tile) > 2:
+            return False
+        self._park_or_give_up(id, def_by_id(id).record.name, [f'partner handoff stalled at the meeting point: {step.name}'])
+        self.running_id = None
+        self._reset_watchdog()
+        return True
+
+    def _choose_session_quest(self, selectable, elig, picked):
+        if not self._session_start:
+            return False
+        statuses = {candidate.record.id: quests.status(candidate.record.name) for candidate in QUEST_DEFS
+                    if candidate.record.id in selectable}
+        if (self._previous_quest and statuses.get(self._previous_quest) == 'unknown') or (statuses and all([status == 'unknown' for status in statuses.values()])):
+            self.host.note_state(queue_rows(self._order, picked, elig, self._parked, None), None, 'waiting for quest journal', 0, len(self._parked))
+            return True
+        underway = [id for id in self._order if statuses.get(id) == 'in_progress' and elig[id].status == 'READY']
+        self.running_id = self._previous_quest if self._previous_quest in underway else (underway[0] if underway else None)
+        return False
+
+    def _at_bank(self, tile):
+        from rs2004.bank import NEARBY_BANK_RADIUS
+        from rs2004.traversal import nearest_bank
+        if tile is None:
+            return False
+        nearest = nearest_bank(tile)
+        if nearest is None:
+            return False
+        stand = nearest['tile']
+        return stand['level'] == tile.level and Tile(stand['x'], stand['z'], stand['level']).distance_to(tile) <= NEARBY_BANK_RADIUS
 
     def _announce_step(self, id, module, snap, step, step_desc, verbose):
         now = _now_ms()

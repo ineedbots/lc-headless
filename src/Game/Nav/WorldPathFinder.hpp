@@ -20,6 +20,7 @@ struct NavPolicy_s
     s32 distanceBeforeTeleport = 0;
     std::vector<std::string> allowTeleportIds;
     std::vector<std::string> denyTeleportIds;
+    std::vector<std::string> denyTransportNames;
 };
 
 struct NavFindOptions_s

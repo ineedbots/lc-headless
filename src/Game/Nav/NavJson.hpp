@@ -16,7 +16,7 @@ struct NavRequest_s
 //     {"from": [x, z, level], "to": [x, z, level], "max_expansions": 1200000, "avoid_doors": [[x, z]],
 //      "use_teleport_catalog": true, "avoid_zones": [{"min_x", "max_x", "min_z", "max_z", "level"}],
 //      "policy": {"use_teleports", "use_ships", "use_shortcuts", "distance_before_teleport",
-//                 "allow_teleport_ids", "deny_teleport_ids"},
+//                 "allow_teleport_ids", "deny_teleport_ids", "deny_transport_names"},
 //      "state": {"members", "skills": {name: level}, "items": {name: count}, "worn": {name: count},
 //                "quests": {name: status}, "free_slots", "entrana_restricted_gear", "can_slash_web"}}
 //

@@ -1,6 +1,7 @@
 """Journal readers honor quest-list status, close their modal and recover from unreadable pages."""
 
 from rs2004.tabs import quests
+from rs2004.game import game
 import rs2004.quests.defs.digsite.journal as digsite
 import rs2004.quests.defs.dwarfcannon.journal as dwarfcannon
 import rs2004.quests.defs.elementalworkshop.journal as elementalworkshop
@@ -53,6 +54,7 @@ def stage_of(value, scalar):
 
 def journal_boundary(name, read, initial, complete, scalar, cached):
     scene = Scene()
+    spy_on(game, 'my_name', returns='journal tester')
     scene.pages = []
 
     def page(quest):

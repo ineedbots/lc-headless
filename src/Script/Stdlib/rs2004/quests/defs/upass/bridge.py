@@ -235,7 +235,15 @@ def report_to_lathas(log):
 
 def get_damp_cloth(log):
     """Koftik by the bridge hands over the damp cloth."""
-    return talk_at(UP_NPC.KOFTIK_BRIDGE, UP_TILE.KOFTIK_BRIDGE, ['Not to worry'], log)
+    if held_id(UP_ITEM.DAMP_CLOTH.id) > 0:
+        return True
+    talked = yield from talk_at(UP_NPC.KOFTIK_BRIDGE, UP_TILE.KOFTIK_BRIDGE, ['Not to worry'], log)
+    if not talked:
+        return False
+    received = yield from execution.delay_until_ticks(lambda: held_id(UP_ITEM.DAMP_CLOTH.id) > 0, 3)
+    if not received:
+        log('Koftik dialogue ended without a damp cloth in the pack')
+    return received
 
 
 def make_fire_arrow(log):

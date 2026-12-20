@@ -62,26 +62,16 @@ CLIMB_ATTEMPTS = 8
 
 def climb(ledge, dir, log):
     leg = ledge.down if dir == 'down' else ledge.up
-    if pocket() == leg.to:
-        return True
-    # Why: a climb that overshoots lands on the cave floor, and from there the stand above is behind the rock already climbed.
-    at = pocket()
-    if dir == 'down' and (at == 'viyeldi_main' or at == 'viyeldi_source'):
-        return True
-    if dir == 'up' and at == 'viyeldi_ledge':
+    def arrived():
+        at = pocket()
+        return reached_descent(at, leg.to) if dir == 'down' else at == leg.to or at == 'viyeldi_ledge'
+
+    if arrived():
         return True
     _w1 = yield from traversal.walk_resilient(leg.stand, radius=1, attempts=4, timeout_ms=60000, log=log)
     if not (_w1):
         return False
     yield from settle_scene()
-    def arrived():
-        at = pocket()
-        if at == leg.to:
-            return True
-        if dir == 'down' and at in DESCENT_ORDER:
-            return DESCENT_ORDER.index(at) >= DESCENT_ORDER.index(leg.to)
-        return dir == 'down' and at == 'viyeldi_source'
-
     for i in range(CLIMB_ATTEMPTS):
         if arrived():
             yield from settle_scene()
@@ -105,7 +95,11 @@ def climb(ledge, dir, log):
 
 
 # Why: every climb rolls `stat_random(agility, 110, 250)` and a miss drops you down the rock, so a descent lands anywhere from the next pocket to the cave floor.
-DESCENT_ORDER = ['viyeldi_ledge', 'descent_one', 'descent_two', 'descent_three', 'descent_four', 'descent_five', 'viyeldi_main']
+DESCENT_ORDER = ['viyeldi_ledge', 'descent_one', 'descent_two', 'descent_three', 'descent_four', 'descent_five', 'viyeldi_main', 'viyeldi_source']
+
+
+def reached_descent(at, target):
+    return at in DESCENT_ORDER and target in DESCENT_ORDER and DESCENT_ORDER.index(at) >= DESCENT_ORDER.index(target)
 
 
 def descend_ledges(log):
@@ -118,7 +112,7 @@ def descend_ledges(log):
         if at == 'viyeldi_main' or at == 'viyeldi_source':
             return True
         # Why: a fall past a ledge leaves its stand one-way behind us, so walking the list from the top sends you at a tile this pocket can't reach: `no path to (2386,4727,0): unreachable` for as long as the leg is given.
-        if at is not None and (DESCENT_ORDER.index(at) if at in DESCENT_ORDER else -1) >= (DESCENT_ORDER.index(ledge.down.to) if ledge.down.to in DESCENT_ORDER else -1):
+        if reached_descent(at, ledge.down.to):
             continue
         _w2 = yield from climb(ledge, 'down', log)
         if not (_w2):
@@ -128,7 +122,7 @@ def descend_ledges(log):
                 log(f'no pocket covers {format_tile(game.tile())} — trying the next ledge down')
                 continue
             return False
-    return pocket() == 'viyeldi_main'
+    return reached_descent(pocket(), 'viyeldi_main')
 
 
 def climb_ledges(log):
@@ -253,6 +247,9 @@ def cross_barrier(log):
     # Why: the rope drops us on the top ledge and the barrier is 6 climbs below it, so a leg that starts at the landing has to fall the rest of the way first.
     _w16 = yield from descend_ledges(log)
     if not (_w16):
+        return False
+    walked = yield from traversal.walk_resilient(LQ_TILE.BARRIER_NORTH, radius=1, attempts=4, timeout_ms=90000, log=log)
+    if not walked:
         return False
     ok = yield from prompt_loc(Record({
         'name': LQ_LOC.BARRIER,

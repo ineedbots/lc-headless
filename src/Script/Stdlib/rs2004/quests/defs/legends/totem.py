@@ -4,6 +4,7 @@ from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.entities import locs, npcs
 from rs2004.game import game
+from rs2004.items import inventory
 from rs2004.quests.defs.legends.areas import EVIL_TOTEMS, FERTILE_SOILS, LQ_ID, LQ_LOC, LQ_LOC_ID, LQ_NPC
 from rs2004.quests.defs.legends.fight import fight
 from rs2004.quests.defs.legends.jungle import enter_jungle, talk_gujuo
@@ -13,7 +14,7 @@ from rs2004.traversal import traversal
 __all__ = ['grow_totem_pole', 'replace_evil_totem', 'take_gilded_totem', 'ask_for_more_seeds']
 
 PLANT_ATTEMPTS = 3
-GROW_MS = 90000
+TREE_CHANGE_MS = 8000
 
 
 def nearest_of(tiles):
@@ -23,69 +24,85 @@ def nearest_of(tiles):
     return (sorted(list(tiles), key=lambda a: a.distance_to(here)) or [None])[0]
 
 
-def tree_at(id, near):
-    return locs.query().where(lambda l: l.id == id and l.tile().distance_to(near) <= 6).nearest()
+def tree_at(id, soil):
+    return locs.query().within(6).where(lambda loc: loc.id == id and loc.tile().equals(soil)).nearest()
 
 
-def axe_on(id, name, near, next_, log):
-    if tree_at(next_, near):
-        return True
-    _result1 = yield from use_on_loc(LQ_ID.RUNE_AXE, Record({'name': name, 'near': near, 'within': 8, 'id': id}), [], lambda: tree_at(next_, near) is not None, log)
-    return _result1
+def use_on_tree(item_id, tree_id, soil):
+    target = tree_at(tree_id, soil)
+    item = ([entry for entry in inventory.items() if entry.id == item_id] or [None])[0]
+    return not not item and not not target and item.use_on(target)
+    if False:
+        yield
 
 
-# Why: every stage of the tree reverts to a rotten one 51 ticks after it grows, so planting, watering, felling, trimming and carving can't be 5 decide ticks.
-# Why: the chain is one step whose oracle is the totem pole in the pack.
+def find_soil(log):
+    here = game.tile()
+    if not here:
+        return None
+    soils = sorted(list(FERTILE_SOILS), key=lambda a: a.distance_to(here))
+    for soil in soils:
+        _w1 = yield from traversal.walk_resilient(soil.translate(-1, 0), radius=0, attempts=2, timeout_ms=180000, log=log)
+        if not (_w1):
+            continue
+        yield from settle_scene()
+        if tree_at(LQ_LOC_ID.FERTILE_SOIL, soil):
+            return soil
+    return None
+
+
 def grow_totem_pole(log):
-    """Grow a Yommi tree from a germinated seed and carve it into a totem pole."""
     if held_id(LQ_ID.TOTEM_POLE) > 0:
         return True
     _w2 = yield from enter_jungle(log)
     if not (_w2):
         return False
-    if held_id(LQ_ID.RUNE_AXE) == 0:
-        log('no rune axe in the pack — nothing weaker will touch a Yommi tree')
+    if held_id(LQ_ID.RUNE_AXE) == 0 or held_id(LQ_ID.GOLD_BOWL_BLESSED_PURE) == 0:
+        log('planting needs a rune axe and a full blessed bowl in the pack')
         return False
-    soil = nearest_of(FERTILE_SOILS)
-    _w3 = yield from traversal.walk_resilient(soil, radius=3, attempts=3, timeout_ms=180000, log=log)
-    if not (_w3):
+    soil = yield from find_soil(log)
+    if not soil:
+        log('could not find an open fertile soil patch')
         return False
-    yield from settle_scene()
     for attempt in range(PLANT_ATTEMPTS):
-        if tree_at(LQ_LOC_ID.YOMMI_SAPLING, soil) or tree_at(LQ_LOC_ID.YOMMI_ADULT, soil):
+        _w3 = yield from use_on_tree(LQ_ID.YOMMI_SEEDS_GERM, LQ_LOC_ID.FERTILE_SOIL, soil)
+        if not (_w3):
+            return False
+
+        def sprouted():
+            return tree_at(LQ_LOC_ID.YOMMI_SAPLING, soil) is not None
+
+        _w4 = yield from execution.delay_until(lambda: sprouted() or ('withers and dies' in modal_text()), TREE_CHANGE_MS)
+        if not (_w4):
+            log('planting produced neither a sapling nor a withered seed')
+            return False
+        if sprouted():
             break
-        if held_id(LQ_ID.YOMMI_SEEDS_GERM) == 0:
-            log('no germinated Yommi seeds left to plant')
-            return False
-        if held_id(LQ_ID.GOLD_BOWL_BLESSED_PURE) == 0:
-            log('the planting is refused without sacred water in hand to feed the tree')
-            return False
-        yield from use_on_loc(LQ_ID.YOMMI_SEEDS_GERM, Record({'name': LQ_LOC.FERTILE_SOIL, 'near': soil, 'within': 8, 'id': LQ_LOC_ID.FERTILE_SOIL}), [], lambda: tree_at(LQ_LOC_ID.YOMMI_SAPLING, soil) is not None or ('withers and dies' in modal_text()), log)
         yield from clear_boxes()
-    if tree_at(LQ_LOC_ID.YOMMI_SAPLING, soil):
-        watered = yield from use_on_loc(LQ_ID.GOLD_BOWL_BLESSED_PURE, Record({'name': LQ_LOC.YOMMI_SAPLING, 'near': soil, 'within': 8, 'id': LQ_LOC_ID.YOMMI_SAPLING}), [], lambda: tree_at(LQ_LOC_ID.YOMMI_ADULT, soil) is not None, log)
-        if not watered:
-            log('the sapling would not take the sacred water')
+        if attempt + 1 == PLANT_ATTEMPTS or not held_id(LQ_ID.YOMMI_SEEDS_GERM):
+            log('the planted seed withered before it could be watered')
             return False
-    _w4 = yield from execution.delay_until(lambda: tree_at(LQ_LOC_ID.YOMMI_ADULT, soil) is not None, GROW_MS)
-    if not (_w4):
-        log('no adult Yommi tree grew on the soil')
-        return False
-    _w5 = yield from axe_on(LQ_LOC_ID.YOMMI_ADULT, LQ_LOC.YOMMI_ADULT, soil, LQ_LOC_ID.YOMMI_FELLED, log)
-    if not (_w5):
-        return False
-    _w6 = yield from axe_on(LQ_LOC_ID.YOMMI_FELLED, LQ_LOC.YOMMI_FELLED, soil, LQ_LOC_ID.YOMMI_TRIMMED, log)
-    if not (_w6):
-        return False
-    _w7 = yield from axe_on(LQ_LOC_ID.YOMMI_TRIMMED, LQ_LOC.YOMMI_TRIMMED, soil, LQ_LOC_ID.YOMMI_TOTEM, log)
-    if not (_w7):
-        return False
+    for item, target, next_ in [
+        [LQ_ID.GOLD_BOWL_BLESSED_PURE, LQ_LOC_ID.YOMMI_SAPLING, LQ_LOC_ID.YOMMI_ADULT],
+        [LQ_ID.RUNE_AXE, LQ_LOC_ID.YOMMI_ADULT, LQ_LOC_ID.YOMMI_FELLED],
+        [LQ_ID.RUNE_AXE, LQ_LOC_ID.YOMMI_FELLED, LQ_LOC_ID.YOMMI_TRIMMED],
+        [LQ_ID.RUNE_AXE, LQ_LOC_ID.YOMMI_TRIMMED, LQ_LOC_ID.YOMMI_TOTEM],
+    ]:
+        changed = False
+        for attempt in range(2):
+            if changed:
+                break
+            yield from use_on_tree(item, target, soil)
+            changed = yield from execution.delay_until(lambda: tree_at(next_, soil) is not None, TREE_CHANGE_MS)
+        if not changed:
+            log(f'Yommi tree at {soil} did not change from {target} to {next_}')
+            return False
     carved = tree_at(LQ_LOC_ID.YOMMI_TOTEM, soil)
     if not carved or not (carved.interact('Lift')):
         log('the carved totem would not lift')
         return False
-    _result8 = yield from execution.delay_until(lambda: held_id(LQ_ID.TOTEM_POLE) > 0, 12000)
-    return _result8
+    _result5 = yield from execution.delay_until(lambda: held_id(LQ_ID.TOTEM_POLE) > 0, 12000)
+    return _result5
 
 
 TOTEM_FIGHT_MS = 420000

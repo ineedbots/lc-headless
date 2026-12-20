@@ -9,6 +9,7 @@ Every object is a snapshot of the moment it was found; valid() asks whether it's
 """
 
 import _core
+from rs2004.scene_walk_guard import interaction_allowed
 from rs2004.geometry import Tile
 
 __all__ = [
@@ -71,6 +72,8 @@ class Npc(_Located):
         op = op_index(self._ops, action)
         if op == -1:
             return False
+        if walk and not interaction_allowed(self):
+            return False
         return _core.interact_npc(self.index, op, walk)
 
     def valid(self):
@@ -101,6 +104,8 @@ class Player(_Located):
         op = op_index(_core.get_player_menu(), action)
         if op == -1:
             return False
+        if walk and not interaction_allowed(self):
+            return False
         return _core.interact_player(self.index, op, walk)
 
     def valid(self):
@@ -124,12 +129,16 @@ class Loc(_Located):
         op = op_index(self._ops, action)
         if op == -1:
             return False
+        if walk and not interaction_allowed(self):
+            return False
         return _core.interact_loc(self.id, self._x, self._z, op, walk)
 
     def interact_via(self, points, action):
         """The same, walking the given (x, z) waypoints, each in a straight line, instead of a route."""
         op = op_index(self._ops, action)
         if op == -1:
+            return False
+        if not interaction_allowed(self, points):
             return False
         return _core.interact_loc_via(points, self.id, self._x, self._z, op)
 
@@ -147,6 +156,8 @@ class GroundItem(_Located):
     def interact(self, action, walk=True):
         op = op_index(self._ops, action)
         if op == -1:
+            return False
+        if walk and not interaction_allowed(self):
             return False
         return _core.interact_ground_item(self, op, walk)
 

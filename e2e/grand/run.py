@@ -78,7 +78,7 @@ def phase_results(root, phase):
                     raise ValueError('Unknown or restarted queue: ' + name)
                 starts[name] = line.split()[0]
             if 'E2E_RESULT ' in line:
-                result = json.loads(line.split('E2E_RESULT ', 1)[1])
+                result = harness.log_result(line, 'E2E_RESULT ')
                 case = result['case']
                 if case not in accounts or case in results or result.get('name', '').lower() != accounts[case]:
                     raise ValueError('Unknown, mismatched or duplicate result: ' + case)

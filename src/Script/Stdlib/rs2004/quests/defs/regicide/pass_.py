@@ -14,6 +14,7 @@ from rs2004.quests.defs.upass.areas import UP_ITEM, UP_LOC, UP_TILE, past_grid_t
 from rs2004.quests.defs.upass.bridge import arm_fire_arrow, cross_to_west, enter_cave, get_damp_cloth, make_fire_arrow, shoot_guiderope
 from rs2004.quests.defs.upass.grid import cross_grid
 from rs2004.quests.defs.upass.pass_ import travel_to
+from rs2004.quests.defs.upass.journal import UP_STAGE
 from rs2004.quests.defs.upass.railings import TO_RAILINGS, outstanding_crossing, take_next_crossing
 from rs2004.quests.exec.prompts import drive_until, settle_scene
 from rs2004.traversal import traversal
@@ -37,6 +38,10 @@ def on_shelf(tile):
 BRIDGE_EAST_Z = 9710
 BRIDGE_EAST_X = 2446
 bridge_gear = []
+
+
+def bridge_gear_pending():
+    return len(bridge_gear) > 0
 
 
 def restore_bridge_gear(log):
@@ -168,7 +173,7 @@ def leave_voyage_temple(log):
 
 def climb_unicorn_tunnel(log):
     """Up the unicorn tunnel from the second cavern onto the paladins' shelf. Why: by the door's own tile: 4 of these doors stand in the cavern and only the pair at z 9611 lands on the shelf, the others send the leg back to the loose railings it came from."""
-    _w19 = yield from travel_to(UNICORN_TUNNEL_STAND, 1, log)
+    _w19 = yield from travel_to(UNICORN_TUNNEL_STAND, 1, log, UP_STAGE.COMPLETE)
     if not (_w19):
         log(f'could not stand at ({UNICORN_TUNNEL_STAND.x},{UNICORN_TUNNEL_STAND.z}) for the unicorn tunnel')
         return False
@@ -186,7 +191,7 @@ def climb_unicorn_tunnel(log):
 
 def enter_tirannwn(log):
     """One leg of the walk from the mainland to Isafdar. Called until `regicideArea` reads `tirannwn`. Why: every leg is keyed on where you already are, because the pass teleports on failure (a pitfall, the well, Iban's door) and a remembered step would resume in the wrong pocket after any of them."""
-    if len(bridge_gear) > 0:
+    if bridge_gear_pending():
         _result20 = yield from restore_bridge_gear(log)
         return _result20
     here = game.tile()

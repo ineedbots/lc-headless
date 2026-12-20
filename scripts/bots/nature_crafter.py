@@ -360,7 +360,7 @@ class DropLitter(Task):
             if len(items) == 0:
                 break
             item = items[0]
-            bot.say(f"dropping {item.name or f'item#{item.id}'}")
+            bot.say(f"dropping {item_name(item.id, item.name)}")
             before = inventory.used()
             if not item.interact('Drop'):
                 yield from execution.delay_ticks(1)
@@ -445,6 +445,15 @@ class HandleOpenTrade(Task):
         return True
 
 
+def beside_altar(origin):
+    here = game.tile()
+    if not here or here.level != origin.level:
+        return False
+    dx = max(origin.x - here.x, 0, here.x - (origin.x + 2))
+    dz = max(origin.z - here.z, 0, here.z - (origin.z + 2))
+    return dx + dz == 1
+
+
 class CraftNatures(Task):
     def __init__(self, bot):
         Task.__init__(self, label='craft natures')
@@ -462,13 +471,24 @@ class CraftNatures(Task):
         bot.status = 'crafting runes'
         before = unnoted_essence()
         bot.log(f'crafting {before} essence at the altar')
+        origin = altar.tile()
+        approaching = not beside_altar(origin)
         if not altar.interact(ALTAR_OP):
             yield from execution.delay_ticks(2)
             return
-        yield from execution.delay_until(lambda: unnoted_essence() == 0, 8000)
-        made = before - unnoted_essence()
-        bot.crafted += made
-        bot.log(f'crafted {made} {bot.conf.rune}s')
+        if approaching and unnoted_essence() > 0:
+            arrived = yield from execution.delay_until(lambda: unnoted_essence() == 0 or beside_altar(origin), altar.distance() * 600 + 1800)
+            if not arrived:
+                return
+            if unnoted_essence() > 0 and not altar.interact(ALTAR_OP):
+                return
+        if unnoted_essence() > 0:
+            crafted = yield from execution.delay_until(lambda: unnoted_essence() == 0, 1200)
+            if not crafted:
+                bot.log('Essence still in pack, retrying the altar')
+                return
+        bot.crafted += before
+        bot.log(f'crafted {before} essence into {bot.conf.rune}s')
         if not bot.stay_in_altar:
             yield from portal_out(bot)
 
@@ -1163,3 +1183,4 @@ BOT = define_bot(
     tags=['runecrafting', 'nature', 'trade', 'master', 'runner', 'karamja'],
     settings_schema=SETTINGS,
 )
+from rs2004.catalogs.item_name import item_name

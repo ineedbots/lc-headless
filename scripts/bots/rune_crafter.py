@@ -91,7 +91,7 @@ def player_named(name, within):
 
 
 def item_label(i):
-    return f"{i.name or 'unnamed'}#{i.id}"
+    return item_name(i.id, i.name)
 
 
 # Why: a short or over load makes a runner deliver 1 essence and waste a trade slot the recipient could have spent
@@ -527,7 +527,7 @@ class MuleDropJunk(Task):
             if len(junk) == 0:
                 break
             item = junk[0]
-            bot.log(f"dropping {item.name or f'item#{item.id}'} — it blocks a full essence delivery")
+            bot.log(f"dropping {item_name(item.id, item.name)} — it blocks a full essence delivery")
             before = inventory.used()
             if not item.interact('Drop'):
                 yield from execution.delay_ticks(1)
@@ -672,3 +672,4 @@ BOT = define_bot(
     tags=['runecrafting', 'banking', 'trade', 'runner', 'mule', 'afk'],
     settings_schema=SETTINGS,
 )
+from rs2004.catalogs.item_name import item_name

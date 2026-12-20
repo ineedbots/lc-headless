@@ -1,5 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/murder/evidence.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.catalogs.item_name import item_name
+
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.entities import ground_items
@@ -117,7 +119,7 @@ def use_held(item_id, target_id, expect, log):
     item = live_item(item_id)
     target = live_item(target_id)
     if not item or not target:
-        log(f'murder: cannot use {item_id} on {target_id} — one of them is not in the pack')
+        log(f'murder: cannot use {item_name(item_id)} on {item_name(target_id)} — one of them is not in the pack')
         return False
     if not (item.use_on(target)):
         return False

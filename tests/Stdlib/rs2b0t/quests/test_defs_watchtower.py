@@ -376,7 +376,8 @@ def _fn35():
         'inv_ids': {_k: _v for _k, _v in [[WT_ITEM.JANGERBERRIES.id, 2]]},
     })))
         relic_state.asked = set()
-        expect(step.kind).to_be('wait')
+        expect(step.kind).to_be('custom')
+        expect('wizard' in step.name).to_be(True)
     test('with the tribes done and no parts left it parks rather than looping', _fn49)
 
 
@@ -1037,6 +1038,8 @@ def _fn132():
     def fresh():
         relic_state.asked = set()
         relic_state.refused = set()
+        relic_state.submitted = set()
+        relic_state.needs_parts = True
 
     def _fn133():
         fresh()

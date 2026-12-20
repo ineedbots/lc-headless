@@ -57,6 +57,9 @@ def decide(snap):
     curator = curator_step(snap, mine)
     if curator:
         return curator
+    if mine == 'blackarm' and stage == SOA_STAGE.KATRINE_TASK and (banked_id(snap, SOA_ID.STORE_KEY) > 0 or held_id(snap, SOA_ID.CROSSBOW) >= 2):
+        return blackarm_step(snap)
+
     if mine == 'phoenix' and stage == SOA_STAGE.PHOENIX_JOINED and arrav_config.partner.strip() and arrav_config.partner_stage == SOA_STAGE.KATRINE_TASK and arrav_config.partner_has_key != True and held_id(snap, SOA_ID.STORE_KEY) == 0:
         if banked_id(snap, SOA_ID.STORE_KEY) > 0:
             return Record({'kind': 'withdraw', 'items': [Record({'name': 'Key', 'qty': 1, 'id': SOA_ID.STORE_KEY})]})

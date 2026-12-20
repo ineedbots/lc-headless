@@ -8,10 +8,11 @@ from rs2004.geometry import Tile
 from rs2004.items import equipment, inventory
 from rs2004.messages import CANT_REACH, game_messages
 from rs2004.navigation import reachability
-from rs2004.quests.defs.upass.areas import UP_AMULETS, UP_ITEM, UP_LOC, UP_NPC, UP_TILE, count_held, inside_iban_temple
+from rs2004.quests.defs.upass.areas import UP_AMULETS, UP_ITEM, UP_LOC, UP_NPC, UP_TILE, count_held, inside_iban_temple, upass_area
 from rs2004.quests.defs.upass.bridge import fight_until_gone, loc_by_id, take_drop, walk_to
 from rs2004.quests.defs.upass.supplies import BOW_IDS
 from rs2004.quests.exec.prompts import drive_until, held_id, settle_scene
+from rs2004.traversal import NAV_PURE_WALK, traversal
 
 __all__ = ['SPENT', 'rub_ashes', 'rub_shadow', 'rub_dove', 'fill_brew', 'burn_tomb', 'kill_kalrag', 'amulets_held', 'kill_demon', 'open_sealed_chest', 'search_cages', 'open_iban_door', 'throw_doll']
 
@@ -47,11 +48,14 @@ def fill_brew(log):
     # The north wall is only two tiles from the barrel; the west side inside
     # the hut is the usable stand, reached through its door rather than the wall.
     stand = Tile(UP_TILE.BREW_BARREL.x - 1, UP_TILE.BREW_BARREL.z, UP_TILE.BREW_BARREL.level)
-    _w2 = yield from walk_to(stand, 0, log)
+    _w2 = yield from traversal.walk_resilient(stand, radius=0, scene_radius=0, attempts=2, log=log, **NAV_PURE_WALK)
     if not (_w2):
         return False
-    yield from settle_scene()
-    barrel = loc_by_id(UP_LOC.BREW_BARREL, None, 8)
+    here = game.tile()
+    if here is None or not stand.equals(here):
+        log('could not reach the tap inside the dwarf hut')
+        return False
+    barrel = loc_by_id(UP_LOC.BREW_BARREL, None, 1)
     bucket = ([item for item in inventory.items() if item.id == UP_ITEM.BUCKET.id] or [None])[0]
     if not barrel or not bucket:
         log(f"missing {('an empty bucket' if barrel else 'the brew barrel')}")
@@ -368,17 +372,21 @@ def throw_doll(log):
         return False
     mark = game_messages.mark()
     # Why: Iban kills you within seconds of the doors, and a use sent as the doors' forced move lands comes back "I can't reach that!". One live run then waited on a throw already refused, and died. So a refusal sends it again at once. This departs from rs2b0t.
+    def landed():
+        area = upass_area(game.tile())
+        return area == 'mainland' or (area == 'area2' and held_id(UP_ITEM.DOLL.id) == 0)
+
     for attempt in range(THROW_TRIES):
         refused_at = game_messages.mark()
         if not (doll.use_on(altar)):
             log('the doll would not go on the well')
             return False
-        settled = yield from drive_until(lambda: held_id(UP_ITEM.DOLL.id) == 0 or game_messages.saw_since(refused_at, CANT_REACH), [], log, THROW_MS)
-        if held_id(UP_ITEM.DOLL.id) == 0:
-            return True
+        settled = yield from drive_until(lambda: landed() or game_messages.saw_since(refused_at, CANT_REACH), [], log, THROW_MS)
+        if landed():
+            return upass_area(game.tile()) == 'area2'
         if not settled:
             break
     said = ' / '.join([t for t in [m.text for m in game_messages.since(mark)] if not t.startswith('get ')][-3:])
-    log(f"the well kept the doll — said: {said or 'nothing'}")
+    log(f"could not confirm the doll throw, heard {said or 'nothing'}")
     return False
 

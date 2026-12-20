@@ -2,12 +2,13 @@
 
 from rs2004.reach import find_scene_target
 from rs2004.catalogs.record import Record
-from rs2004.entities import npcs
+from rs2004.entities import locs, npcs
 from rs2004.game import game
 from rs2004.items import inventory
 from rs2004.quests.defs.upass.areas import UP_BADGES, UP_ITEM, UP_LOC, UP_NPC, UP_TILE, count_held
 from rs2004.quests.defs.upass.bridge import fight_until_gone, loc_by_id, take_drop, walk_to
 from rs2004.quests.exec.prompts import drive_until, held_id, settle_scene
+from rs2004.traversal import NAV_PURE_WALK, traversal
 
 __all__ = ['take_railing', 'crush_unicorn', 'drop_boulder', 'take_unicorn_horn', 'badges_held', 'cross_the_temple', 'kill_paladin', 'feed_blood_well', 'enter_main_cavern']
 
@@ -66,11 +67,29 @@ def drop_boulder(log):
     return _result7
 
 
+def return_through_unicorn_tunnel(log):
+    stand = UP_TILE.UNICORN_TUNNEL_RETURN
+    reached = yield from traversal.walk_resilient(stand, radius=0, attempts=2, log=log, **NAV_PURE_WALK)
+    if not reached:
+        return False
+    entrance = stand.translate(0, -1)
+    door = locs.query().where(lambda loc: loc.id == UP_LOC.UNICORN_DOOR_L and entrance.equals(loc.tile())).action('Pass-through').nearest()
+    if not door or not door.interact('Pass-through'):
+        return False
+
+    def arrived():
+        tile = game.tile()
+        return tile is not None and tile.level == 0 and tile.z == 9610 and tile.x in [2376, 2401]
+
+    crossed = yield from drive_until(arrived, [], log, 12000)
+    return crossed
+
+
 def take_unicorn_horn(log):
     """All that is left of the unicorn is the horn the blood well wants."""
     if held_id(UP_ITEM.UNICORN_HORN.id) > 0:
         return True
-    _w9 = yield from walk_to(UP_TILE.UNICORN_CAGE, 3, log)
+    _w9 = yield from traversal.walk_resilient(UP_TILE.UNICORN_CAGE, radius=3, attempts=2, log=log, **NAV_PURE_WALK)
     if not (_w9):
         return False
     yield from settle_scene()

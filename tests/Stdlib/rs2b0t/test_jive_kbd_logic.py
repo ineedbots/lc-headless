@@ -48,17 +48,90 @@ describe('JiveKBD loot defaults', lambda: [
     ]),
 ])
 
-describe('JiveKBD is mage only', lambda: [
-    test('a staff and a spell are offered, nothing for range or melee', lambda: [
+describe('JiveKBD protected combat styles', lambda: [
+    test('mage remains the default and melee keeps the shield slot free', lambda: [
         expect(SETTINGS['staff'].default).to_be('Staff of fire'),
         expect(SETTINGS['spell'].default).to_be('Fire Strike'),
-    ] + [expect(key in SETTINGS).to_be(False) for key in ['combat_style', 'bow', 'ammo', 'range_style', 'ammo_withdraw', 'melee_style', 'weapon',
-                                                          'use_special', 'use_potions', 'bury_bones', 'solve_clues', 'leave_via']]),
+        expect(SETTINGS['combat_style'].default).to_be('mage'),
+        expect(SETTINGS['combat_style'].options).to_equal(['mage', 'melee']),
+        expect(SETTINGS['weapon'].default).to_be('Rune scimitar'),
+    ] + [expect(key in SETTINGS).to_be(False) for key in ['bow', 'ammo', 'range_style', 'ammo_withdraw',
+                                                       'use_potions', 'bury_bones', 'solve_clues']]),
     test('one antipoison flask a trip by default, never none', lambda: [
         expect(SETTINGS['doses_withdraw'].default).to_be(1),
         expect(SETTINGS['doses_withdraw'].min).to_be(1),
     ]),
 ])
+
+
+def kbd_reply(value):
+    return value
+    yield
+
+
+def kbd_style_preparation():
+    from bots.jive_kbd import BOT
+    from rs2004.activity import ScriptActivity
+    spy_on(game, 'ingame', lambda: True)
+    spy_on(game, 'tile', lambda: KBD_LAIR.bank)
+    spy_on(game, 'world', lambda: 2)
+    spy_on(skills, 'level', lambda name: 90)
+    spy_on(skills, 'xp', lambda name: 0)
+    spy_on(inventory, 'items', lambda: [])
+    spy_on(equipment, 'items', lambda: [])
+    spy_on(bank, 'items', lambda: [Fake(id=181, name='Superantipoison(3)', count=1, noted=False)])
+    spy_on(bank, 'wait_ready', lambda: kbd_reply(True))
+    spy_on(bank, 'backpack_ready', lambda **kwargs: kbd_reply(True))
+    spy_on(quests, 'status', lambda name: 'complete')
+    spy_on(execution, 'delay_until', lambda predicate, *args: kbd_reply(predicate()))
+    spy_on(event_signal, 'pending', lambda: False)
+    for style in ['mage', 'melee']:
+        runner = ScriptActivity(lambda message: None)
+        yield from runner.start(BOT, {'combat_style': style, 'antifire_flasks': 0, 'leave_via': 'walk'})
+        expect(runner.outcome).to_be_null()
+        bot = runner.child
+        expect(bot.style()).to_be(style)
+        expect(bot.weapon).to_be('Staff of fire' if style == 'mage' else 'Rune scimitar')
+        expect(bot.leave_by_walk()).to_be(True)
+        expect(bot.bank_opts().pack_flasks_first).to_be(True)
+        prepared = yield from bot.prepare_supplies()
+        expect(prepared).to_be(style == 'mage')
+        expect(bot.parked).to_be(style == 'melee')
+        if style == 'melee':
+            expect(bot.park_reason).to_contain('armour')
+        runner.stop()
+
+
+test('KBD keeps mage defaults, supports protected melee and parks missing melee armour before departure', kbd_style_preparation)
+
+
+def kbd_antifire_acknowledgement():
+    from bots.jive_kbd import JiveKBD, ANTIFIRE_DOSES
+    state = Fake(count=1, accept=True)
+    name = ANTIFIRE_DOSES[-1]
+    def drink(op):
+        expect(op).to_be('Drink')
+        if state.accept:
+            state.count = 0
+        return state.accept
+    spy_on(inventory, 'count', lambda item: state.count if item == name else 0)
+    spy_on(inventory, 'first', lambda item: Fake(interact=drink) if item == name else None)
+    spy_on(execution, 'delay_until', lambda predicate, *args: kbd_reply(predicate()))
+    spy_on(game, 'tick', lambda: 100)
+    bot = JiveKBD()
+    bot.bind_log(lambda message: None)
+    bot.antifire_until = 0
+    drank = yield from bot.sip_antifire()
+    expect(drank).to_be(True)
+    expect(bot.antifire_until).to_be(700)
+    state.count, state.accept = 1, False
+    bot.antifire_until = 0
+    drank = yield from bot.sip_antifire()
+    expect(drank).to_be(False)
+    expect(bot.antifire_until).to_be(0)
+
+
+test('KBD uses the smallest antifire dose and starts protection only after confirmed consumption', kbd_antifire_acknowledgement)
 
 ELSEWHERE = Tile(3200, 3200, 0)
 

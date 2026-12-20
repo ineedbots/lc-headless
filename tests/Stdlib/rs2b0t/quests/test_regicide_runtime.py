@@ -7,6 +7,19 @@ from rs2004.items import inventory
 from rs2004.quests.defs.regicide import isafdar
 
 
+def interrupted_soldier_fight():
+    scene = Scene(Tile(2204, 3300, 0))
+    spy_on(isafdar, 'soldier_near', lambda: Fake(interact=lambda op: True))
+    spy_on(event_signal, 'pending', lambda: True)
+    expect(run_wait(isafdar.fight_soldier(scene.log))).to_be(False)
+    spy_on(event_signal, 'pending', lambda: False)
+    patch(isafdar, 'FIGHT_MS', 0)
+    expect(run_wait(isafdar.fight_soldier(scene.log))).to_be(False)
+
+
+test('Tyras fights yield to interruptions and never count a timed-out living soldier as a kill', interrupted_soldier_fight)
+
+
 def first_wait_relogs_once():
     relogs = []
     isafdar.messenger.armed = False

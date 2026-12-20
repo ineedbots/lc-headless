@@ -12,6 +12,8 @@ from rs2004.items import equipment, inventory
 from rs2004.navigation import reachability
 from rs2004.quests.defs.ikov.areas import IKOV_BOWS, IKOV_FOODS, IKOV_LOC, IKOV_NAME, IKOV_NPC, IKOV_OBJ, IKOV_TILE, ROOTS_WANTED
 from rs2004.quests.defs.ikov.gear import melee_weapon_step, ranged_armour_step
+from rs2004.quests.engine.quest_steps import prepare_item
+from rs2004.quests.engine.room import UNBANKABLE_IDS
 from rs2004.quests.exec.prompts import held_id
 from rs2004.traversal import traversal
 
@@ -288,51 +290,48 @@ def arm_for_the_farm(snap):
 
 
 # Why: the engine's food float is a one-shot at provisioning and both fights outlast it.
+def held_food(snap):
+    return sum([snap.inv.get(name.lower(), 0) for name in IKOV_FOODS])
+
+
 def restock_step(snap, want, floor):
-    """Walk to a booth for more lobsters once the pack is down to `floor`, or null when it is stocked."""
-    food = IKOV_NAME.LOBSTER.lower()
-    _v21 = snap.inv.get(food)
-    held = (_v21 if _v21 is not None else 0)
+    held = held_food(snap)
     if held >= floor:
         return None
-    _v22 = (snap.bank.get(food) if snap.bank is not None else None)
-    qty = min(want - held, (_v22 if _v22 is not None else 0))
-    if qty <= 0:
-        return None
-    return Record({'kind': 'withdraw', 'items': [{'name': IKOV_NAME.LOBSTER, 'qty': qty}]})
+    for name in IKOV_FOODS:
+        qty = min(want - held, snap.free_slots if snap.free_slots is not None else 28,
+                  (snap.bank or {}).get(name.lower(), 0))
+        if qty > 0:
+            return Record({'kind': 'withdraw', 'items': [{'name': name, 'qty': qty}]})
+    return None
 
 
-# Why: hobgoblins are aggressive, so the retreat has to clear their radius; standing still in the camp with no food dies before the watchdog fires.
 def leave_the_camp(log):
-    """Walk out of the camp when there is no food left anywhere to farm it with."""
-    log('ikov: no food in the pack or the bank — leaving the hobgoblin camp')
-    yield from traversal.walk_resilient(IKOV_TILE.HOBGOBLIN_RETREAT, radius=3, attempts=2, timeout_ms=180000, log=log)
-    return False
+    log('ikov: no food left — leaving the hobgoblin camp')
+    result = yield from traversal.walk_resilient(IKOV_TILE.HOBGOBLIN_RETREAT, radius=3, attempts=2,
+                                                 timeout_ms=180000, log=log)
+    return result
 
 
-def foodless(snap):
-    food = IKOV_NAME.LOBSTER.lower()
-    banked = snap.bank.get(food, 0) if snap.bank is not None else 0
-    return snap.inv.get(food, 0) == 0 and banked == 0
-
-
-# Why: 20 unstackable roots plus food fill the pack, so the farm banks in batches.
-# Why: the camp is 3 level-42 attackers at once and a resumed run never walked the leg that put armour on, so it's checked here too.
 def root_step(snap):
-    _v24 = ranged_armour_step(snap)
-    _v25 = (_v24 if _v24 is not None else arm_for_the_farm(snap))
-    arm = (_v25 if _v25 is not None else restock_step(snap, FARM_FOOD, FARM_FOOD_FLOOR))
+    held = (snap.inv_ids or {}).get(IKOV_OBJ.LIMPWURT_ROOT, 0)
+    banked = (snap.bank_ids or {}).get(IKOV_OBJ.LIMPWURT_ROOT, 0)
+    if held > 0 and (banked + held >= ROOTS_WANTED or (snap.free_slots if snap.free_slots is not None else 28) <= 2):
+        return Record({'kind': 'deposit', 'keep': list(IKOV_FOODS) + ['coins'],
+                       'keep_ids': list(UNBANKABLE_IDS), 'exact_keep': True})
+    arm = ranged_armour_step(snap)
+    if arm is None:
+        arm = arm_for_the_farm(snap)
+    if arm is None:
+        arm = restock_step(snap, FARM_FOOD, FARM_FOOD_FLOOR)
     if arm:
         return arm
-    _v26 = (snap.inv_ids.get(IKOV_OBJ.LIMPWURT_ROOT) if snap.inv_ids is not None else None)
-    held = (_v26 if _v26 is not None else 0)
-    _v27 = (snap.bank_ids.get(IKOV_OBJ.LIMPWURT_ROOT) if snap.bank_ids is not None else None)
-    banked = (_v27 if _v27 is not None else 0)
-    if held > 0 and (banked + held >= ROOTS_WANTED or ((snap.free_slots if snap.free_slots is not None else 28)) <= 2):
-        return Record({'kind': 'deposit', 'keep': [IKOV_NAME.LOBSTER, 'coins'], 'exact_keep': True})
-    if foodless(snap):
-        return Record({'kind': 'custom', 'name': 'leave the hobgoblin camp', 'run': leave_the_camp})
+    if not held_food(snap):
+        if snap.tile and IKOV_TILE.HOBGOBLINS.distance_to(snap.tile) <= HOB_RADIUS:
+            return Record({'kind': 'custom', 'name': 'leave the hobgoblin camp', 'run': leave_the_camp})
+        return prepare_item(IKOV_NAME.LOBSTER, FARM_FOOD)
     return Record({'kind': 'custom', 'name': f'farm limpwurt roots ({banked + held}/{ROOTS_WANTED})', 'run': farm_roots})
+
 
 
 def supplies_step(snap, candle, bow, roots, fletching_level=None):

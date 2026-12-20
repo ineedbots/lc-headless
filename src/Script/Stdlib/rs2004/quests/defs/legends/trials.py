@@ -1,6 +1,8 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/legends/trials.ts (MIT, see thirdparty/rs2b0t)."""
 
 from rs2004 import execution
+from rs2004.bank import bank
+from rs2004.items import inventory
 from rs2004.catalogs.record import Record
 from rs2004.catalogs.tasks import sustain
 from rs2004.entities import ground_items, locs
@@ -232,6 +234,23 @@ BOULDERS = [
 SCRATCHED = 'only succeed in scratching the rock'
 
 
+def drop_trial_rocks():
+    if bank.is_open():
+        closed = yield from bank.close()
+        if not closed:
+            return False
+    count = inventory.count_by_id(LQ_ID.SWAMP_ROCK)
+    while count > 0:
+        rock = ([item for item in inventory.items() if item.id == LQ_ID.SWAMP_ROCK] or [None])[0]
+        if rock is None or not rock.interact('Drop'):
+            return False
+        dropped = yield from execution.delay_until(lambda: inventory.count_by_id(LQ_ID.SWAMP_ROCK) < count, 3000)
+        if not dropped:
+            return False
+        count = inventory.count_by_id(LQ_ID.SWAMP_ROCK)
+    return True
+
+
 def mine_boulder(boulder, reverse, log):
     """Smash one trial boulder and land on the far side of it."""
     want = (boulder.from_ if reverse else boulder.to)
@@ -245,7 +264,8 @@ def mine_boulder(boulder, reverse, log):
     for i in range(MINE_ATTEMPTS):
         if pocket() == want:
             yield from settle_scene()
-            return True
+            result = yield from drop_trial_rocks()
+            return result
         rock = loc_by_id(boulder.id, 6, 'Smash-to-bits')
         if not rock:
             log(f'boulder {boulder.id} is not in the scene from ({stand.x},{stand.z})')

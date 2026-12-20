@@ -82,6 +82,7 @@ namespace
             .distanceBeforeTeleport = json.value("distance_before_teleport", 0),
             .allowTeleportIds = json.value("allow_teleport_ids", std::vector<std::string>{}),
             .denyTeleportIds = json.value("deny_teleport_ids", std::vector<std::string>{}),
+            .denyTransportNames = json.value("deny_transport_names", std::vector<std::string>{}),
         };
     }
 }

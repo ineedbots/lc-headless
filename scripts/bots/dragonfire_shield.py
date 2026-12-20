@@ -1,5 +1,7 @@
 """Ported from rs2b0t's src/bot/scripts/DragonfireShield/DragonfireShield.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.catalogs.item_name import item_name
+
 import _core
 from rs2004 import execution
 from rs2004.bank import bank
@@ -64,7 +66,7 @@ class DragonfireShield(TaskBot):
         self.note_id = self.find_note_id()
         yield from execution.delay_until(lambda: quests.status(PRINCE_ALI_QUEST) != 'unknown', 5000)
         self.gate_fee = (0 if quests.status(PRINCE_ALI_QUEST) == 'complete' else GATE_FEE)
-        self.log(f"DragonfireShield: {self.trip_secs}s trips, carrying notes: {self.carry_notes}, note obj {('(none)' if self.note_id == -1 else f'#{self.note_id}')}, " + f'Prince Ali Rescue={quests.status(PRINCE_ALI_QUEST)} gate fee={self.gate_fee}')
+        self.log(f"DragonfireShield: {self.trip_secs}s trips, carrying notes: {self.carry_notes}, note {('(none)' if self.note_id == -1 else item_name(self.note_id))}, " + f'Prince Ali Rescue={quests.status(PRINCE_ALI_QUEST)} gate fee={self.gate_fee}')
         self.add(ContinueDialog(), LootShields(self), FarmShields(self), BankTrip(self), GoToDuke(self))
 
     def recovery_anchor(self):
@@ -122,7 +124,7 @@ class DragonfireShield(TaskBot):
             before = inventory.count_by_id(id)
             clicked = it.interact('Drop')
             dropped = yield from execution.delay_until(lambda: inventory.count_by_id(id) < before, 3000)
-            self.log(f'drop #{id}: {before} -> {inventory.count_by_id(id)} (clicked={clicked} dropped={dropped})')
+            self.log(f'drop {item_name(id)}: {before} -> {inventory.count_by_id(id)} (clicked={clicked} dropped={dropped})')
             if not clicked:
                 yield from execution.delay_ticks(1)
 
@@ -295,7 +297,7 @@ class LootShields:
                 break
             drop = pile[0]
             if not bot.can_loot(drop):
-                bot.log(f'LootShields: cannot pick up #{drop.id} (pack free={inventory.free()}) — bank instead')
+                bot.log(f'LootShields: cannot pick up {item_name(drop.id, drop.name)} (pack free={inventory.free()}) — bank instead')
                 break
             before = inventory.count_by_id(drop.id)
             clicked = drop.interact('Take')
@@ -305,7 +307,7 @@ class LootShields:
                 still_there = any([g.id == drop.id and g.tile().x == drop.tile().x and g.tile().z == drop.tile().z for g in bot.ground_shields()])
                 return now > before or not still_there
             got = yield from execution.delay_until(_fn4, 4000)
-            bot.log(f'LootShields: take #{drop.id} clicked={clicked} got={got} inv={inventory.count_by_id(drop.id)}')
+            bot.log(f'LootShields: take {item_name(drop.id, drop.name)} clicked={clicked} got={got} inv={inventory.count_by_id(drop.id)}')
             taken += 1
         bot.log(f'LootShields: picked {taken} stack(s), free={inventory.free()}')
         # Why: a coin stack and any junk each cost a slot, so a full load is 28 minus those.

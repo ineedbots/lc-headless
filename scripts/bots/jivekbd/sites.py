@@ -51,6 +51,7 @@ KBD_LAIR = DragonSite(
     escape_teleport_id='varrock',
     walk_out=_EDGEVILLE_BANK,
     fire_at_range=True,
+    multiway=in_box(2704, 2735, 9800, 9831, 0),
     ranged_threat=True,
     in_area=in_box(2688, 2751, 9792, 9855, 0),
 )

@@ -2,6 +2,9 @@
 
 import math
 from rs2004.catalogs.record import Record
+from rs2004.catalogs.tool_acquire import fishing_vendor_for, FISHING_SHOP_COSTS
+from rs2004.quests.engine.quest_steps import prepare_item
+from rs2004.quests.weapons import best_banked, best_held
 from rs2004.items import equipment
 from rs2004.quests.armour import armour_choice, armour_worn
 from rs2004.quests.defs.tbwt.areas import AGILITY_DOSES, ARROW_TARGET, COIN_TARGET, FOOD_TARGET, TB_ARMOUR_SLOTS, TB_ARROWS, TB_BOWS, TB_ID, TB_LUBUFU, TB_NAME, TB_NPC, TB_POTIONS, TB_POTION_IDS, TB_SPEARS, TB_SPEAR_IDS, TB_TAMAYU, TB_TILE, TB_TINSAY, on_karamja
@@ -219,9 +222,14 @@ def prepare(snap):
     if plan.deliver_catch or plan.compact:
         return None
     missing = [s for s in outstanding_supplies(snap) if held_id(snap, s.id) < s.qty]
-    bow = bow_choice(snap)
-    arrows = arrow_choice(snap)
-    kit = [n for n in [bow, arrows] if bool(n)]
+    monkey = plan.phase == 'sandwich' and tinsay_stage(snap) == TB_TINSAY.FETCH_SANDWICH and not any([held_id(snap, id) for id in [TB_ID.MONKEY_CORPSE, TB_ID.MONKEY_SKIN, TB_ID.SANDWICH]])
+    jogre = (plan.phase == 'bones' and not any([held_id(snap, id) for id in [TB_ID.JOGRE_BONES, TB_ID.BURNT_JOGRE_BONES, TB_ID.PASTY_JOGRE_BONES, TB_ID.MARINATED_JOGRE_BONES]])) or (plan.spear and spear_wanted(snap) and not spear_in_bank(snap) and held_id(snap, TB_ID.KARAMBWAN_POISON_PASTE) > 0)
+    melee = (best_held(snap) or best_banked(snap)) if jogre else None
+    bow = bow_choice(snap) if monkey else None
+    equipped_bow = ([candidate for candidate in TB_BOWS if worn(snap, candidate.name)] or [None])[0] if jogre and not melee else None
+    arrows = arrow_choice(snap) if monkey or equipped_bow else None
+    kit = [name for name in [melee.name if melee else None, bow, arrows] if name]
+    ranged_ready = not monkey or bool(bow and arrows)
     armour = [(Record({'slot': slot, 'piece': armour_choice(snap, slot)})) for slot in TB_ARMOUR_SLOTS]
     armour_missing = [entry for entry in armour if not entry.piece]
 
@@ -236,6 +244,14 @@ def prepare(snap):
     starving = food_held(snap) == 0
     want_spear = plan.spear and spear_wanted(snap)
     want_doses = plan.potions and doses_wanted(snap)
+    spear_names = []
+    for spear in TB_SPEARS:
+        spear_names.extend([spear.kp_name, spear.name])
+    worn_spear = ([name for name in spear_names if worn(snap, name)] or [None])[0] if want_spear else None
+    if worn_spear and (snap.free_slots if snap.free_slots is not None else 28) > 0:
+        return Record({'kind': 'custom', 'name': 'remove ' + worn_spear + ' for Tamayu', 'run': lambda log: equipment.unequip(worn_spear)})
+    if equipped_bow and not arrows and snap.bank_known and (snap.free_slots if snap.free_slots is not None else 28) > 0:
+        return Record({'kind': 'custom', 'name': 'remove the empty bow for the Jogre hunt', 'run': lambda log: equipment.unequip(equipped_bow.name)})
     carried = [name for name in gear_missing if held(snap, name) > 0]
     if len(carried) > 0:
         return wear_all(carried)
@@ -246,12 +262,17 @@ def prepare(snap):
         if space:
             return space
         return Record({'kind': 'wait', 'reason': f'{plan.phase} needs {plan.min_free} free inventory slots'})
-    if len(missing) == 0 and len(gear_missing) == 0 and len(armour_missing) == 0 and len(kit) == 2 and not coins_low and not starving and not want_spear and not want_doses:
+    if len(missing) == 0 and len(gear_missing) == 0 and len(armour_missing) == 0 and ranged_ready and not coins_low and not starving and not want_spear and not want_doses:
         return None
     if not snap.bank_known:
         return scan_bank
+    if plan.phase == 'lubufu' and lubufu_stage(snap) >= TB_LUBUFU.FETCH_KARAMBWANJI and NET in missing:
+        owed = TB_LUBUFU.GIVEN_KARAMBWANJI - lubufu_stage(snap) - held_id(snap, TB_ID.RAW_KARAMBWANJI)
+        qty = min(owed, banked_id(snap, TB_ID.RAW_KARAMBWANJI), snap.free_slots if snap.free_slots is not None else 28)
+        if qty > 0:
+            return Record({'kind': 'withdraw', 'items': [{'name': TB_NAME.RAW_KARAMBWANJI, 'id': TB_ID.RAW_KARAMBWANJI, 'qty': qty}], 'bank': TB_TILE.ARDOUGNE_BANK})
     # Jiminua's counter is inside the quest area; only the ferry is worth avoiding.
-    if on_karamja(snap.tile) and not coins_low and not starving and len(gear_missing) == 0 and len(armour_missing) == 0 and len(kit) == 2:
+    if on_karamja(snap.tile) and not coins_low and not starving and len(gear_missing) == 0 and len(armour_missing) == 0 and ranged_ready:
         shopped = ([s for s in missing if s.from_jiminua and banked_id(snap, s.id) == 0] or [None])[0]
         if shopped:
             return buy_at_jiminua(shopped.name, shopped.qty)
@@ -264,9 +285,9 @@ def prepare(snap):
             from_bank.append(Record({'name': s.name, 'qty': min(s.qty - held_id(snap, s.id), stocked), 'id': s.id}))
         elif not s.from_jiminua:
             unavailable.append(s.name)
-    if not bow:
+    if monkey and not bow:
         unavailable.append(f"any bow this account can draw at Ranged {(snap.ranged if snap.ranged is not None else '?')}")
-    if not arrows:
+    if monkey and not arrows:
         unavailable.append('any arrows')
     for name in gear_missing:
         if banked(snap, name) > 0:
@@ -322,6 +343,12 @@ def prepare(snap):
                 unavailable.append('any combat food')
     if len(from_bank) > 0:
         return Record({'kind': 'withdraw', 'items': [{'name': item.get('name'), 'qty': item.get('qty'), 'id': item.get('id')} for item in from_bank], 'bank': TB_TILE.ARDOUGNE_BANK})
+    if NET.name in unavailable:
+        vendor = fishing_vendor_for(NET.name, snap.tile)
+        return Record({'kind': 'buy', 'item': NET.name, 'qty': NET.qty,
+                       'shop': Record({'npc': vendor.keeper, 'anchor': vendor.stand}), 'est_gp': FISHING_SHOP_COSTS[NET.name]})
+    if unavailable == [SEAWEED.name]:
+        return prepare_item(SEAWEED.name, SEAWEED.qty)
     if len(unavailable) > 0:
         return Record({'kind': 'wait', 'reason': f"bank has none of: {', '.join(unavailable)}"})
     # What is left is a Jiminua line and the bank does not stock it.

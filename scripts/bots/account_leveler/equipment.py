@@ -7,7 +7,7 @@ from bots.account_leveler.record import Record
 __all__ = ['gathering_tool', 'melee_equipment', 'ranged_bow']
 
 from bots.account_leveler.offers import purchase_budget, supply_offer
-from bots.account_leveler.types import requirement_key
+from bots.account_leveler.types import requirement_key, stock_of
 DRAGON_WEAPONS = ['Dragon longsword', 'Dragon dagger']
 _OBJECTS = {row.get('id'): row.get('obj') for row in item_db()}
 
@@ -85,6 +85,10 @@ def choices_for(suffixes):
 
 def melee_equipment(s, rune_alternatives=True):
     coins = s.stock.get('coins', 0)
+    def ranked(choices, level):
+        owned = ([choice for choice in choices if stock_of(s, choice.item) > 0 and cost(s, level, choice) == 0] or [None])[0] if s.prefer_owned_melee else None
+        return [owned] + choices if owned else choices
+
     dragons = [Record({'item': item, 'level': 60, 'quest': 'Lost City'}) for item in DRAGON_WEAPONS if s.stock.get(item.lower(), 0) > 0]
     slots = [
         Record({'level': s.levels.get('attack'), 'choices': dragons + choices_for(['scimitar', 'longsword', 'sword', 'mace'] if rune_alternatives else ['scimitar']), 'fallback': Record({'item': 'Iron scimitar', 'level': 1})}),
@@ -98,14 +102,14 @@ def melee_equipment(s, rune_alternatives=True):
             minimum = min([cost(s, next_slot.level, choice) for choice in next_slot.choices])
             if minimum != float('inf'):
                 remaining += minimum
-        need = choose(s, slot.level, slot.choices, slot.fallback, coins - remaining)
+        need = choose(s, slot.level, ranked(slot.choices, slot.level), slot.fallback, coins - remaining)
         if s.stock.get(requirement_key(need).lower(), 0) <= 0:
             offer = supply_offer(need.item)
             if offer:
                 coins -= purchase_budget(offer, 1)
         need['equip'] = True
         kit.append(need)
-    for choice in choices_for(['full helm', 'med helm']):
+    for choice in ranked(choices_for(['full helm', 'med helm']), s.levels.get('defence')):
         price = cost(s, s.levels.get('defence'), choice)
         if price == 0 or price <= coins - 200:
             kit.append(Record({'item': choice.item, 'count': 1, 'carry': 1, 'equip': True}))

@@ -1,3 +1,4 @@
+from rs2004.catalogs.item_name import item_name
 """Shilo Village's legs against spied facades: Mosol Rei and Trufitus, the mound and the fissure, Ah Za Rhoon's two
 rooms and their scrolls, Zadimus, Bervirius' tomb and the crafts, Rashiliyia's tomb from its doors to the dolmen,
 Jiminua's kit, the bones, and the journal reader, each through its success and its failures."""
@@ -275,7 +276,7 @@ def reads_the_scrolls():
     island = Island()
     read = ahzarhoon.read_scroll(SV_ITEM.TATTERED_SCROLL.id)
     expect(run_wait(read(island.log))).to_be(False)
-    expect(island.logged(f'no scroll {SV_ITEM.TATTERED_SCROLL.id} in the pack to read')).to_be(True)
+    expect(island.logged(f'no {item_name(SV_ITEM.TATTERED_SCROLL.id)} in the pack to read')).to_be(True)
     scroll = island.hold(SV_ITEM.TATTERED_SCROLL, interact=lambda op: False)
     expect(run_wait(read(island.log))).to_be(False)
     scroll._fields['interact'] = lambda op: True

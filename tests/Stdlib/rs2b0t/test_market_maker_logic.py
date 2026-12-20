@@ -10,6 +10,19 @@ IRON = 440
 COINS = 995
 
 
+def departed_intents():
+    desk = Desk(20)
+    desk.remember(intent('Alice', 100))
+    desk.remember(intent('Bob', 100))
+    desk.prune_intents(200, 10000, set(['alice']))
+    expect(desk.intent_count()).to_be(1)
+    expect(desk.intent_for('Alice', 200, 10000)).to_be_defined()
+    expect(desk.intent_for('Bob', 200, 10000)).to_be_null()
+
+
+test('departed customers release unexpired market intents while present customers keep theirs', departed_intents)
+
+
 def intent(customer, at_ms=0, over=None):
     if over is None:
         over = Record({})

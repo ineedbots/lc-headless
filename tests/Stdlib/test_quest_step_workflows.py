@@ -457,7 +457,7 @@ def test_gather_steps_walk_toward_missing_scene_objects():
                          ('mine_rock', {'rock': 'Iron', 'item': 'Iron ore'})]:
         with QuestWorld() as world:
             world.position = Tile(2900, 2900)
-            assert world.execute(kind, anchor=Tile(3000, 3000), **fields)
+            assert world.execute(kind, anchor=Tile(3000, 3000), **fields) == (kind != 'pick_loc')
             assert world.walks[0][0] == Tile(3000, 3000) and world.actions == []
 
 

@@ -87,7 +87,7 @@ def coal_sources():
     snap.inv_ids = {}
     snap.worn_ids = set([1265])
     expect(workshop.gather_coal(snap, 30).kind).to_be('mine_rock')
-    spy_on(workshop.skills, 'level', returns=30)
+    spy_on(workshop.skills, 'effective', returns=30)
     expect(workshop.surface_loadout(snap, False, True).kind).to_be('mine_rock')
 
 

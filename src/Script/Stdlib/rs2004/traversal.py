@@ -14,6 +14,7 @@ import json
 import random
 
 import _core
+from rs2004.scene_walk_guard import walk_to as guarded_walk_to
 from rs2004.execution import event_signal
 from rs2004 import execution
 from rs2004 import walkgeom
@@ -872,7 +873,7 @@ class _Traversal:
                     target = tiles[recover]
                     say(f'stalled {idle} ticks; clicking route tile {recover} at {target.x},{target.z}')
                     mark = game_messages.mark()
-                    if _core.walk_to(target.x, target.z, False):
+                    if guarded_walk_to(target.x, target.z, False, core=_core):
                         click['mark'] = mark
                         click['at'] = me
                         click_idx = recover
@@ -993,7 +994,7 @@ class _Traversal:
         if tile.x == me.x and tile.z == me.z:
             return False
         mark = game_messages.mark()
-        if not _core.walk_to(tile.x, tile.z, False):
+        if not guarded_walk_to(tile.x, tile.z, False, core=_core):
             return False
         click['mark'] = mark
         click['at'] = me
@@ -1212,7 +1213,7 @@ class _Traversal:
                 continue
             if game_messages.saw_since(mark, CANT_REACH) and attempt == 0 and not _same(local_tile(), approach):
                 say(f"the server can't reach {transport['loc_name']} from here; stepping onto {approach.x},{approach.z}")
-                _core.walk_to(approach.x, approach.z, False)
+                guarded_walk_to(approach.x, approach.z, False, core=_core)
                 yield from execution.delay_until(lambda: _same(local_tile(), approach), APPROACH_STEP_MS)
                 continue
             if game_messages.saw_since(mark, CANT_REACH):
@@ -1238,7 +1239,7 @@ class _Traversal:
                 return True
             if _can_step(approach, step) or _approachable(step):
                 if _same(local_tile(), approach):
-                    _core.walk_to(step.x, step.z, False)
+                    guarded_walk_to(step.x, step.z, False, core=_core)
                     yield from execution.delay_until(lambda: walkgeom.is_on_far_side(local_tile(), approach, step), 2500)
                 return True
         deadline = _core.step_time() + DOOR_CROSS_MS
@@ -1250,7 +1251,7 @@ class _Traversal:
                 return True
             shut = find_transport_loc(transport)
             if shut is not None and not _same(here, approach) and walkgeom.chebyshev(here, approach) <= 4:
-                _core.walk_to(approach.x, approach.z, False)
+                guarded_walk_to(approach.x, approach.z, False, core=_core)
                 yield from execution.delay_until(lambda: _same(local_tile(), approach), APPROACH_STEP_MS)
                 shut = find_transport_loc(transport)
             if shut is not None:
@@ -1286,7 +1287,7 @@ class _Traversal:
                     return False
                 if self._follow.door_step_ticks > 0:
                     yield from execution.delay_ticks(self._follow.door_step_ticks)
-            _core.walk_to(step.x, step.z, False)
+            guarded_walk_to(step.x, step.z, False, core=_core)
             yield from execution.delay_until(lambda: walkgeom.is_on_far_side(local_tile(), approach, step), 3000)
         if walkgeom.is_on_far_side(local_tile(), approach, step):
             return True
@@ -1327,7 +1328,7 @@ class _Traversal:
                 return True
             if _can_step(approach, step):
                 if _same(local_tile(), approach):
-                    _core.walk_to(step.x, step.z, False)
+                    guarded_walk_to(step.x, step.z, False, core=_core)
                     yield from execution.delay_until(lambda: self._crossed(crossing, radius, approach, step), 2500)
                 if crossing.get('toTile') is not None:
                     if not self._crossed(crossing, radius, approach, step):

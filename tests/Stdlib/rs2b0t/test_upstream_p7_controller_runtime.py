@@ -27,6 +27,28 @@ def resolved(value=None):
     return value
 
 
+def bounded_failure_evidence():
+    bot = AccountLeveler()
+    bot._session = Fake(plan=activity())
+    bot._phase, bot._status, bot._detail = 'activity', 'training', 'x' * 1200
+    bot._actions = Fake(destination=Tile(3200, 3201, 0))
+    bot._activity = Fake(child=Fake(stall_details=lambda: 'waiting for a swing' * 100), current_task='fight')
+    spy_on(inventory, 'items', lambda: [Fake(id=379, count=1) for index in range(35)])
+    spy_on(equipment, 'items', lambda: [Fake(id=1333, count=1) for index in range(20)])
+    spy_on(bot, '_save', lambda: None)
+    bot._record_failure('child stalled')
+    evidence = bot._last_failure.evidence
+    assert evidence['phase'] == 'activity' and evidence['plan_id'] == 'lumbridge-chickens'
+    assert evidence['child_task'] == 'fight' and len(evidence['child_detail']) == 1000
+    assert len(evidence['detail']) == 1000
+    assert len(evidence['inventory']) == 28 and len(evidence['equipment']) == 14
+    bot._activity.child.stall_details = lambda: 1 / 0
+    assert bot.failure_evidence() == {'unavailable': True}
+
+
+test('leveler failures retain bounded plan, child-task and item evidence without masking callback errors', bounded_failure_evidence)
+
+
 class Child:
     def __init__(self):
         self.child = None

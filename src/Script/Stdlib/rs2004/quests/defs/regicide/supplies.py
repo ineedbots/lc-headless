@@ -5,8 +5,11 @@ from rs2004.catalogs.record import Record
 from rs2004.geometry import Tile
 from rs2004.quests.defs.regicide.areas import RG_ITEM, RG_TILE, banked, carried
 from rs2004.quests.defs.upass.supplies import BOW_IDS, bow_worn
+from rs2004.quests.defs.upass.areas import PASS_ARROW_TARGET
+from rs2004.quests.defs.regicide.spade import recover_spade, recovery_failed
 from rs2004.quests.engine.provisioning import gp_short
-from rs2004.quests.food import FOOD_FLOAT
+from rs2004.quests.food import FOOD_FLOAT, QUEST_FOOD_ITEMS, carried_rations, draw_quest_rations
+from rs2004.quests.pickaxe import quest_pickaxe, quest_pickaxes
 from rs2004.quests.prayer import PRAYER_POTION_IDS
 
 __all__ = ['usable_bows', 'bow_carried', 'ARDOUGNE_STORE', 'TAVERLEY_HERBLORE', 'CATHERBY_ARCHERY', 'COAL_ROCKS', 'ARDOUGNE_RANGE', 'FOOD_TARGET', 'WOOL_TARGET', 'ROPE_TARGET', 'ARROW_TARGET', 'STILL_FOOD', 'COAL_TARGET', 'BARREL_TARGET', 'scan_bank', 'withdraw', 'from_bank', 'KIT', 'KEEP_IDS', 'RETURN_KIT', 'source_kit', 'kit_shortfall', 'source_coal']
@@ -33,7 +36,7 @@ ARDOUGNE_RANGE = Tile(2648, 3298, 0)
 FOOD_TARGET = FOOD_FLOAT
 WOOL_TARGET = 4
 ROPE_TARGET = 3
-ARROW_TARGET = 50
+ARROW_TARGET = PASS_ARROW_TARGET
 STILL_FOOD = 4
 # Why: 12 is 2 clean distillations at 6 apiece. 18 was 3, and coal doesn't stack, so with the bomb chain and the food alongside it the pack ran out of room and the mining step kept swinging at a full inventory.
 COAL_TARGET = 12
@@ -96,7 +99,7 @@ KIT = [
     'reason': 'the fire arrow, one spent per shot whether it lands or not',
     'min': 1,
     'shop': ARDOUGNE_STORE,
-    'est_gp': 600,
+    'est_gp': PASS_ARROW_TARGET * 12,
 }),
     Record({
     'item': RG_ITEM.TINDERBOX,
@@ -127,7 +130,7 @@ KIT = [
     'min': 1,
 }),
 ]
-KEEP_IDS = [RG_ITEM.get(key).id for key in RG_ITEM.keys()] + list(BOW_IDS) + PRAYER_POTION_IDS
+KEEP_IDS = [RG_ITEM.get(key).id for key in RG_ITEM.keys()] + [food.id for food in QUEST_FOOD_ITEMS] + list(BOW_IDS) + PRAYER_POTION_IDS + [pick.id for pick in quest_pickaxes]
 # Why: the walk back in carries the crossings and the food and nothing that built the bomb: the wool is already cloth, the limestone already dust, and the pickaxe and pestle have no rock or lump left to work. The full kit would be 9 slots of dead weight beside a barrel bomb that has to fit too.
 RETURN_IDS = set([
     RG_ITEM.SPADE.id,
@@ -145,6 +148,17 @@ def source_kit(snap, kit=None):
     if kit is None:
         kit = KIT
     for supply in kit:
+        if supply.item.id == RG_ITEM.SHARK.id:
+            food = draw_quest_rations(snap, supply.qty, RG_TILE.ARDOUGNE_BANK)
+            if food:
+                return food
+            continue
+        if supply.item.id == RG_ITEM.PICKAXE.id:
+            pick = quest_pickaxe(snap)
+            if pick and pick.carried:
+                continue
+            if pick:
+                return withdraw([{'name': pick.name, 'id': pick.id, 'qty': 1}])
         if supply.item.id == RG_ITEM.SHORTBOW.id:
             if bow_carried(snap):
                 continue
@@ -160,6 +174,11 @@ def source_kit(snap, kit=None):
         drawn = from_bank(snap, supply.item, supply.qty)
         if drawn:
             return drawn
+        if supply.item.id == RG_ITEM.SPADE.id:
+            # Keep the headless client's bounded search of the nearest known spawns.
+            if recovery_failed():
+                return Record({'kind': 'wait', 'reason': 'no spade in pack or bank; the bounded spawn recovery failed'})
+            return Record({'kind': 'custom', 'name': 'recover a spade from the nearest spawn', 'run': recover_spade})
         if supply.shop and supply.est_gp is not None:
             return buy_or_wait(snap, Record({
                 'kind': 'buy',
@@ -176,13 +195,19 @@ def kit_shortfall(snap, kit=None):
     if kit is None:
         kit = KIT
     short = []
+    pick = quest_pickaxe(snap, carried_only=True)
     for supply in kit:
         needed = supply.min if supply.min is not None else supply.qty
         if supply.item.id == RG_ITEM.SHORTBOW.id:
             if not bow_carried(snap):
                 short.append('a bow (firing the bridge stay rope), have none')
-        elif carried(snap, supply.item) < needed:
-            short.append(f'{needed}x {supply.item.name} ({supply.reason}), have {carried(snap, supply.item)}')
+        else:
+            food = supply.item.id == RG_ITEM.SHARK.id
+            have = carried_rations(snap) if food else carried(snap, supply.item)
+            missing = not pick if supply.item.id == RG_ITEM.PICKAXE.id else have < needed
+            if missing:
+                name = 'food' if food else supply.item.name
+                short.append(f'{needed}x {name} ({supply.reason}), have {have}')
     return short
 
 
@@ -193,5 +218,8 @@ def source_coal(snap):
     drawn = from_bank(snap, RG_ITEM.COAL, COAL_TARGET)
     if drawn:
         return drawn
+    pick = source_kit(snap, [supply for supply in KIT if supply.item.id == RG_ITEM.PICKAXE.id])
+    if pick:
+        return pick
     return Record({'kind': 'mine_rock', 'rock': 'Coal', 'item': RG_ITEM.COAL.name, 'qty': COAL_TARGET, 'anchor': COAL_ROCKS})
 

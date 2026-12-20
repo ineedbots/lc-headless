@@ -10,10 +10,13 @@ names one item. Counting and skill levels come in as functions, so the planners 
 class ToolTier:
     """name, level (the skill level to use it) and attack_level (to wield it)."""
 
-    def __init__(self, name, level, attack_level=1):
+    def __init__(self, name, level, attack_level=1, id=None, cost=None, stock=None):
         self.name = name
         self.level = level
         self.attack_level = attack_level
+        self.id = id
+        self.cost = cost
+        self.stock = stock
 
     def __repr__(self):
         return f'ToolTier({repr(self.name)}, {self.level}, {self.attack_level})'
@@ -39,12 +42,12 @@ class ToolReq:
 
 
 PICKAXES = [
-    ToolTier('Rune pickaxe', 41, 40),
-    ToolTier('Adamant pickaxe', 31, 30),
-    ToolTier('Mithril pickaxe', 21, 20),
-    ToolTier('Steel pickaxe', 6, 5),
-    ToolTier('Iron pickaxe', 1, 1),
-    ToolTier('Bronze pickaxe', 1, 1),
+    ToolTier('Rune pickaxe', 41, 40, 1275, 32000, 1),
+    ToolTier('Adamant pickaxe', 31, 30, 1271, 3200, 2),
+    ToolTier('Mithril pickaxe', 21, 20, 1273, 1300, 3),
+    ToolTier('Steel pickaxe', 6, 5, 1269, 500, 4),
+    ToolTier('Iron pickaxe', 1, 1, 1267, 140, 5),
+    ToolTier('Bronze pickaxe', 1, 1, 1265, 1, 6),
 ]
 
 # This revision gates axe wielding on Attack, with no Woodcutting requirement.

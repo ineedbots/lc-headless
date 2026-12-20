@@ -555,9 +555,15 @@ class _Banking:
             opened = yield from bank.open_booth(stand, booth_name, booth_op)
             return opened
 
-        # No stand: a booth anywhere in the scene, else the cheapest bank a route reaches, walked to.
         dest = None
-        if scene_booth is None:
+        if scene_booth is not None:
+            tile = scene_booth.tile()
+            known = nearest_bank(tile) if booth_name == 'Bank booth' and scene_booth.distance() > nearby_radius else None
+            if known is not None and _tile_of(known).distance_to(tile) <= NEARBY_BANK_RADIUS:
+                dest = known
+            else:
+                say(f"bank: opening the {booth_name} in view")
+        else:
             # Why: the straight line ranks every bank about the same from a dungeon, so routes rank them, with the
             # nearest by the straight line when none is reached.
             dest = destination
@@ -565,14 +571,12 @@ class _Banking:
                 dest = nearest_bank_reachable(here, navigator)
             if dest is None:
                 dest = nearest
-            if dest is not None:
-                say(f"no booth in scene; walking to the {dest['name']} bank")
-                arrived = yield from traversal.walk_resilient(_tile_of(dest), 4, None, 120000, log=log, avoid_zones=avoid_zones)
-                if not arrived:
-                    say(f"bank: could not reach {dest['name']}")
-                    return False
-        else:
-            say(f"bank: opening the {booth_name} in view")
+        if dest is not None:
+            say(f"bank: walking to the {dest['name']} bank")
+            arrived = yield from traversal.walk_resilient(_tile_of(dest), 4, None, 120000, log=log, avoid_zones=avoid_zones)
+            if not arrived:
+                say(f"bank: could not reach {dest['name']}")
+                return False
         opened = yield from open_bank_access(dest, fallback, log)
         return opened
 

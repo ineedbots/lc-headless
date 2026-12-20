@@ -6,13 +6,16 @@ from rs2004.catalogs.tasks import sustain
 from rs2004.dialogue import chat_dialog
 from rs2004.entities import npcs
 from rs2004.game import game, skills
-from rs2004.items import inventory
+from rs2004.items import equipment, inventory
 from rs2004.quests.defs.horror.areas import HD_ID, HD_TILE
 from rs2004.quests.defs.horror.prayer import MISSILES_PRAYER_LEVEL, PRAYER_DOSES, should_drink, should_top_up_eat
 from rs2004.quests.defs.horror.supplies import melee_ready, melee_weapon_name
 from rs2004.quests.exec.primitives import drive_dialog
 from rs2004.quests.exec.prompts import settle_scene
-from rs2004.quests.prayer import quest_prayer_state
+from rs2004.quests.prayer import quest_prayer_state, hold_protection
+from rs2004.quests.fight.itembonusdb import ITEM_BONUS_DB
+from rs2004.quests.defs.horror.food import BOSS_FOOD
+from rs2004.quests.defs.horror.dungeon import leave_for_supplies
 from rs2004.quests.prayer import PRAYER_FLOOR, PRAYER_POTION_IDS
 from rs2004.reach import reach
 from rs2004.tabs import prayer
@@ -53,7 +56,7 @@ def spell_tier(magic):
 
 
 def by_ids(ids):
-    return npcs.query().where(lambda n: (n.id in ids)).nearest()
+    return npcs.query().where(lambda n: n.id in ids and not n.targets_another_player()).nearest()
 
 
 def mother():
@@ -68,43 +71,78 @@ def dose_item():
     return ([item for item in inventory.items() if any([p.id == item.id for p in PRAYER_DOSES])] or [None])[0]
 
 
-TOP_UP_TRIES = 28
+def cavern_boss_present():
+    return mother() is not None or junior() is not None
 
 
-# Why: whatever Jossik summons attacks at once, so the bar and the hitpoints are filled from the pack before the talk, not mid-fight.
+def casting_gear_ready():
+    gear = equipment.items()
+    return any(['staff' in (item.name or '').lower() for item in gear]) and all([
+        ITEM_BONUS_DB.get(item.id) is None or ITEM_BONUS_DB[item.id].magic_attack >= 0 for item in gear])
+
+
+def best_food():
+    pack = inventory.items()
+    for food in BOSS_FOOD:
+        found = ([item for item in pack if item.id == food.id and not item.noted] or [None])[0]
+        if found:
+            return found
+    return None
+
+
+def drink_dose():
+    before = prayer.points()
+    dose = dose_item()
+    if dose is None or not dose.interact('Drink'):
+        return False
+    result = yield from execution.delay_until_ticks(lambda: prayer.points() > before, 3)
+    return result
+
+
+def fill_prayer():
+    while not prayer.full():
+        drank = yield from drink_dose()
+        if not drank:
+            return False
+    return True
+
+
+def ready_to_summon():
+    while should_top_up_eat(skills.effective('hitpoints'), skills.level('hitpoints')):
+        before = skills.effective('hitpoints')
+        food = best_food()
+        if food is None or not food.interact('Eat'):
+            return False
+        healed = yield from execution.delay_until_ticks(lambda: skills.effective('hitpoints') > before, 3)
+        if not healed:
+            return False
+    if not casting_gear_ready() or best_food() is None:
+        return False
+    result = yield from fill_prayer()
+    return result
+
+
 def top_up(log):
-    """Drink doses into the bar until one would spill, then eat to near full."""
-    drunk = 0
-    eaten = 0
-    for i in range(TOP_UP_TRIES):
-        dose = dose_item()
-        if prayer.max() >= MISSILES_PRAYER_LEVEL and dose and should_drink(prayer.points(), prayer.max()):
-            before = prayer.points()
-            if not (dose.interact('Drink')):
-                break
-            yield from execution.delay_until_ticks(lambda: prayer.points() > before, 3)
-            drunk += 1
-            continue
-        food = ([item for item in inventory.items() if ('Eat' in item.actions())] or [None])[0]
-        if food and should_top_up_eat(skills.effective('hitpoints'), skills.level('hitpoints')):
-            before = skills.effective('hitpoints')
-            if not (food.interact('Eat')):
-                break
-            yield from execution.delay_until_ticks(lambda: skills.effective('hitpoints') > before, 3)
-            eaten += 1
-            continue
-        break
-    if drunk + eaten > 0:
-        log(f'topped up before Jossik: {drunk} doses, {eaten} bites (prayer {prayer.points()}/{prayer.max()}, ' + f"hp {skills.effective('hitpoints')}/{skills.level('hitpoints')})")
+    return_value = yield from ready_to_summon()
+    return return_value
 
 
 # Why: at stage 4 this queues the junior and at stage 5 the mother; neither respawns on its own, so it's how a death resumes.
-def poke_jossik(log):
+def poke_jossik(log, protection=None):
     """Talk to Jossik to queue the next dagannoth."""
     _w2 = yield from traversal.walk_resilient(HD_TILE.JOSSIK, radius=3, attempts=4, timeout_ms=120000, log=log)
     if not (_w2):
         return False
     yield from settle_scene()
+    ready = yield from ready_to_summon()
+    if not ready:
+        log('need casting gear, boss food and full prayer before talking to Jossik')
+        return False
+    if protection is not None:
+        hold_protection(protection._kind)
+        yield from protection.hold()
+        if not protection.up():
+            return False
     status = yield from reach.entity_op(lambda: npcs.query().name('Jossik').nearest(), 'Talk-to', lambda: chat_dialog.is_open() or chat_dialog.can_continue(), what='Jossik', log=log)
     if status != 'done':
         return False
@@ -173,7 +211,7 @@ EAT_AT_MISSING = 12
 
 def hungry():
     max_ = skills.level('hitpoints')
-    return max_ > 0 and skills.effective('hitpoints') <= max_ - EAT_AT_MISSING
+    return max_ > 0 and skills.effective('hitpoints') <= max(max_ * 0.6, max_ - EAT_AT_MISSING)
 
 
 # Why: the server runs one op per tick and drops the rest, so it's one action per tick in the order pray, eat, cast.
@@ -182,23 +220,32 @@ def fight_loop(plan, log):
     """Run one fight to its win condition."""
     prayers = Protection(plan.protect)
     if not prayers.usable:
-        log(f'prayer below {PROTECT[plan.protect].level} — the {plan.what} will land hits this fight')
+        log(f'need Prayer {PROTECT[plan.protect].level} for the {plan.what}')
+        return False
     point_upkeep_at(plan.protect)
     # Prayer first, tab second. Whatever is already attacking doesn't wait for an interface.
-    yield from prayers.hold()
+    if plan.target():
+        hold_protection(plan.protect)
+        yield from prayers.hold()
     # The spellbook root is only walkable once its tab is built, so open it before the first form change.
     yield from game.open_side_tab(MAGIC_TAB)
     game.set_auto_retaliate(False)
-    state = Record({'handed_over': False})
+    state = Record({'handed_over': False, 'next': None})
     try:
         result = yield from _fight_rounds(plan, prayers, state, log)
     except Exception as e:
+        hold_protection(None)
         game.set_auto_retaliate(True)
         if not state.handed_over:
+            if state.next:
+                yield from state.next.clear()
             yield from prayers.clear()
         raise e
+    hold_protection(None)
     game.set_auto_retaliate(True)
     if not state.handed_over:
+        if state.next:
+            yield from state.next.clear()
         yield from prayers.clear()
     return result
 
@@ -211,11 +258,19 @@ def _fight_rounds(plan, prayers, state, log):
     reported = -1
     swings = 0
     meleeing = -1
+    starting = True
     for i in range(plan.guard):
         if plan.won():
             log(f'the {plan.what} is dead ({casts} casts, {swings} melee attacks, {prayers.arms} prayer re-arms)')
             if plan.handover:
-                yield from Protection(plan.handover).hold()
+                point_upkeep_at(plan.handover)
+                state.next = Protection(plan.handover)
+                hold_protection(plan.handover)
+                yield from state.next.hold()
+                filled = yield from fill_prayer()
+                if not state.next.up() or not filled:
+                    result = yield from leave_for_supplies(log)
+                    return result
                 state.handed_over = True
             return True
         now = game.tick()
@@ -225,29 +280,47 @@ def _fight_rounds(plan, prayers, state, log):
         last_tick = now
         target = plan.target()
         if not target:
-            yield from top_up(log)
-            poked = yield from poke_jossik(log)
+            poked = yield from poke_jossik(log, prayers)
             if not poked:
                 return False
+            starting = False
             yield from execution.delay_ticks(plan.summon_delay)
             continue
         if now - reported >= 40:
             reported = now
             log(f"{plan.what}: form {target.id} hp={skills.effective('hitpoints')}/{skills.level('hitpoints')}" + f' prayer={prayers.active()} ({prayer.points()}) casts={casts} swings={swings}')
-        dose = low_on_prayer_dose() if prayers.usable else None
-        if dose:
-            dose.interact('Drink')
+        hold_protection(plan.protect)
+        if not prayers.up():
+            if prayer.points() <= 0:
+                drank = yield from drink_dose()
+                if not drank:
+                    result = yield from leave_for_supplies(log)
+                    return result
+            yield from prayers.hold()
+            if not prayers.up():
+                result = yield from leave_for_supplies(log)
+                return result
             yield from execution.delay_ticks(1)
             continue
-        if prayers.usable and not prayers.up() and prayer.points() > 0:
-            yield from prayers.hold()
+        if starting:
+            starting = False
+            filled = yield from fill_prayer()
+            if best_food() is None or not casting_gear_ready() or not filled:
+                result = yield from leave_for_supplies(log)
+                return result
+        elif should_drink(prayer.points(), prayer.max()) and dose_item():
+            drank = yield from drink_dose()
+            if not drank:
+                result = yield from leave_for_supplies(log)
+                return result
             continue
         if hungry():
-            before = [(item.id, item.count) for item in inventory.items()]
-            yield from sustain.run()
-            # An empty pack or a failed eat must not suppress every attack.
-            if [(item.id, item.count) for item in inventory.items()] != before:
-                continue
+            food = best_food()
+            if food is None or not food.interact('Eat'):
+                result = yield from leave_for_supplies(log)
+                return result
+            yield from execution.delay_ticks(1)
+            continue
         if plan.melee is not None and plan.melee(target):
             # Already swinging at this form: the op stands, so don't re-target.
             if target.index == meleeing and game.facing() == ('npc', target.index):
@@ -287,13 +360,9 @@ def fight_junior(log):
     if not tier:
         log(f'magic {magic} cannot cast any combat spell')
         return False
-    # It takes damage from anything, so a wielded weapon beats a spell: no cast delay, no runes, no 5-tick cap.
-    melee = melee_ready()
-    log((f'meleeing the junior with the {melee_weapon_name()}' if melee else f'no melee weapon wielded — casting Wind {tier} at the junior'))
     _result7 = yield from fight_loop(Record({
         'what': 'dagannoth junior',
         'target': junior,
-        'melee': lambda *_args: melee,
         'element': lambda *_args: f'Wind {tier}',
         'won': lambda: mother() is not None,
         'summon_delay': 6,
@@ -317,8 +386,7 @@ def fight_mother(log):
     if not tier:
         log(f'magic {magic} cannot cast any combat spell')
         return False
-    melee = melee_ready()
-    log((f'meleeing form {MELEE_FORM} with the {melee_weapon_name()}; form {RANGED_FORM} still has to be prayed through' if melee else f'no melee weapon wielded — forms {MELEE_FORM} and {RANGED_FORM} will be prayed through'))
+    melee = any(['staff' in (item.name or '').lower() for item in equipment.items()])
 
     def _fn8(npc):
         form = FORM_ELEMENT.get(npc.id)

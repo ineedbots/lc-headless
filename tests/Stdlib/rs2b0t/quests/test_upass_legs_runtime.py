@@ -26,6 +26,24 @@ def consume(scene, id):
     return lambda *args: scene.take(id)
 
 
+def shed_spent_for_robes():
+    scene = Scene(UP_TILE.TEMPLE_DOOR)
+    for spent in [UP_ITEM.HISTORY, UP_ITEM.BUCKET, UP_ITEM.SHORTBOW, UP_ITEM.SPADE]:
+        scene.item(spent.id, spent.name, actions=['Drop'], effect=consume(scene, spent.id))
+    for index in range(24):
+        scene.item(90000 + index, 'Unspent supplies')
+    run_wait(doll.shed_spent_kit(2, scene.log))
+    expect(len(scene.pack)).to_be(26)
+    expect(scene.has(UP_ITEM.HISTORY.id)).to_be(False)
+    expect(scene.has(UP_ITEM.BUCKET.id)).to_be(False)
+    expect(scene.has(UP_ITEM.SHORTBOW.id)).to_be(True)
+    expect(scene.has(UP_ITEM.SPADE.id)).to_be(True)
+    expect(scene.logged('make room for the robes')).to_be(True)
+
+
+test('the Iban robe strip frees only enough slots and retains the bow and spade for Regicide', shed_spent_for_robes)
+
+
 def world():
     scene = Scene(UP_TILE.KOFTIK_BRIDGE)
     spy_on(bridge, 'travel_to', impl=scene._walk)
@@ -382,7 +400,7 @@ def brew_barrel_from_outside_the_hut():
         return arrived
 
     spy_on(doll, 'walk_to', impl=approach)
-    scene.loc('Barrel', id=UP_LOC.BREW_BARREL, tile=UP_TILE.BREW_BARREL)
+    scene.loc('Barrel', id=UP_LOC.BREW_BARREL, tile=UP_TILE.BREW_BARREL, dist=1)
 
     def fill(target):
         if scene.at != stand:
@@ -406,7 +424,7 @@ def brew_and_tomb():
     expect(run_wait(doll.burn_tomb(scene.log))).to_be(False)
     scene.walk_ok = True
     expect(run_wait(doll.fill_brew(scene.log))).to_be(False)
-    scene.loc('Barrel', id=UP_LOC.BREW_BARREL)
+    scene.loc('Barrel', id=UP_LOC.BREW_BARREL, tile=UP_TILE.BREW_BARREL, dist=1)
     scene.item(UP_ITEM.BUCKET.id, UP_ITEM.BUCKET.name, on_use=lambda target: False)
     expect(run_wait(doll.fill_brew(scene.log))).to_be(False)
     scene.pack = []
@@ -462,6 +480,14 @@ def demon_amulets():
 test('Kalrag requires the doll and each demon pays its own amulet before the sealed chest', demon_amulets)
 
 
+def throw_effect(scene):
+    def used(target):
+        scene.take(UP_ITEM.DOLL.id)
+        scene.at = Tile(2400, 9600, 0)
+        return True
+    return used
+
+
 def iban_throw():
     scene = world()
     inside = spy_on(doll, 'inside_iban_temple', returns=False)
@@ -476,7 +502,7 @@ def iban_throw():
     scene.item(UP_ITEM.DOLL.id, UP_ITEM.DOLL.name)
     expect(run_wait(doll.throw_doll(scene.log))).to_be(False)
     scene.take(UP_ITEM.DOLL.id)
-    scene.item(UP_ITEM.DOLL.id, UP_ITEM.DOLL.name, on_use=consume(scene, UP_ITEM.DOLL.id))
+    scene.item(UP_ITEM.DOLL.id, UP_ITEM.DOLL.name, on_use=throw_effect(scene))
     expect(run_wait(doll.throw_doll(scene.log))).to_be(True)
     expect(scene.has(UP_ITEM.DOLL.id)).to_be(False)
 
@@ -590,7 +616,7 @@ CROSSINGS = [
     [bridge.enter_cave, UP_LOC.CAVE_ENTRANCE, 'Enter', Tile(2400, 9700, 0)],
     [bridge.leave_pass, UP_LOC.CAVE_EXIT, 'Leave', UP_TILE.CAVE_MOUTH],
     [cavern.descend_to_dwarves, UP_LOC.TUNNEL_DOWN, 'Climb-down', Tile(2400, 9750, 0)],
-    [cavern.ascend_from_dwarves, UP_LOC.TUNNEL_UP, 'Climb-up', Tile(2400, 9600, 1)],
+    [cavern.ascend_from_dwarves, UP_LOC.TUNNEL_UP, 'Climb-up', Tile(2130, 4570, 1)],
     [area2.enter_main_cavern, UP_LOC.TEMPLE_DOOR_L, 'Open', Tile(2400, 9600, 1)],
 ]
 
@@ -602,10 +628,10 @@ def crossing(fn, id, op, destination):
     expect(run_wait(fn(scene.log))).to_be(False)
     scene.walk_ok = True
     expect(run_wait(fn(scene.log))).to_be(False)
-    scene.loc('Crossing', [op], id=id, effect=lambda op: False)
+    scene.loc('Crossing', [op], id=id, tile=UP_TILE.TUNNEL_FROM_DWARVES if id == UP_LOC.TUNNEL_UP else scene.at, effect=lambda op: False)
     expect(run_wait(fn(scene.log))).to_be(False)
     scene.locs = []
-    scene.loc('Crossing', [op], id=id, effect=lambda op: setattr(scene, 'at', destination))
+    scene.loc('Crossing', [op], id=id, tile=UP_TILE.TUNNEL_FROM_DWARVES if id == UP_LOC.TUNNEL_UP else scene.at, effect=lambda op: setattr(scene, 'at', destination))
     expect(run_wait(fn(scene.log))).to_be(True)
 
 
@@ -627,6 +653,8 @@ def koftik_and_lathas():
             scene.talk_status = 'unreachable'
             expect(run_wait(fn(scene.log))).to_be(False)
             scene.talk_status = 'done'
+        if fn == bridge.get_damp_cloth:
+            scene.later(give(scene, UP_ITEM.DAMP_CLOTH))
         expect(run_wait(fn(scene.log))).to_be(True)
         scene.npcs = []
 

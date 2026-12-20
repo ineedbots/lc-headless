@@ -435,7 +435,7 @@ class RangingGuild(LoopingBot):
         self.failures = 0
 
     def stop(self, reason, failed=False):
-        if self.delegated and failed:
+        if failed:
             raise RuntimeError(f'RangingGuild: {reason}')
         self.status = f'stopped: {reason}'
         self.request_finish(f'RangingGuild: {reason}')

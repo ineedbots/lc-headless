@@ -75,8 +75,9 @@ def _fn8():
     test('rejects a guard already fighting ANOTHER player (not us)', _fn10)
 
     def _fn12():
-        expect(sorted(list(HOSTILE_NAMES))).to_equal(sorted(list(ARDOUGNE_PICKPOCKET_TARGETS)))
-    test('every fight-mode hostile is an Ardougne dropdown target and vice versa', _fn12)
+        expect(all([name in ARDOUGNE_PICKPOCKET_TARGETS for name in HOSTILE_NAMES])).to_be(True)
+        expect(any([name in HOSTILE_NAMES for name in ['Man', 'Farmer', 'Warrior woman']])).to_be(False)
+    test('hostile targets are selectable while civilian pickpockets stay outside fight-mode targeting', _fn12)
 
     def _fn13():
         _merged14 = {}

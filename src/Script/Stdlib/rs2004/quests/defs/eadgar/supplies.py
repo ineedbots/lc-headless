@@ -9,9 +9,11 @@ from rs2004.geometry import Tile
 from rs2004.items import inventory
 from rs2004.quests.defs.eadgar.areas import CHICKEN_NPC_ID, ER_ITEM, ER_TILE, LIQUORS, banked, committed, held, quest_bank, worn
 from rs2004.quests.defs.trollstronghold import planned_gear, wear_all
+from rs2004.quests.defs.treegnome.supplies import AXES
+from rs2004.quests.defs.eadgar.travel import guarded
 from rs2004.quests.defs.trollstronghold.areas import COMBAT_FOODS, PRAYER_POTIONS, PRAYER_POTION_TARGET, TENZING_BOOTS, TENZING_DONE_RULES
 from rs2004.quests.exec.primitives import talk_choosing_by
-from rs2004.quests.food import FOOD_FLOAT, quest_food
+from rs2004.quests.food import FOOD_FLOAT, quest_food, quest_food_names
 from rs2004.traversal import traversal
 
 __all__ = ['BOOT_COST', 'COIN_FLOAT', 'COIN_FLOOR', 'FOOD_TARGET', 'SCARECROW_FOOD_TARGET', 'FOOD_FLOOR', 'HECKEL', 'GULLUCK', 'AEMAD', 'JATIX', 'WISTAN', 'food_names', 'food_held', 'scan_bank', 'withdraw', 'source_pestle', 'source_tinderbox', 'source_knife', 'source_axe', 'source_liquor', 'held_liquor', 'prepare', 'source_logs', 'source_chickens', 'source_grain']
@@ -36,12 +38,7 @@ WISTAN = Record({'npc': 'Wistan', 'anchor': ER_TILE.WISTAN})
 
 
 def food_names():
-    configured = (quest_food.name.strip() if quest_food.name is not None else None)
-    names = [n for n in [configured] + list(COMBAT_FOODS) if bool(n)]
-    by_lower = {}
-    for n in names:
-        by_lower[n.lower()] = n
-    return list(by_lower.values())
+    return quest_food_names(COMBAT_FOODS)
 
 
 def food_held(snap):
@@ -103,9 +100,13 @@ def source_knife(snap):
     return source(snap, ER_ITEM.KNIFE, 1, HECKEL, PRICE.KNIFE)
 
 
-# Why: Gulluck is one ladder above Heckel Funch, so the axe rides the trip the fruit and the vodka already pay for.
 def source_axe(snap):
-    return source(snap, ER_ITEM.AXE, 1, GULLUCK, PRICE.AXE)
+    if any([held(snap, axe) > 0 or worn(snap, axe) for axe in AXES]):
+        return None
+    if not snap.bank_known:
+        return scan_bank(snap)
+    stocked = ([axe for axe in AXES if banked(snap, axe) > 0] or [None])[0]
+    return take(snap, stocked) if stocked else buy(ER_ITEM.AXE, 1, GULLUCK, PRICE.AXE)
 
 
 def source_liquor(snap):
@@ -130,7 +131,7 @@ def keep_ids():
 
 
 def keep_names(snap):
-    return [name.lower() for name in [ER_ITEM.get(key).name for key in ER_ITEM.keys()] + [liquor.name for liquor in LIQUORS] + list(food_names()) + list(PRAYER_POTIONS) + list(planned_gear(snap))]
+    return [name.lower() for name in [ER_ITEM.get(key).name for key in ER_ITEM.keys()] + [liquor.name for liquor in LIQUORS] + [axe.name for axe in AXES] + list(food_names()) + list(PRAYER_POTIONS) + list(planned_gear(snap))]
 
 
 def buy_boots(log):
@@ -218,10 +219,12 @@ def prepare(snap, zone, food_want=None):
             from_vault.append({'name': name, 'qty': take, 'id': -1})
             want_potions -= take
     if len(from_vault) > 0:
+        bank = quest_bank(snap)
+        if bank:
+            return guarded('return to Falador for supplies', lambda log: traversal.walk_resilient(bank, radius=2, timeout_ms=120000, log=log))
         # Why: only the ranarr vial needs an exact id; food is matched by display name.
         return Record({
             'kind': 'withdraw',
-            'bank': quest_bank(snap),
             'items': [({'name': item['name'], 'qty': item['qty']} if item['id'] < 0 else item) for item in from_vault],
         })
     to_wear = [name for name in planned_gear(snap) if pack_count(snap, name) > 0]

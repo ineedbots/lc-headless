@@ -19,7 +19,10 @@ class ToolTier:
     name: str
     level: int
     attack_level: int
-    def __init__(self, name: str, level: int, attack_level: int = 1) -> None: ...
+    id: Optional[int]
+    cost: Optional[int]
+    stock: Optional[int]
+    def __init__(self, name: str, level: int, attack_level: int = 1, id: Optional[int] = None, cost: Optional[int] = None, stock: Optional[int] = None) -> None: ...
 
 class ToolReq:
     kind: str

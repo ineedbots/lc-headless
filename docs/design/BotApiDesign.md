@@ -595,6 +595,10 @@ The scripting/README.md porting tables then map every rs2b0t export this design 
 
 ## 15. Implemented scope and porting
 
+The subsequent [rs2b0t 8210032 adaptation](Upstream8210032Port.md) records the
+gameplay, scripting and navigation additions, retained local behavior and
+browser-specific exclusions for issue 182.
+
 The embedded stdlib includes the shared bot modules, world travel and banking, market, combat hunting,
 duels, clues, all 63 quest definitions and AccountLeveler. Shared engines live in `rs2004.clues` and
 `rs2004.quests`; quest definitions are modules or packages under `quests/defs/` and load on demand.

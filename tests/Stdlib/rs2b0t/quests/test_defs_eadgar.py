@@ -211,7 +211,7 @@ def _fn24():
     # hundred tiles away in Ardougne, so the axe is bought first, on the trip that is happening anyway.
     def _fn27():
         empty = decide(ready(Record({'stage': EADGAR_STAGE.NEEDS_PARROT, 'tile': ARDOUGNE})))
-        expect(empty.kind == 'buy' and empty.item).to_be(ER_ITEM.AXE.name)
+        expect(empty.kind == 'buy' and empty.item).to_be(ER_ITEM.KNIFE.name)
 
         def kit(*inv):
             return decide(ready(Record({'stage': EADGAR_STAGE.NEEDS_PARROT, 'tile': ARDOUGNE, 'inv': [[ER_ITEM.AXE, 1]] + list(inv)})))
@@ -224,7 +224,7 @@ def _fn24():
         expect(with_chunks.kind == 'buy' and with_chunks.item).to_be(ER_ITEM.VODKA.name)
         expect(custom_name(kit([ER_ITEM.PINEAPPLE_CHUNKS, 1], [ER_ITEM.VODKA, 1]))).to_contain('catch a parrot')
         expect(talked_to(kit([ER_ITEM.DRUNK_PARROT, 1]))).to_be('Eadgar')
-    test('stage 30 buys the axe, then the fruit, then the liquor, then catches the parrot', _fn27)
+    test('stage 30 sources the parrot kit before the later axe', _fn27)
 
     # Why: the aviary refuses a second parrot while one is in the bank, so the banked one is the
     # only one this account will ever get.

@@ -302,18 +302,26 @@ class PotionMaker(TaskBot):
     def mix_batch(self, ingredient_id, solvent_id, description):
         failures = 0
         while True:
-            ingredient = last_item(ingredient_id)
-            solvent = last_item(solvent_id)
-            if ingredient is None or solvent is None:
+            items = inventory.items()
+            ingredients = [item for item in items if item.id == ingredient_id]
+            solvents = [item for item in items if item.id == solvent_id]
+            pairs = min(5, len(ingredients), len(solvents))
+            if pairs == 0:
                 return True
             if event_signal.pending():
                 return False
             before = inventory.count_by_id(ingredient_id)
-            ingredient.use_on(solvent)
-            progressed = yield from execution.delay_until(lambda: inventory.count_by_id(ingredient_id) < before or event_signal.pending(), 3000)
+            sent = 0
+            for index in range(pairs):
+                if ingredients[index].use_on(solvents[index]):
+                    sent += 1
+            if sent:
+                yield from execution.delay_until(lambda: inventory.count_by_id(ingredient_id) <= before - sent or event_signal.pending(), 3000)
+            else:
+                yield from execution.delay_ticks(1)
             if event_signal.pending():
                 return False
-            if progressed:
+            if inventory.count_by_id(ingredient_id) < before:
                 failures = 0
                 continue
             failures += 1

@@ -14,6 +14,35 @@ def solver(w):
         food_name=lambda: '', food_withdraw=lambda: 0, is_food=lambda i: False))
 
 
+def test_trail_bank_policy_merges_route_exclusions_and_upkeep_unwinds_on_failure():
+    with ClueWorld() as w:
+        w.install(solve)
+        w.patch(solve, 'trail_walk_opts', lambda *args: {'policy': {'use_teleports': False}})
+        w.patch(solve, 'crosses_clue_duel', lambda tile: False)
+        w.patch(solve, 'crosses_tirannwn', lambda tile: False)
+        w.patch(solve, 'crosses_kharazi', lambda tile: False)
+        seen = []
+        def walk(tile, **options):
+            seen.append(options['policy'])
+            return True
+            yield
+        w.patch(solve, 'traversal', FakeModule(walk_resilient=walk))
+        assert w.run(solve.walk_to_bank(Tile(3000, 3000), w.logs.append, {'deny_transport_names': ['Spirit Tree']}))
+        assert seen == [{'use_teleports': False, 'deny_transport_names': ['Spirit Tree']}]
+        hooks = FakeModule(hook='previous')
+        hooks.set = lambda hook: setattr(hooks, 'hook', hook)
+        w.patch(solve, 'sustain', hooks)
+        def interrupted():
+            raise ValueError('cancelled trail')
+            yield
+        raised = False
+        try:
+            w.run(solver(w)._with_upkeep(interrupted()))
+        except ValueError:
+            raised = True
+        assert raised and hooks.hook == 'previous'
+
+
 def test_trail_teleport_runes_stock_to_target_or_stop_on_refused_and_silent_transfer():
     for mode in ['stocked', 'refused', 'silent']:
         with ClueWorld() as w:

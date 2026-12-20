@@ -166,7 +166,7 @@ def guardian_weapon_worn(ranged: Optional[GuardianRangedLoadout] = None) -> bool
 def equip_guardian_weapon(ranged: Optional[GuardianRangedLoadout] = None) -> Wait[bool]: ...
 def stock_hard_weapon(entrana: bool, remember: Callable[[str], None], preferred_weapon: Optional[str] = None, minimum_sharks: int = 15,
                       ranged: Optional[GuardianRangedLoadout] = None) -> Wait[bool]: ...
-def stock_hard_supplies(reserve_slots: int, bankable_items: Sequence[str], minimum_sharks: int = 15) -> Wait[bool]: ...
+def stock_hard_supplies(reserve_slots: int, bankable_items: Sequence[str], minimum_sharks: int = 15, optional_items: Optional[Sequence[str]] = None) -> Wait[bool]: ...
 
 class GuardianProtection:
     guardian: str
@@ -235,7 +235,8 @@ class ClueExecutor:
     def walk_leg(self, dest: Tile, log: Log, radius: int = 1) -> Wait[bool]: ...
     # Also 'requirements-needed' when before_step requests preparation.
     def solve_held_clue(self, log: Log, needs_bank: Optional[Callable[[], bool]] = None,
-                        ranged: Optional[GuardianRangedLoadout] = None, before_step: Optional[Callable[[int], Optional[str]]] = None) -> Wait[str]: ...
+                        ranged: Optional[GuardianRangedLoadout] = None, before_step: Optional[Callable[[int], Optional[str]]] = None,
+                        report_abandonment: bool = True) -> Wait[str]: ...
 
 # The task (solve)
 
@@ -256,7 +257,10 @@ class SolveClueHost:
                  ranged_loadout: Optional[Callable[[], Optional[GuardianRangedLoadout]]] = None,
                  prepare_initial_bank: Optional[Callable[[], Wait[bool]]] = None, restore_prayer: Optional[Callable[[], bool]] = None,
                  use_teleports: Optional[Callable[[], bool]] = None, retry_abandoned: bool = False,
-                 discard_abandoned: bool = False, before_step: Optional[Callable[[int], Optional[str]]] = None) -> None: ...
+                 discard_abandoned: bool = False, before_step: Optional[Callable[[int], Optional[str]]] = None,
+                 pick_food: Optional[Callable[[int], None]] = None, wear_best_armour: bool = False,
+                 restock_clue_supplies: Optional[Callable[[int], Wait[bool]]] = None,
+                 bank_walk_policy: Optional[dict] = None, preferred_bank: Optional[Callable[[Tile], Optional[dict]]] = None) -> None: ...
 
 class SolveClue(Task):
     """Solves the clues a bot picks up. host gives log(m), set_status(text), is_food(name), food_name() and

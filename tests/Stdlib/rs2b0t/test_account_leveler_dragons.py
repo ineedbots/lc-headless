@@ -23,6 +23,60 @@ def _fn1(*_args):
         expect(plan.combat).to_be(True)
 test('prayer chooses green and blue dragons with burial, supplied gear and no clue detours', _fn1)
 
+
+def red_dragon_requirements():
+    from bots.account_leveler.dragons import dragon_prayer, dragon_food_levels
+    from bots.account_leveler.crowding import crowd_key
+    s = snapshot()
+    memory = empty_memory()
+    camp = 'prayer-red-dragons'
+    assert dragon_prayer(s, memory, lambda: 0, camp_id=camp) is None
+    for skill in ['attack', 'strength', 'defence', 'hitpoints']:
+        s.levels[skill] = 70
+    assert dragon_prayer(s, memory, lambda: 0, camp_id=camp) is None
+    for name in ['Adamant full helm', 'Adamant platebody', 'Adamant platelegs']:
+        s.stock[name.lower()] = 1
+    s.stock['shark'] = 40
+    plan = dragon_prayer(s, memory, lambda: 0, 'supply', camp)
+    assert plan.script == 'GreenDragon' and plan.settings.get('target') == 'Red dragon'
+    assert plan.settings.get('bury_bones') is False
+    assert plan.food == 'Shark' and plan.travel.equals(Tile(2616, 3332, 0))
+    assert len([need for need in plan.needs if need.item.startswith('Adamant')]) == 3
+    assert dragon_food_levels(s)._fields == {}
+    memory.cooldowns[crowd_key(Tile(3216, 3820, 0))] = s.now + 60000
+    assert dragon_prayer(s, memory, lambda: 0, camp_id=camp) is None
+    memory.cooldowns = Record({})
+    s.wilderness = False
+    assert dragon_prayer(s, memory, lambda: 0, camp_id=camp) is None
+
+
+test('red-dragon plans require level 70, owned armour and Wilderness permission and honor crowded fields', red_dragon_requirements)
+
+
+def dragon_supplier_lots():
+    from bots.account_leveler.economy import supplier_dragons
+    s = snapshot()
+    for skill in ['attack', 'strength', 'defence', 'hitpoints']:
+        s.levels[skill] = 70
+    s.prefer_owned_melee = True
+    for name in ['Rune scimitar', 'Rune chainbody', 'Rune platelegs', 'Rune full helm']:
+        s.stock[name.lower()] = 1
+    for item_id in [1113, 1079, 1163]:
+        s.stock['#' + str(item_id)] = 1
+    s.stock['shark'] = 40
+    s.bank_stock = Record({'#1749': 400, 'dragon bones': 200})
+    plans = supplier_dragons(s, empty_memory(), lambda: 0)
+    expect(len(plans)).to_be(3)
+    red = [plan for plan in plans if plan.id == 'prayer-red-dragons'][0]
+    expect(red.output.id).to_be(1749)
+    expect(red.output.count).to_be(1000)
+    expect(all([plan.settings.get('bury_bones') is False for plan in plans])).to_be(True)
+    s.wilderness = False
+    expect([plan.id for plan in supplier_dragons(s, empty_memory(), lambda: 0)]).to_equal(['prayer-blue-dragons'])
+
+
+test('supplier dragon camps bank exact hide lots and honor owned equipment and Wilderness gates', dragon_supplier_lots)
+
 def _fn2(*_args):
     s = snapshot()
     s.wilderness = False
@@ -91,8 +145,8 @@ def _fn5(*_args):
     expect(decision.kind).to_be('activity')
     if decision.kind != 'activity':
         return
-    expect(decision.plan.script).to_be('Thiever')
-    expect(decision.plan.settings).to_match_object(Record({'target': 'Paladin', 'banking': 'Auto', 'suicide': False}))
+    expect(decision.plan.script).to_be('ArdyThiever')
+    expect(decision.plan.settings).to_match_object(Record({'thieve_target': 'Paladin', 'solve_clues': False}))
     expect(decision.plan.travel).to_match_object(Record({'x': 2655, 'z': 3311}))
     expect(decision.plan.output).to_equal(Record({'item': 'Chaos rune', 'count': 200}))
     expect(decision.plan.objective).to_be('magic')
@@ -142,9 +196,10 @@ def _fn8(*_args):
     expect(decision.kind).to_be('activity')
     if decision.kind != 'activity':
         return
-    expect(['Fisher', 'CookBot']).to_contain(decision.plan.script)
-    expect(any([p.settings['target'] == 'Paladin' for p in decision.queue])).to_be(True)
-test('paladin supply trips can prepare food before travelling instead of treating low food as ineligible', _fn8)
+    expect(decision.plan.script).to_be('ArdyThiever')
+    expect(decision.plan.settings.get('thieve_target')).to_be('Paladin')
+    expect(any([need.item == 'Coins' and need.carry >= 200 for need in decision.plan.needs])).to_be(True)
+test('paladin supply trips use the self-restocking Ardougne thiever without a food dependency', _fn8)
 
 def _fn9(*_args):
     s = snapshot()

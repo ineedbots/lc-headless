@@ -6,7 +6,7 @@ from rs2004.geometry import Tile
 
 __all__ = [
     'DragonSite', 'DragonStand', 'in_box', 'TAVERLEY_BLUE', 'TAVERLEY_BLACK', 'HEROES_BLUE', 'GUTANOTH_BLUE', 'BRIMHAVEN_IRON',
-    'BRIMHAVEN_STEEL', 'DRAGON_SITES', 'STAND_SITE_KEYS', 'MAX_STANDS', 'needs_shield', 'SITE_OPTIONS', 'ENCLAVE_TARGET_OPTIONS',
+    'BRIMHAVEN_STEEL', 'KBD_LAIR', 'DRAGON_SITES', 'STAND_SITE_KEYS', 'MAX_STANDS', 'needs_shield', 'SITE_OPTIONS', 'ENCLAVE_TARGET_OPTIONS',
     'enclave_targets', 'hunt_names', 'stand_for', 'site_for',
 ]
 
@@ -49,7 +49,9 @@ class DragonSite:
     def __init__(self, key=None, label=None, target=None, bones=None, key_item=None, gate=None, approach=None, safespots=None,
                  melee_anchor=None, bank=None, escape_teleport_id=None, walk_out=None, ranged_threat=None, loot_setting=None, food=None,
                  antipoison=None, talk_gate=None, exit=None, stands=None, also_hunt=None, fee_gate=None, fire_at_range=None, antifire=None,
-                 coins=None, axe=None, food_per_trip=None, in_area=None):
+                 coins=None, axe=None, food_per_trip=None, in_area=None, target_pen=None, multiway=None):
+        self.target_pen = target_pen
+        self.multiway = multiway
         self.key = key
         self.label = label
         self.target = target
@@ -98,7 +100,7 @@ class DragonSite:
 _SITE_FIELDS = [
     'key', 'label', 'target', 'bones', 'key_item', 'gate', 'approach', 'safespots', 'melee_anchor', 'bank', 'escape_teleport_id', 'walk_out',
     'ranged_threat', 'loot_setting', 'food', 'antipoison', 'talk_gate', 'exit', 'stands', 'also_hunt', 'fee_gate', 'fire_at_range', 'antifire',
-    'coins', 'axe', 'food_per_trip',
+    'coins', 'axe', 'food_per_trip', 'target_pen', 'multiway',
 ]
 
 
@@ -307,7 +309,13 @@ BRIMHAVEN_STEEL = BRIMHAVEN_IRON.with_changes(
 )
 
 DRAGON_SITES = {}
-for _site in [TAVERLEY_BLUE, TAVERLEY_BLACK, HEROES_BLUE, GUTANOTH_BLUE, BRIMHAVEN_IRON, BRIMHAVEN_STEEL]:
+KBD_LAIR = DragonSite(
+    key='kbd-lair', label='King Black Dragon lair', target='King black dragon', bones='Dragon bones',
+    safespots=[Tile(2717, 9801, 0), Tile(2716, 9801, 0)], melee_anchor=Tile(2714, 9829, 0),
+    bank=Tile(3094, 3493, 0), escape_teleport_id='varrock', walk_out=Tile(3094, 3493, 0), loot_setting='loot_kbd',
+    antipoison=True, antifire=True, fire_at_range=True, ranged_threat=True,
+    multiway=in_box(2704, 2735, 9800, 9831, 0), in_area=in_box(2688, 2751, 9792, 9855, 0))
+for _site in [TAVERLEY_BLUE, TAVERLEY_BLACK, HEROES_BLUE, GUTANOTH_BLUE, BRIMHAVEN_IRON, BRIMHAVEN_STEEL, KBD_LAIR]:
     DRAGON_SITES[_site.key] = _site
 
 

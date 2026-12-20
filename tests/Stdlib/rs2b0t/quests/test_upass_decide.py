@@ -76,6 +76,61 @@ def reason_of(step):
     return ((step).reason if (step).reason is not None else '')
 
 
+def resumed_pass_routing():
+    from rs2004.quests.defs import upass as module
+    from rs2004.quests.defs.upass.areas import UP_TILE
+    from rs2004.quests.defs.regicide import pass_ as passage
+    state = snapshot()
+    state.tile = None
+    expect(decide(state).reason).to_be('player location unavailable')
+    state.tile, state.stage = ARDOUGNE, None
+    expect(decide(state).reason).to_be('Underground Pass journal stage unavailable')
+    expect(module.travel_area(ARDOUGNE)).to_be('mainland')
+    patch(module, 'upass_area', lambda tile: 'area1')
+    patch(module, 'past_grid_tile', lambda tile: True)
+    shelf = spy_on(passage, 'on_shelf', returns=True)
+    expect(module.travel_area(AREA1)).to_be('temple-shelf')
+    shelf.mock_return_value(False)
+    expect(module.travel_area(AREA1)).to_be('orb-corridor')
+
+
+test('Pass restart guards unread state and distinguishes the temple shelf from the orb corridor', resumed_pass_routing)
+
+
+def pass_item_recovery_routes():
+    from rs2004.quests.defs import upass as module
+    from rs2004.quests.defs.upass.areas import UP_TILE
+    state = snapshot(Record({'carried': [[UP_ITEM.BRONZE_ARROW.id, 50]], 'free_slots': 0}))
+    patch(module, 'draw_gear', lambda *args: None)
+    expect(module.bridge_leg(state, 'area1').reason).to_contain('free slot')
+    patch(module, 'past_grid_tile', lambda tile: False)
+    expect(module.orb_leg(state).name).to_contain('spiked grid')
+    state.inv_ids = {UP_ITEM.RAILING.id: 1}
+    state.tile = UP_TILE.UNICORN_TUNNEL_RETURN
+    expect(module.unicorn_leg(state, 'area2').name).to_contain('return through')
+    state.tile = UP_TILE.UNICORN_CAGE
+    spy_on(module.reachability, 'can_reach', returns=True)
+    expect(module.unicorn_leg(state, 'area2').name).to_contain('crushed cage')
+    state.inv_ids = {}
+    patch(module, 'outstanding_crossing', lambda *args: Record({'what': 'test ledge'}))
+    expect(module.unicorn_leg(state, 'area2').name).to_be('cross test ledge')
+    expect(module.doll_leg(state, 'dwarves').name).to_contain('gauntlets')
+    state.stage = UP_STAGE.FOUND_DOLL
+    state.tile = ARDOUGNE
+    state.free_slots = 28
+    state.bank_ids = {UP_ITEM.DOLL.id: 1}
+    expect(module.stage_step(state, 'mainland', state.stage).items[0]['id']).to_be(UP_ITEM.DOLL.id)
+    state.bank_ids = {}
+    expect(module.stage_step(state, 'dwarves', state.stage).name).to_contain('reclaim the doll')
+    expect(module.stage_step(state, 'main', state.stage).name).to_contain('climb down')
+    expect(module.finish_leg('unrecognized-pocket').reason).to_contain('thrown out')
+    state.inv_ids = {}
+    expect(module.reentry_step(state, 'westardougne', UP_STAGE.FOUND_DOLL).name).to_contain('return to East Ardougne')
+
+
+test('Pass recovery reserves arrow space and routes railing and lost-doll states to their actual recovery sites', pass_item_recovery_routes)
+
+
 def _fn2():
     def _fn3():
         expect(kind_of(decide(snapshot(Record({'journal': 'unknown'}))))).to_be('wait')

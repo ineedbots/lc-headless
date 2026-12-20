@@ -133,8 +133,9 @@ def take(step, log):
 
     def _fn6():
         t = game.tile()
-        return t is not None and t.x == step.lands.x and t.z == step.lands.z
-    yield from execution.delay_until(_fn6, (CROSS_MS if said == 'crossing' else QUIET_MS))
+        return verdict_since(mark) in ['failed', 'refused'] or (t is not None and t.x == step.lands.x and t.z == step.lands.z and t.level == step.lands.level)
+    timeout = 30000 if step.loc in [UP_LOC.LEDGE, UP_LOC.PIPE_AREA2] else (CROSS_MS if said == 'crossing' else QUIET_MS)
+    yield from execution.delay_until(_fn6, timeout)
     yield from settle_scene()
     now = game.tile()
     done = can_walk_to(step.lands)

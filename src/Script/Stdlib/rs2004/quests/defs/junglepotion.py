@@ -86,7 +86,7 @@ HAND_IN_DIALOGUE = ['Of course!']
 
 
 def in_caves(tile):
-    return tile is not None and tile.z >= 9400
+    return tile is not None and tile.level == 0 and (tile.x >> 6) == 44 and (tile.z >> 6) == 148
 
 
 # Why: `get_*` means Trufitus has named the herb and `found_*` means it's picked, the only state he accepts it in.
@@ -179,6 +179,9 @@ def enter_pothole(log):
 def leave_pothole(log):
     if not in_caves(game.tile()):
         return True
+    walked = yield from traversal.walk_resilient(POTHOLE_EXIT.stand, radius=2, attempts=4, timeout_ms=90000, log=log)
+    if not walked:
+        return False
     ok = yield from prompt_loc(Record({
         'name': POTHOLE_EXIT.loc,
         'op': POTHOLE_EXIT.op,

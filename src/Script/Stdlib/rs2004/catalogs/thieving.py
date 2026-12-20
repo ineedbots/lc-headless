@@ -56,6 +56,9 @@ def should_reset(consecutive_refusals):
 
 # Where each of the market's pickpocket targets is worked, and how far from it they wander.
 SPOTS = {
+    'Man': Record({'anchor': Tile(2614, 3318, 0), 'leash': 24}),
+    'Farmer': Record({'anchor': Tile(2645, 3367, 0), 'leash': 19}),
+    'Warrior woman': Record({'anchor': Tile(2629, 3295, 0), 'leash': 19}),
     'Guard': Record({'anchor': Tile(2661, 3306, 0), 'leash': 19}),
     'Knight of Ardougne': Record({'anchor': Tile(2661, 3306, 0), 'leash': 29}),
     'Paladin': Record({'anchor': Tile(2655, 3311, 0), 'leash': 12}),

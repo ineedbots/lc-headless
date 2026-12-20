@@ -183,7 +183,7 @@ def _fn29():
     test('a feather anywhere ends the chain', _fn31)
 
     def _fn32():
-        expect(name(feather_step(snap()))).to_contain('Rune chainbody')
+        expect(name(feather_step(snap()))).to_contain('Rune longsword')
     test('without gloves it buys the Ice Queen kit first', _fn32)
 
     def _fn33():

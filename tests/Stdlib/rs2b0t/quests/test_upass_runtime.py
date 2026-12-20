@@ -291,7 +291,7 @@ def refused_throw_goes_again():
     pack.append(thrown)
     spy_on(game_messages, 'mark', impl=lambda: len(heard))
     spy_on(game_messages, 'since', impl=lambda mark: [Fake(text=text) for text in heard[mark:]])
-    spy_on(game, 'tile', returns=Tile(2142, 4647, 1))
+    spy_on(game, 'tile', impl=lambda: Tile(2142, 4647, 1) if pack else Tile(2400, 9600, 0))
     spy_on(inventory, 'items', impl=lambda: pack)
     spy_on(execution, 'delay_ticks', impl=instant_ticks)
     spy_on(chat_dialog, 'is_open', returns=False)

@@ -1,5 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/eadgar/trollheim.ts (MIT, see thirdparty/rs2b0t)."""
 
+from rs2004.catalogs.item_name import item_name
+
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.entities import locs, npcs
@@ -46,7 +48,7 @@ def mix_ids(from_id, onto_id, product_id, log):
     from_ = inv_by_id(from_id)
     onto = inv_by_id(onto_id)
     if not from_ or not onto:
-        log(f'mix: missing item {(from_id if not from_ else onto_id)}')
+        log(f'mix: missing {item_name((from_id if not from_ else onto_id))}')
         return False
     if not (from_.use_on(onto)):
         return False

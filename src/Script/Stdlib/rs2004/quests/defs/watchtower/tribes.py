@@ -65,7 +65,7 @@ def talk_to_og(log):
         elif gold:
             prefer = ['I have your gold.']
         elif has_flag(initial, 'spoken-og'):
-            prefer = ['I have lost the key!']
+            prefer = ['I have lost the key!', 'I have lost the relic part you gave me.']
         else:
             prefer = ['I seek entrance to the city of ogres.']
         game.set_auto_retaliate(False)

@@ -51,7 +51,7 @@ WOODCUTTING_LOCATIONS = [
     {"name": "Seers Oaks", "spot": Tile(2721, 3483, 0), "bank_stand": Tile(2725, 3491, 0), "booth_name": "Bank booth", "booth_op": "Use-quickly", "verified": True, "resources": ["oak"], "notes": "Just SW/S of Seers bank door"},
     {"name": "Seers Willows", "spot": Tile(2711, 3500, 0), "bank_stand": Tile(2725, 3491, 0), "booth_name": "Bank booth", "booth_op": "Use-quickly", "verified": True, "resources": ["willow"], "notes": "Northwest of Seers bank"},
     {"name": "Seers Maples", "spot": Tile(2728, 3501, 0), "bank_stand": Tile(2725, 3491, 0), "booth_name": "Bank booth", "booth_op": "Use-quickly", "verified": True, "resources": ["maple"], "notes": "North of Seers bank"},
-    {"name": "Seers Yews (cemetery)", "spot": Tile(2708, 3462, 0), "bank_stand": Tile(2725, 3491, 0), "booth_name": "Bank booth", "booth_op": "Use-quickly", "verified": True, "resources": ["yew"], "notes": "Church/cemetery SW of Seers (not party room)"},
+    {"name": "Seers Yews (cemetery)", "spot": Tile(2708, 3462, 0), "bank_stand": Tile(2725, 3491, 0), "booth_name": "Bank booth", "booth_op": "Use-quickly", "verified": True, "resources": ["yew"], "notes": "Church/cemetery SW of Seers (not party room)", "camp_radius": 16},
     {"name": "Edgeville Yews", "spot": Tile(3087, 3470, 0), "bank_stand": Tile(3094, 3493, 0), "booth_name": "Bank booth", "booth_op": "Use-quickly", "verified": True, "resources": ["yew"], "notes": "South of Edgeville bank"},
     {"name": "Sorcerer's Tower", "spot": Tile(2702, 3398, 0), "bank_stand": Tile(2725, 3491, 0), "booth_name": "Bank booth", "booth_op": "Use-quickly", "verified": True, "resources": ["magic"], "notes": "Magic trees south of Sorcerer's Tower / far south of Seers"},
     {"name": "Gnome Stronghold", "spot": Tile(2434, 3425, 0), "bank_stand": Tile(2449, 3482, 1), "booth_name": "Bank booth", "booth_op": "Use-quickly", "verified": True, "resources": ["magic"], "notes": "Bank is Grand Tree 1F booths (open, no quest gate) — seed stand"},
@@ -75,7 +75,7 @@ MINING_LOCATIONS = [
     {"name": "Edgeville Dungeon Mine", "spot": Tile(3132, 9874, 0), "bank_stand": Tile(3094, 3493, 0), "booth_name": "Bank booth", "booth_op": "Use-quickly", "verified": True, "resources": ["copper", "tin", "iron", "coal", "silver", "mithril", "adamantite"], "notes": "Underground; public Edgeville trapdoor route, no Brass key required", "recommended_combat": 85},
     {"name": "Fight Arena Mine", "spot": Tile(2631, 3146, 0), "bank_stand": Tile(2612, 3092, 0), "booth_name": "Bank booth", "booth_op": "Use-quickly", "verified": True, "resources": ["iron", "mithril"]},
     {"name": "Grand Tree Mine", "spot": Tile(2465, 9909, 0), "bank_stand": Tile(2449, 3482, 1), "booth_name": "Bank booth", "booth_op": "Use-quickly", "verified": True, "resources": ["adamantite"], "notes": "Requires Grand Tree quest; bank is Grand Tree 1F (open, no quest gate)"},
-    {"name": "Heroes Guild", "spot": Tile(2930, 9911, 0), "bank_stand": Tile(2725, 3491, 0), "booth_name": "Bank booth", "booth_op": "Use-quickly", "verified": True, "resources": ["runite"], "notes": "Requires Heroes' Quest; basement rune rocks east of ladder"},
+    {"name": "Heroes Guild", "spot": Tile(2930, 9911, 0), "bank_stand": Tile(2725, 3491, 0), "booth_name": "Bank booth", "booth_op": "Use-quickly", "verified": True, "resources": ["coal", "runite"], "notes": "Requires Hero's Quest; basement rocks east of ladder"},
     {"name": "Lava Maze Runite Mine", "spot": Tile(3058, 3884, 0), "bank_stand": Tile(3094, 3493, 0), "booth_name": "Bank booth", "booth_op": "Use-quickly", "verified": True, "resources": ["runite"], "notes": "Wilderness — high risk; bank out at Edgeville", "recommended_combat": 69},
     {"name": "Legends Guild Iron (east)", "spot": Tile(2712, 3330, 0), "bank_stand": Tile(2655, 3283, 0), "booth_name": "Bank booth", "booth_op": "Use-quickly", "verified": False, "resources": ["iron"], "notes": "Tick manip: iron cadence (3-rock). Unverified seed; bank Ardougne East."},
     {"name": "Legends Guild Iron (west)", "spot": Tile(2694, 3331, 0), "bank_stand": Tile(2655, 3283, 0), "booth_name": "Bank booth", "booth_op": "Use-quickly", "verified": False, "resources": ["iron"], "notes": "Tick manip: iron cadence (3-rock). Unverified seed; bank Ardougne East."},
@@ -153,7 +153,7 @@ PICKPOCKET_TARGETS = [
     {"name": "Hero", "level": 80},
 ]
 
-ARDOUGNE_PICKPOCKET_TARGETS = ["Guard", "Knight of Ardougne", "Paladin", "Hero"]
+ARDOUGNE_PICKPOCKET_TARGETS = ["Man", "Farmer", "Warrior woman", "Guard", "Knight of Ardougne", "Paladin", "Hero"]
 
 HERBS = [
     {"key": "guam", "name": "Guam leaf", "id": 249, "unid_id": 199, "level": 3},

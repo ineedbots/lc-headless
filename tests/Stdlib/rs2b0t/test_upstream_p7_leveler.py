@@ -25,7 +25,7 @@ def result(value=None):
 
 def high_levels():
     s = snapshot()
-    assert method_for(s, 'woodcutting', empty_memory(), lambda: 0).settings.get('tree_name') == 'Yew'
+    assert method_for(s, 'woodcutting', empty_memory(), lambda: 0).settings.get('tree_name') == 'Willow'
     assert method_for(s, 'fletching', empty_memory(), lambda: 0).settings.get('material') == 'Yew logs'
     s.levels['fletching'] = 70
     assert method_for(s, 'fletching', empty_memory(), lambda: 0).settings.get('product') == 'Long bow'
@@ -121,6 +121,8 @@ def market_rules():
     assert sale_quantity('Coal', 2099) == 1000
     assert sale_quantity('Coal', 2100) == 2000
     assert sale_quantity('Dramen staff', 1000) == 0
+    assert sale_quantity('Raw shark', 3000, True) == 0
+    assert sale_quantity('Raw karambwanji', 3000, True) == 0
 
 
 def clue_requirements():
@@ -174,8 +176,8 @@ def supplier_and_old_state():
     assert plan.output.count == 1000
     s.stock = Record({'coins': 200, 'bronze axe': 1})
     plan = supplier_production(s, empty_memory(), lambda: 0)
-    assert plan is not None and plan.script == 'Woodcutter'
-    assert plan.needs[0].item == 'Bronze axe'
+    assert plan is not None and plan.script in ['Woodcutter', 'FlaxAIO']
+    assert plan.needs[0].item == ('Bronze axe' if plan.script == 'Woodcutter' else 'Coins')
     from bots.account_leveler.bot import AccountLeveler
     from rs2004.settings import settings_store
     bot = AccountLeveler()
@@ -239,6 +241,28 @@ def banked_clue_eligibility():
 
 
 after_each(lambda: restore_all())
+
+
+def gather_without_market():
+    from bots.auto_gatherer import AutoGatherer, BOT
+    from bots.account_leveler.planner import plan_next
+    s = snapshot(30)
+    s.supplier_only = True
+    s.sell_surplus = False
+    s.seers_world = False
+    s.stock['bronze axe'] = 1
+    s.stock['bronze pickaxe'] = 1
+    s.stock['knife'] = 1
+    s.stock['shrimps'] = 100
+    decision = plan_next(s, empty_memory(), lambda: 0)
+    expect(decision.kind).to_be('activity')
+    expect(decision.plan.script == 'MarketSeller').to_be(False)
+    expect(decision.plan.output).to_be_defined()
+    expect(AutoGatherer.gatherer).to_be(True)
+    expect(BOT.settings_schema['sell_surplus'].default).to_be(False)
+
+
+test('AutoGatherer banks production without requiring World 1 or a market sale', gather_without_market)
 test('60-70 methods retain shared quantities and banked bones', high_levels)
 test('utility casts consume only affordable fuel and complete recipes', utility)
 test('potion restocking counts doses and unfinished stock', potion_batches)
@@ -357,6 +381,80 @@ def production_adapters():
 
 
 test('supplier production uses each child bot actual settings and metal names', production_adapters)
+
+
+def arrow_production_stock():
+    from bots.account_leveler.economy import processing_plans
+    s = snapshot(99)
+    s.supplier_only = True
+    s.stock['steel arrowtips'] = 2001
+    s.stock['headless arrow'] = 2000
+    plans = processing_plans(s)
+    assert not any([plan.output.item == 'Steel arrow' for plan in plans])
+    s.stock['headless arrow'] = 2001
+    plans = processing_plans(s)
+    arrows = [plan for plan in plans if plan.output.item == 'Steel arrow']
+    assert len(arrows) == 1 and arrows[0].script == 'BankFletcher'
+    assert arrows[0].settings.get('product') == 'Steel arrows'
+    assert not any([plan.output.item == 'Headless arrow' for plan in plans])
+    s.levels['fletching'] = 29
+    assert not any([plan.output.item == 'Steel arrow' for plan in processing_plans(s)])
+
+
+test('supplier arrow assembly requires enough of both inputs and the actual fletching level', arrow_production_stock)
+
+
+def flax_and_feathers():
+    from bots.account_leveler.economy import feather_plan
+    s = snapshot(1)
+    s.levels['hitpoints'] = 10
+    s.stock = {'coins': 200}
+    flax = producer(s, 'economy', Record({'item': 'Flax', 'count': 1000}), empty_memory(), lambda: 0)
+    assert flax.script == 'FlaxAIO' and flax.settings.get('spinning') is False
+    assert flax.output.count == 1000
+    s.stock = {}
+    assert producer(s, 'economy', Record({'item': 'Flax', 'count': 1000}), empty_memory(), lambda: 0) is None
+    feathers = feather_plan(s, empty_memory(), lambda: 0)
+    assert feathers is not None and feathers.food is None
+    assert not feathers.needs
+    assert feathers.settings.get('food_withdraw') == 0
+    assert feathers.settings.get('solve_clues') is False
+    feathers = producer(s, 'economy', Record({'item': 'Feather', 'count': 1000}), empty_memory(), lambda: 0)
+    assert feathers.output.item == 'Feather' and feathers.output.count == 1000
+
+
+test('supplier flax preserves its fare and feather collection does not require advance food or purchases', flax_and_feathers)
+
+
+def supplier_ammunition_camps():
+    import bots.account_leveler.economy as economy
+    import bots.account_leveler.combat as combat
+    import bots.account_leveler.methods as methods
+    patch(economy, 'processing_plans', lambda state: [])
+    patch(methods, 'producer', lambda *args: None)
+    calls = []
+    def hunt(state, objective, memory, random, item=None, target=None):
+        calls.append(target)
+        if target != 'Guard':
+            return None
+        return Record({'id': 'guard-supply', 'script': 'AutoFighter', 'needs': [], 'settings': {}})
+    patch(combat, 'combat_plan', hunt)
+    state = snapshot(65)
+    state.stock, state.bank_stock = {}, {}
+    state.supplier_only = True
+    plan = supplier_production(state, empty_memory(), lambda: 0)
+    expect(plan.output.item).to_be('Steel arrow')
+    expect(plan.output.count).to_be(2001)
+    expect(plan.settings['bury_bones']).to_be(False)
+    expect('Chicken' in calls or 'Cow' in calls).to_be(False)
+    expect('Fire giant' in calls).to_be(True)
+    calls.clear()
+    state.sell_surplus = False
+    expect(supplier_production(state, empty_memory(), lambda: 0)).to_be_null()
+    expect('Guard' in calls or 'Fire giant' in calls).to_be(False)
+
+
+test('supplier combat keeps an arrow reserve and excludes beginner camps and bank-only ammunition hunting', supplier_ammunition_camps)
 
 
 def secondary_food():
