@@ -93,6 +93,8 @@ namespace
         "host": "",
         "port": 0,
         "world": 0,
+        "crcPort": 0,
+        "crcEndpoint": "/crc",
         "origin": "",
         "tlsCaFile": "SYSTEM"
     },
@@ -1310,5 +1312,47 @@ TEST_CASE("HTTP settings trim hosts and round trip with strict numeric bounds", 
         auto invalid = baseConfig;
         invalid.http.host = host;
         CHECK_THROWS_AS(ConfigValidator::Validate(invalid), ConfigError);
+    }
+}
+
+TEST_CASE("Server CRC endpoint ports round trip and validate", "[ConfigFile][CacheCrcs]")
+{
+    auto json = ParseJsonWithComments(EXAMPLE);
+    CHECK(ConfigFile::Parse(json.dump()).server.crcPort == 0);
+
+    for (const auto port : {0, 80, 8888, 65535})
+    {
+        json["server"]["crcPort"] = port;
+
+        const auto config = ConfigFile::Parse(json.dump());
+        CHECK(config.server.crcPort == port);
+        CHECK(ConfigFile::Parse(ConfigFile::Serialize(config)).server.crcPort == port);
+    }
+
+    for (const auto port : {-1, 65536})
+    {
+        json["server"]["crcPort"] = port;
+        CHECK_THROWS_WITH(ConfigFile::Parse(json.dump()), Catch::Matchers::ContainsSubstring("server.crcPort"));
+    }
+}
+
+TEST_CASE("Server CRC endpoint paths default and round trip", "[ConfigFile][CacheCrcs]")
+{
+    auto json = ParseJsonWithComments(EXAMPLE);
+    CHECK(ConfigFile::Parse(json.dump()).server.crcEndpoint == "/crc");
+
+    for (const auto endpoint : {"/crc", "/custom/cache-crcs"})
+    {
+        json["server"]["crcEndpoint"] = endpoint;
+
+        const auto config = ConfigFile::Parse(json.dump());
+        CHECK(config.server.crcEndpoint == endpoint);
+        CHECK(ConfigFile::Parse(ConfigFile::Serialize(config)).server.crcEndpoint == endpoint);
+    }
+
+    for (const auto endpoint : {"", "crc", "//example.com/crc", "https://example.com/crc", "/crc?x=", "/crc#fragment", "/crc path", "/crc\r\n"})
+    {
+        json["server"]["crcEndpoint"] = endpoint;
+        CHECK_THROWS_WITH(ConfigFile::Parse(json.dump()), Catch::Matchers::ContainsSubstring("server.crcEndpoint"));
     }
 }

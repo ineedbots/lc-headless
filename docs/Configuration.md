@@ -33,6 +33,8 @@ Omitted settings use the defaults below. A missing process config is an error. A
 | `server.transport` | `ws` | `ws`, `wss` or `tcp`. |
 | `server.host` | empty; must be set | Hostname or IPv4 address, 1–253 letters, digits, hyphens or dots. No URL scheme, port, path or IPv6 literal. |
 | `server.port` | `0`; must be set | Integer from 1 to 65535. |
+| `server.crcPort` | `0` (disabled) | Server web port (1–65535) to fetch CRCs from `server.crcEndpoint` before each login attempt. Uses HTTPS with `wss`, otherwise HTTP, through the configured proxy. |
+| `server.crcEndpoint` | `/crc` | Absolute endpoint path, without spaces, query or fragment. A cache-busting timestamp is appended (for example, `/crc123`). |
 | `server.world` | `0` | Nonnegative world identifier exposed by `game.world()`. Zero means unknown. Account server overrides take precedence; no hostname inference. |
 | `server.origin` | empty | WebSocket `Origin` header; empty sends no header. Must be printable ASCII when set. |
 | `server.tlsCaFile` | `SYSTEM` | `SYSTEM`, `NONE` or a PEM CA bundle path; used for `wss`. Must not be empty. |
@@ -82,7 +84,7 @@ For the modulus, join the colon-separated hexadecimal bytes, remove the formatti
 | `client.logLevel` | `info` | `verbose`, `info`, `warning` or `error`. |
 | `client.logFile` | empty | Append plain log lines to this file as well as the console; empty disables the file log. The sample sets `rs2004-headless.log`. |
 
-The cache is shared and loaded at startup. Changing only the revision number cannot convert a cache to another revision. Cache CRCs, the RSA key and the configured revision must all agree with the server.
+The cache is shared and loaded at startup. Changing only the revision number cannot convert a cache to another revision. The RSA key and configured revision must agree with the server. With `server.crcPort` enabled (80 in the sample), the client fetches the server CRC table before each login attempt (36 bytes for revision 225; 40 bytes including a validated checksum for 274 and 289) and sends those CRCs in the login packet. Each differing local archive produces a warning; update the local cache because stale definitions and maps can still cause incorrect behavior. Fetch failures, including malformed responses or a five-second timeout, produce a warning and fall back to local CRCs. Set this port to the server web port even when the game transport is raw TCP. The loaded cache remains shared and unchanged.
 
 ## SOCKS5 proxy
 

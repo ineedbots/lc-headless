@@ -98,6 +98,8 @@ namespace
     {
         Check(IsHost(server.host), "server.host", std::format("must be a host name or IPv4 address of 1 to {} letters, digits, '-' and '.'", MAX_HOST_LENGTH));
         Check(server.port >= 1 && server.port <= MAX_PORT, "server.port", std::format("must be from 1 to {}", MAX_PORT));
+        Check(server.crcPort >= 0 && server.crcPort <= MAX_PORT, "server.crcPort", std::format("must be from 0 to {}", MAX_PORT));
+        Check(server.crcEndpoint.starts_with("/") && !server.crcEndpoint.starts_with("//") && StringUtils::IsPrintableAscii(server.crcEndpoint) && server.crcEndpoint.find_first_of(" ?#") == std::string::npos, "server.crcEndpoint", "must be an absolute endpoint path without spaces, query or fragment");
         Check(server.world >= 0, "server.world", "must be zero (unknown) or a positive world number");
         Check(server.origin.empty() || StringUtils::IsPrintableAscii(server.origin), "server.origin", "must be empty or printable ASCII");
         Check(!server.tlsCaFile.empty(), "server.tlsCaFile", "must be a PEM file path, SYSTEM or NONE");

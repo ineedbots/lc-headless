@@ -1699,3 +1699,32 @@ TEST_CASE("Connection through a SOCKS5 proxy", "[Connection][network][Socks5]")
         }
     }
 }
+
+TEST_CASE("HTTP CRC fetches use TLS and enforce their request timeout", "[Connection][CacheCrcs]")
+{
+    auto capture = LogCapture{};
+    auto loop = NetLoop::Create();
+
+    SECTION("HTTPS completes the TLS handshake before sending the CRC request")
+    {
+        auto server = TestServer{{}, ServerMode_e::Reject, true};
+        auto options = MakeOptions(server.GetPort());
+        options.transport = Transport_e::Wss;
+        options.tlsCaFile = "NONE";
+        options.httpTarget = "/crc123";
+
+        auto connection = Connection{*loop, options, capture.GetLogger()};
+        CHECK_THROWS_WITH(connection.WaitAvailable(1, WAIT), Catch::Matchers::ContainsSubstring("HTTP CRC request refused (HTTP 403)"));
+    }
+
+    SECTION("A silent web endpoint reaches the request timeout")
+    {
+        auto server = TestServer{{}, ServerMode_e::Silent};
+        auto options = MakeOptions(server.GetPort());
+        options.httpTarget = "/crc123";
+        options.connectTimeout = SHORT_CONNECT_TIMEOUT;
+
+        auto connection = Connection{*loop, options, capture.GetLogger()};
+        CHECK_THROWS_AS(connection.WaitAvailable(1, WAIT), ConnectionError);
+    }
+}

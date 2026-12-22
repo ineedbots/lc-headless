@@ -24,6 +24,12 @@
 #include <boost/asio/write.hpp>
 #include <boost/beast/core/stream_traits.hpp>
 #include <boost/beast/http/field.hpp>
+#include <boost/beast/http/empty_body.hpp>
+#include <boost/beast/http/message.hpp>
+#include <boost/beast/http/read.hpp>
+#include <boost/beast/http/status.hpp>
+#include <boost/beast/http/vector_body.hpp>
+#include <boost/beast/http/write.hpp>
 #include <boost/beast/websocket/error.hpp>
 #include <boost/beast/websocket/ssl.hpp>
 #include <boost/beast/websocket/stream_base.hpp>
@@ -110,7 +116,7 @@ AsioLink::~AsioLink()
 
 void AsioLink::Start()
 {
-    const auto transport = TransportNames::GetName(m_options.transport);
+    const auto transport = m_options.httpTarget.empty() ? TransportNames::GetName(m_options.transport) : (m_options.transport == Transport_e::Wss ? "https"sv : "http"sv);
     if (m_options.proxy)
     {
         m_logger->Info("Connecting to {}://{}:{} through SOCKS5 proxy {}:{}", transport, m_options.host, m_options.port, m_options.proxy->host, m_options.proxy->port);
@@ -395,8 +401,56 @@ bool AsioLink::CheckProxyStep(boost::system::error_code error) const
 }
 
 template <typename TSocket>
+boost::asio::awaitable<void> AsioLink::FetchCRCsViaHttp(TSocket& socket)
+{
+    namespace http = boost::beast::http;
+
+    m_stage = "fetching cache CRCs"sv;
+
+    auto request = http::request<http::empty_body>{http::verb::get, m_options.httpTarget, 11};
+    request.set(http::field::host, MakeHostHeader(m_options));
+    request.set(http::field::cache_control, "no-cache");
+    request.keep_alive(false);
+
+    const auto [writeError, written] = co_await http::async_write(socket, request, AS_TUPLE);
+    if (!IsConnecting())
+    {
+        co_return;
+    }
+
+    ThrowIfFailed(writeError, "HTTP CRC request");
+
+    auto parser = http::response_parser<http::vector_body<u8>>{};
+    parser.body_limit(40);
+    parser.header_limit(8192);
+    const auto [readError, read] = co_await http::async_read(socket, m_frame, parser, AS_TUPLE);
+    if (!IsConnecting())
+    {
+        co_return;
+    }
+
+    ThrowIfFailed(readError, "HTTP CRC response");
+
+    const auto& response = parser.get();
+    if (response.result() != http::status::ok)
+    {
+        throw ConnectionError{std::format("HTTP CRC request refused (HTTP {})", response.result_int())};
+    }
+
+    FinishConnecting();
+    Receive(response.body());
+    MarkEnded("HTTP CRC response complete");
+}
+
+template <typename TSocket>
 boost::asio::awaitable<void> AsioLink::Upgrade(TSocket& socket)
 {
+    if (!m_options.httpTarget.empty())
+    {
+        co_await FetchCRCsViaHttp(socket.next_layer());
+        co_return;
+    }
+
     m_stage = "during the WebSocket upgrade"sv;
     socket.set_option(websocket::stream_base::decorator([origin = m_options.origin, subprotocol = m_options.subprotocol](websocket::request_type& request)
     {

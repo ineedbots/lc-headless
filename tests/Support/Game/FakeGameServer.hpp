@@ -58,6 +58,7 @@ public:
     [[nodiscard]] ServerSettings_s MakeServerSettings() const;
     [[nodiscard]] Revision_e GetRevision() const;
     [[nodiscard]] Config_s MakeConfig() const;
+    [[nodiscard]] std::array<s32, GameCache_s::CRC_COUNT> GetLoginCrcs() const;
     [[nodiscard]] static AccountSettings_s MakeAccount();
     // An empty cache but for the logout button this server answers.
     [[nodiscard]] static std::shared_ptr<const GameCache_s> MakeCache(Revision_e revision = Revision_e::Rev289);
@@ -123,6 +124,7 @@ private:
     bool m_stalled = false;
     bool m_ignoreLogout = false;
     std::vector<u8> m_loginOpcodes;
+    std::array<s32, GameCache_s::CRC_COUNT> m_loginCrcs{};
     std::vector<ReceivedPacket_s> m_packets;
     std::vector<std::string> m_errors;
 

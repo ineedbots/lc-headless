@@ -6,6 +6,10 @@
         "transport": "ws",
         "host": "localhost",
         "port": 80,
+        // Fetch login CRCs from the server web port; 0 disables. Uses HTTPS with wss, otherwise HTTP.
+        "crcPort": 80,
+        // Endpoint path; a cache-busting timestamp is appended.
+        "crcEndpoint": "/crc",
         "origin": "http://localhost",
         "tlsCaFile": "SYSTEM"
     },

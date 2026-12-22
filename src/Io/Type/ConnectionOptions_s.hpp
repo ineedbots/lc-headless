@@ -26,4 +26,6 @@ struct ConnectionOptions_s
     // Everything before the connection opens: the lookup, the TCP connect, the SOCKS5 exchange, and for a WebSocket,
     // TLS and the upgrade.
     std::chrono::milliseconds connectTimeout = 10s;
+    // When set, fetch a bounded HTTP body instead of upgrading to WebSocket. Wss uses HTTPS.
+    std::string httpTarget;
 };
