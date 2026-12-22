@@ -257,6 +257,18 @@ private:
 
 ## 5. CRCs
 
+Current behavior: `server.crcPort` optionally fetches the `server.crcEndpoint`
+path (default `/crc`) with a cache-busting timestamp appended before individual
+login attempts. The response contains nine big-endian signed CRCs (36 bytes for revision 225).
+Revisions 274 and 289 append a 32-bit rolling checksum starting at 1234 (`hash = (hash << 1) + crc`,
+wrapping at 32 bits). Only a complete, valid table replaces the per-client
+login CRCs; the shared cache retains its local values. Differing archives warn
+with both values. HTTP failures, malformed tables and timeouts warn and fall
+back to local CRCs. Requests run on the shared network loop with the game
+connection's SOCKS5 and TLS settings; the web port is configured separately
+from the game port. See [Configuration](../Configuration.md).
+
+
 ```
 crcs[i] = Packet::GetCrc(store 0, file i)    for i from 0 to 8; 0 when the file isn't there
 ```

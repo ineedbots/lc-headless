@@ -92,6 +92,8 @@ private:
     void PumpSession(std::chrono::milliseconds maxWait);
     void StartAttempt();
     void AdvanceAttempt(std::chrono::milliseconds maxWait);
+    void StartGameConnection();
+    bool AdvanceCrcRequest(std::chrono::milliseconds maxWait);
     void FinishLogin(const LoginResult_s& result);
     void LoseConnection(std::string_view reason);
     void BeginReconnect(std::string_view reason);
@@ -137,6 +139,8 @@ private:
     u32 m_loginCount = 0;
 
     std::optional<LoginHandshake> m_handshake;
+    std::optional<Connection> m_crcConnection;
+    std::array<s32, GameCache_s::CRC_COUNT> m_loginCrcs{};
     bool m_reconnecting = false;
     RetrySchedule m_retries;
     std::string m_lostReason;

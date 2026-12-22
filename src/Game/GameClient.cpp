@@ -9,11 +9,13 @@
 #include "../Config/Type/ProxySettings_s.hpp"
 #include "../Config/Type/Revision_e.hpp"
 #include "../Config/Type/ServerSettings_s.hpp"
+#include "../Config/Type/Transport_e.hpp"
 #include "../Console/Logger.hpp"
 #include "../Io/Connection.hpp"
 #include "../Io/Type/ConnectionOptions_s.hpp"
 #include "../Io/Error/ConnectionError.hpp"
 #include "../Io/NetLoop.hpp"
+#include "../Cache/CacheCrcs.hpp"
 #include "Decode/ServerPacketDecoder.hpp"
 #include "Error/ConnectionLostError.hpp"
 #include "Error/ProtocolError.hpp"
@@ -226,6 +228,7 @@ void GameClient::Logout(std::chrono::milliseconds timeout)
 void GameClient::Disconnect() noexcept
 {
     m_connection.reset();
+    m_crcConnection.reset();
     m_handshake.reset();
     m_reader.reset();
     m_writer.reset();
@@ -453,9 +456,23 @@ void GameClient::StartAttempt()
     m_writer.reset();
     m_outgoing.clear();
     m_connection.reset();
-    m_connection.emplace(*m_net, MakeOptions(*m_config), m_logger);
-    m_handshake.emplace(m_protocol, m_account, m_config->login, m_cache->crcs, m_reconnecting);
+    m_handshake.reset();
+    m_crcConnection.reset();
+    m_loginCrcs = m_cache->crcs;
     m_attemptDeadline = Clock::now() + m_options.loginTimeout;
+
+    if (m_config->server.crcPort != 0)
+    {
+        auto options = MakeOptions(*m_config);
+        options.port = static_cast<u16>(m_config->server.crcPort);
+        options.transport = options.transport == Transport_e::Wss ? Transport_e::Wss : Transport_e::Ws;
+        options.httpTarget = std::format("{}{}", m_config->server.crcEndpoint, std::chrono::system_clock::now().time_since_epoch().count());
+        options.connectTimeout = std::min(5000ms, m_options.loginTimeout);
+        m_crcConnection.emplace(*m_net, options, m_logger);
+        return;
+    }
+
+    StartGameConnection();
 }
 
 void GameClient::PumpConnecting(std::chrono::milliseconds maxWait)
@@ -497,8 +514,59 @@ void GameClient::PumpConnecting(std::chrono::milliseconds maxWait)
     }
 }
 
+void GameClient::StartGameConnection()
+{
+    m_connection.emplace(*m_net, MakeOptions(*m_config), m_logger);
+    m_handshake.emplace(m_protocol, m_account, m_config->login, m_loginCrcs, m_reconnecting);
+    m_attemptDeadline = Clock::now() + m_options.loginTimeout;
+}
+
+bool GameClient::AdvanceCrcRequest(std::chrono::milliseconds maxWait)
+{
+    try
+    {
+        m_net->Wait(Clock::now() + std::min(maxWait, GetRemaining(m_attemptDeadline)));
+
+        const auto state = m_crcConnection->Pump();
+        if (state == ConnectionState_e::Connecting)
+        {
+            return false;
+        }
+
+        auto bytes = std::vector<u8>(m_crcConnection->Available());
+        m_crcConnection->Read(bytes);
+        m_loginCrcs = CacheCrcs::Decode(bytes, m_protocol.GetRevision());
+
+        for (auto index = std::size_t{0}; index < m_loginCrcs.size(); ++index)
+        {
+            if (m_loginCrcs[index] != m_cache->crcs[index])
+            {
+                m_logger->Warning("Cache CRC mismatch for archive {}: local {}, server {}; using the server CRC for login. Update client.cacheDirectory to match the server", index, m_cache->crcs[index], m_loginCrcs[index]);
+            }
+        }
+    }
+    catch (const std::runtime_error& error)
+    {
+        m_logger->Warning("Could not fetch server cache CRCs: {}; using local cache CRCs", error.what());
+    }
+
+    m_crcConnection.reset();
+    StartGameConnection();
+    return true;
+}
+
 void GameClient::AdvanceAttempt(std::chrono::milliseconds maxWait)
 {
+    if (m_crcConnection)
+    {
+        if (!AdvanceCrcRequest(maxWait))
+        {
+            return;
+        }
+
+        maxWait = 0ms;
+    }
+
     const auto wait = std::min(maxWait, GetRemaining(m_attemptDeadline));
     if (wait > 0ms && m_connection->Available() == 0)
     {

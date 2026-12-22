@@ -971,3 +971,150 @@ TEST_CASE("GameClient reconnects when a send meets a dropped connection", "[Game
     CHECK(client.IsInGame());
     CHECK(server.GetLoginOpcodes() == std::vector<u8>{16, 18});
 }
+
+TEST_CASE("GameClient fetches server CRCs and warns about a stale cache", "[GameClient][CacheCrcs]")
+{
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto transport = GENERATE(Transport_e::Ws, Transport_e::Tcp);
+    const auto valid = GENERATE(true, false);
+    CAPTURE(revision, transport, valid);
+    auto capture = LogCapture{};
+    const auto crcs = std::array<s32, GameCache_s::CRC_COUNT>{0, -1, 2, 3, 4, 5, 6, 7, 8};
+    auto body = Packet{};
+    auto checksum = u32{1234};
+    for (const auto crc : crcs)
+    {
+        body.P4(crc);
+        checksum = (checksum << 1) + static_cast<u32>(crc);
+    }
+
+    if (revision >= Revision_e::Rev274)
+    {
+        body.P4(std::bit_cast<s32>(checksum) ^ (valid ? 0 : 1));
+    }
+
+    auto payload = std::vector<u8>(body.GetData().begin(), body.GetData().end());
+    if (revision == Revision_e::Rev225 && !valid)
+    {
+        payload.pop_back();
+    }
+
+    const auto response = std::format("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", payload.size());
+    auto bytes = std::vector<u8>(response.begin(), response.end());
+    bytes.insert(bytes.end(), payload.begin(), payload.end());
+
+    auto web = TestServer{[bytes](ServerSession& session) -> boost::asio::awaitable<void>
+    {
+        auto request = std::string{};
+        while (request.find("\r\n\r\n") == std::string::npos)
+        {
+            const auto chunk = co_await session.Receive();
+            if (!chunk)
+            {
+                co_return;
+            }
+
+            request.append(chunk->begin(), chunk->end());
+        }
+
+        co_await session.Send(bytes);
+    }, ServerMode_e::Tcp};
+    auto proxy = FakeSocks5Proxy{};
+    auto server = FakeGameServer{{}, revision, transport};
+    auto config = server.MakeConfig();
+    config.server.crcPort = web.GetPort();
+    config.server.crcEndpoint = "/custom/cache-crcs";
+    config.proxy.host = "127.0.0.1";
+    config.proxy.port = proxy.GetPort();
+
+    const auto cache = FakeGameServer::MakeCache(revision);
+    auto client = GameClient{std::make_shared<const Config_s>(config), cache, FakeGameServer::MakeAccount(), capture.GetLogger(), FastOptions()};
+    client.Login();
+    CHECK(client.IsInGame());
+    CHECK(server.GetLoginCrcs() == (valid ? crcs : cache->crcs));
+    CHECK(cache->crcs == std::array<s32, GameCache_s::CRC_COUNT>{});
+
+    const auto entries = capture.GetEntries();
+    const auto warnings = std::ranges::count_if(entries, [](const CapturedLog_s& entry)
+    {
+        return entry.message.find("Cache CRC mismatch for archive") != std::string::npos;
+    });
+    CHECK(warnings == (valid ? 8 : 0));
+    CHECK(std::ranges::any_of(entries, [valid](const CapturedLog_s& entry)
+    {
+        return entry.message.find(valid ? "using the server CRC" : "using local cache CRCs") != std::string::npos;
+    }));
+
+    const auto record = web.GetRecord();
+    auto request = std::string{};
+    for (const auto& chunk : record.messages)
+    {
+        request.append(chunk.begin(), chunk.end());
+    }
+
+    CHECK(request.starts_with("GET /custom/cache-crcs"));
+
+    const auto requests = proxy.GetRecord().requests;
+    REQUIRE(requests.size() == 2);
+    CHECK(requests[0].port == web.GetPort());
+    CHECK(requests[1].port == config.server.port);
+    client.Disconnect();
+}
+
+TEST_CASE("GameClient falls back to local CRCs when the web endpoint refuses the request", "[GameClient][CacheCrcs]")
+{
+    auto capture = LogCapture{};
+    auto web = TestServer{{}, ServerMode_e::Reject};
+    auto server = FakeGameServer{};
+    auto config = server.MakeConfig();
+    config.server.crcPort = web.GetPort();
+
+    auto client = GameClient{std::make_shared<const Config_s>(config), FakeGameServer::MakeCache(), FakeGameServer::MakeAccount(), capture.GetLogger(), FastOptions()};
+    client.Login();
+    CHECK(client.IsInGame());
+
+    const auto entries = capture.GetEntries();
+    CHECK(std::ranges::any_of(entries, [](const CapturedLog_s& entry)
+    {
+        return entry.message.find("HTTP CRC request refused (HTTP 403)") != std::string::npos;
+    }));
+
+    client.Disconnect();
+}
+
+TEST_CASE("GameClient can time out or cancel a pending CRC fetch", "[GameClient][CacheCrcs]")
+{
+    auto capture = LogCapture{};
+    auto web = TestServer{{}, ServerMode_e::Silent};
+    auto server = FakeGameServer{};
+    auto config = server.MakeConfig();
+    config.server.crcPort = web.GetPort();
+
+    auto options = FastOptions();
+    options.loginTimeout = 300ms;
+
+    auto client = GameClient{std::make_shared<const Config_s>(config), FakeGameServer::MakeCache(), FakeGameServer::MakeAccount(), capture.GetLogger(), options};
+
+    SECTION("A fetch timeout falls back and still allows login")
+    {
+        client.Login();
+        CHECK(client.IsInGame());
+
+        const auto entries = capture.GetEntries();
+        CHECK(std::ranges::any_of(entries, [](const CapturedLog_s& entry)
+        {
+            return entry.message.find("using local cache CRCs") != std::string::npos;
+        }));
+    }
+
+    SECTION("Logout cancels the fetch before opening the game connection")
+    {
+        client.BeginLogin();
+        client.RequestLogout();
+        CHECK(client.GetStatus() == ClientStatus_e::Disconnected);
+        CHECK(server.GetLoginOpcodes().empty());
+        CHECK_NOTHROW(client.Pump());
+    }
+
+    client.Disconnect();
+}

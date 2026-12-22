@@ -49,6 +49,8 @@ private:
     boost::asio::awaitable<bool> ReadFromProxy(Tcp::socket& tcp, std::span<u8> bytes);
     [[nodiscard]] bool CheckProxyStep(boost::system::error_code error) const;
     template <typename TSocket>
+    boost::asio::awaitable<void> FetchCRCsViaHttp(TSocket& socket);
+    template <typename TSocket>
     boost::asio::awaitable<void> Upgrade(TSocket& socket);
     template <typename TSocket>
     boost::asio::awaitable<void> ReadMessages(TSocket& socket);

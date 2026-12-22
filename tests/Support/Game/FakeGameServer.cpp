@@ -40,7 +40,6 @@ namespace
     constexpr auto SERVER_SEED = s64{0x0123456789ABCDEF};
     constexpr auto SEED_REQUEST_SIZE = std::size_t{2};
     constexpr auto LOGIN_HEADER_SIZE = std::size_t{2};
-    constexpr auto CRC_BYTES = std::size_t{36};
     constexpr auto LOGGED_IN = u8{2};
     constexpr auto LOGGED_IN_STAFF_225 = u8{18};
     constexpr auto REVISION_MARKER = u8{0xFF};
@@ -94,6 +93,12 @@ ServerSettings_s FakeGameServer::MakeServerSettings() const
 Revision_e FakeGameServer::GetRevision() const
 {
     return m_revision;
+}
+
+std::array<s32, GameCache_s::CRC_COUNT> FakeGameServer::GetLoginCrcs() const
+{
+    const auto lock = std::scoped_lock{m_mutex};
+    return m_loginCrcs;
 }
 
 Config_s FakeGameServer::MakeConfig() const
@@ -386,7 +391,11 @@ void FakeGameServer::HandleLogin(const Client& client, std::span<const u8> bytes
     }
 
     packet.G1();
-    packet.SetPos(packet.GetPos() + CRC_BYTES);
+    auto crcs = std::array<s32, GameCache_s::CRC_COUNT>{};
+    for (auto& crc : crcs)
+    {
+        crc = packet.G4();
+    }
 
     const auto blockSize = packet.G1();
     if (packet.GetAvailable() != blockSize || packet.G1() != 10)
@@ -411,6 +420,7 @@ void FakeGameServer::HandleLogin(const Client& client, std::span<const u8> bytes
     {
         const auto lock = std::scoped_lock{m_mutex};
         m_loginOpcodes.push_back(opcode);
+        m_loginCrcs = crcs;
         m_fromClient.emplace(seed);
         m_toClient.emplace(inbound);
         m_stage = Stage_e::InGame;
