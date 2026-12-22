@@ -27,12 +27,19 @@ class Boxer(TaskBot):
 
         self.on_reconnect()
 
+        self.pray_requested = False
+        self.command('pray', self.request_pray, 'Go to the altar and recharge prayer')
+
         self.add(
             ContinueDialog(),
             Task(lambda: not game.has_combat_style(self.settings.combat_style), self.set_style, label='style'),
-            Task(lambda: not prayer.available(PFM), self.go_pray, label='pray'),
+            Task(lambda: self.pray_requested or not prayer.available(PFM), self.go_pray, label='pray'),
             Task(lambda: True, self.go_to_npc, label='default'),
         )
+
+    def request_pray(self, command):
+        self.pray_requested = True
+        log('Prayer trip requested')
 
     def ensure_reachable(self, tile, force=False):
         if not force and direct_navigator.reachable(tile):
@@ -45,11 +52,14 @@ class Boxer(TaskBot):
         return direct_navigator.reachable(tile)
 
     def go_pray(self):
+        log('going to go pray')
+        self.pray_requested = False
         self.kill_attacking()
         self.kill_flicking()
 
         reachable = yield from self.ensure_reachable(self.settings.pray_location, True)
         if not reachable:
+            log('couldnt reach pray location')
             self.restore_attacking()
             self.restore_flicking()
             yield from execution.delay_ticks(POLL_TICKS)
@@ -57,6 +67,7 @@ class Boxer(TaskBot):
 
         altar = yield from find_scene_target(lambda: locs.query().action('Pray-at').nearest())
         if not altar:
+            log('couldnt find pray obj')
             self.restore_attacking()
             self.restore_flicking()
             yield from execution.delay_ticks(POLL_TICKS)
@@ -64,12 +75,14 @@ class Boxer(TaskBot):
 
         before = skills.effective('prayer')
         if not (altar.interact('Pray-at')):
+            log('couldnt interact pray obj')
             self.restore_attacking()
             self.restore_flicking()
             yield from execution.delay_ticks(POLL_TICKS)
             return
 
         yield from execution.delay_until(lambda: skills.effective('prayer') > before, 6000)
+        log('prayed')
 
         self.restore_attacking()
         self.restore_flicking()
@@ -100,6 +113,7 @@ class Boxer(TaskBot):
             if npc is not None:
                 reachable = yield from self.ensure_reachable(npc.tile())
                 if not reachable:
+                    log('couldnt go to npc')
                     yield from execution.delay_ticks(POLL_TICKS)
                     return
 
@@ -108,13 +122,16 @@ class Boxer(TaskBot):
             self.kill_flicking()
             here = game.tile()
             if here is None:
+                log('uh')
                 yield from execution.delay_ticks(POLL_TICKS)
                 return
 
             start = self.settings.start_location
             if here.level != start.level or here.distance_to(start) > self.settings.radius:
+                log('going to spawn location')
                 reachable = yield from self.ensure_reachable(start, True)
                 if not reachable:
+                    log('couldnt go to spawn location')
                     yield from execution.delay_ticks(POLL_TICKS)
                     return
         else:
