@@ -101,9 +101,9 @@ TEST_CASE("The standard library is embedded", "[Stdlib]")
 
 namespace
 {
-    void RunPlainSpec(const std::filesystem::path& file)
+    void RunPlainSpec(const std::filesystem::path& file, std::chrono::milliseconds timeout = 1000ms)
     {
-        auto fixture = StdlibFixture{};
+        auto fixture = StdlibFixture{TEST_FOLDER, timeout};
         REQUIRE_NOTHROW(fixture.vm.RunFile(file));
 
         const auto tests = fixture.GetTests();
