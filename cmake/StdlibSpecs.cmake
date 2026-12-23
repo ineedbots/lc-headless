@@ -35,6 +35,10 @@ foreach(group IN ITEMS plain ported quests slow)
             "TEST_CASE(\"Python spec: ${relative}\", \"${tags}\")\n{\n    ${runner}(\"${relative}\"")
         if(NOT group STREQUAL "plain")
             string(APPEND STDLIB_SPEC_CASES ", ${timeout}")
+        elseif(relative STREQUAL "test_quest_engine_edge_workflows.py")
+            # The first engine fixture imports the full quest registry. Windows
+            # Debug builds exceed the ordinary one-second call budget here.
+            string(APPEND STDLIB_SPEC_CASES ", 10s")
         endif()
         string(APPEND STDLIB_SPEC_CASES ");\n}\n\n")
     endforeach()

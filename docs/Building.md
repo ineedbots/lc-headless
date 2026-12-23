@@ -103,6 +103,11 @@ the loaded module's registered names with the explicit scenario table, rejecting
 missing, extra or duplicate entries when those files change. CTest can schedule files independently
 and reports the file in failures and timing output.
 
+Plain specs use a one-second watchdog per call, except
+`test_quest_engine_edge_workflows.py`, which uses ten seconds because its first
+fixture imports the full quest registry in Windows Debug builds. Production
+script watchdog settings are unchanged.
+
 ```powershell
 ctest --preset windows-debug -R 'Python spec: rs2b0t/test_upstream_p9_catalogs' --output-on-failure
 & build/windows-msvc/Debug/Rs2004HeadlessTests 'Python spec: rs2b0t/test_upstream_p9_catalogs.py'
