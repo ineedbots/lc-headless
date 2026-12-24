@@ -94,5 +94,6 @@ class WoodcutCycle:
             if not working and tick - self.approach >= 8:
                 self.approach = tick
                 return 'chop'
-        elif tick >= self.due and now >= self.quiet_until:
+        # Active chopping confirms the server accepted the target outside local reach.
+        if (adjacent or working) and tick >= self.recovery and tick >= self.due and now >= self.quiet_until:
             return 'batch'
