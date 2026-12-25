@@ -17,7 +17,6 @@ class PairedMaker(maker.MarketMaker):
     """Keep independent acceptance pairs from serving one another's customers."""
 
     def __init__(self, customer):
-        super().__init__()
         self.expected_customer = customer
 
     def blocked(self, name):

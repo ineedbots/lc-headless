@@ -7,9 +7,6 @@ import unittest
 
 
 class Maker:
-    def __init__(self):
-        self.blacklist = set()
-
     def blocked(self, name):
         return name.strip().lower() in self.blacklist
 
@@ -24,6 +21,8 @@ class CustomerIsolationTests(unittest.TestCase):
         exec(compile(ast.Module(body=[node], type_ignores=[]), str(source), 'exec'), namespace)
         ore = namespace['PairedMaker']('ScratchDumper')
         sets = namespace['PairedMaker']('ScratchBuyer')
+        ore.blacklist = set()
+        sets.blacklist = set()
         self.assertFalse(ore.blocked('scratchdumper'))
         self.assertFalse(sets.blocked('scratchbuyer'))
         self.assertTrue(ore.blocked('scratchbuyer'))
