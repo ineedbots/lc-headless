@@ -39,11 +39,12 @@ class HardAcceptance(Acceptance):
 
     def loop(self):
         if self.prerequisite is None:
+            assert _core.step_time() - self.started < 600000, 'hard trail skill prerequisite deadline'
             yield from super().loop()
             return 600
-        assert _core.step_time() - self.started < 1100000, 'hard trail deadline'
         if not self.trail_started:
             self.trail_started = True
+            self.trail_started_at = _core.step_time()
             opened = yield from game_supply_port(self.log).bank()
             assert opened, 'post-training bank'
             ready = yield from bank.wait_ready()
@@ -71,6 +72,7 @@ class HardAcceptance(Acceptance):
             self.report({'completed_trails': child.clues_solved, 'prerequisite_level': skills.level('agility'),
                          'xp_gained': self.prerequisite['xp_gained'], 'prepared_prior_steps': 5})
             return 600
+        assert _core.step_time() - self.trail_started_at < 1800000, 'hard trail completion/restoration deadline'
         yield from self.activity.loop()
         return 600
 

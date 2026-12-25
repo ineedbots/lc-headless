@@ -12,7 +12,11 @@ python e2e/upstream_leveler/run.py run --run-dir build/e2e/p7-fresh --timeout-mi
 `run_hard.py` uses one account to continue from the earned Agility level through
 a prepared final hard step, guardian/reward and bank return. It seeds five prior
 trail steps and the completed access quests/tools explicitly; this is a resumed
-trail acceptance case, not six steps naturally generated and earned in one run. Each
+trail acceptance case, not six steps naturally generated and earned in one run.
+The skill prerequisite has a ten-minute budget; the subsequent trail and restoration
+have a separate thirty-minute budget. Completed restoration is checked before the
+deadline so the next controller poll cannot reject an already completed trail.
+Each
 preparation creates fresh scratch accounts and copies the scripts; changing the
 source requires a new preparation for final acceptance. A deliberately resumed
 run may preserve the earned skill and prepared trail: set the nested
