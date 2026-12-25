@@ -58,6 +58,7 @@ def in_the_open(snap, when_open):
 # Why: Each leg has different fixed-slot costs, so food limits are set per leg from the remaining inventory space.
 FOOD = Record({'jungle': 4, 'trials': 3, 'fight': 9})
 CHOP_KIT = [
+    Record({'item': Record({'id': LQ_ID.RUNE_AXE, 'name': LQ_ITEM.RUNE_AXE}), 'qty': 1}),
     Record({'item': Record({'id': LQ_ID.MACHETE, 'name': LQ_ITEM.MACHETE}), 'qty': 1}),
 ]
 MAP_KIT = [
@@ -74,8 +75,10 @@ TRIALS_KIT = [Record({'item': Record({'id': LQ_ID.ROPE, 'name': LQ_ITEM.ROPE}), 
 
 
 def from_shop(snap, kit):
-    """Bank first, then Jiminua's counter in Tai Bwo Wannai."""
-    return source_from(snap, kit, LQ_SHOP.JIMINUA, SHOP_GP.JIMINUA, LEG_BANK.karamja)
+    """Bank-only axes first, then Jiminua's actual stock in Tai Bwo Wannai."""
+    axes = [want for want in kit if want.item.id == LQ_ID.RUNE_AXE]
+    stocked = [want for want in kit if want.item.id != LQ_ID.RUNE_AXE]
+    return source_bank_only(snap, axes) or source_from(snap, stocked, LQ_SHOP.JIMINUA, SHOP_GP.JIMINUA, LEG_BANK.karamja)
 
 
 # Why: `jungle_tree` empties every filled bowl state, so leave the island before filling it.
@@ -584,9 +587,7 @@ def choose(snap):
             return (step('drop what the quest has finished with', ditch(finished)) if len(finished) > 0 else kit)
         # Why: the machete and the axe open the jungle band and every leg from the map onwards crosses it, so a death that drops them is a dead run unless they're replaced like food.
         # Why: stage 1 is left alone, since Radimus hands the first machete over for nothing.
-        chop = None
-        if stage >= LQ_STAGE.MAPPED_JUNGLE and stage < LQ_STAGE.RETURNED_TO_RADIMUS:
-            chop = source_bank_only(snap, BANK_ONLY_KIT) or from_shop(snap, CHOP_KIT)
+        chop = (from_shop(snap, CHOP_KIT) if stage >= LQ_STAGE.MAPPED_JUNGLE and stage < LQ_STAGE.RETURNED_TO_RADIMUS else None)
         if chop:
             return chop
         # Why: the roarer is the only way to summon Gujuo, wanted at the bowl, the recipe and the gilded totem, but the branch that trades for one only runs at stage 3.

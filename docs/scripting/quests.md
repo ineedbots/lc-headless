@@ -464,7 +464,7 @@ AIOQuester's `legends_reward` names the skill Radimus's sessions train, one of t
 
 The live runs added these departures from rs2b0t:
 
-- The wait after swinging the bull roarer counts ticks, eats, and kills what the noise set on the swinger, since a Jungle Savage killed a character standing through rs2b0t's wall-clock wait.
+- The wait after swinging the bull roarer counts ticks, eats, and uses Protect from Melee against attackers. Early jungle legs reserve two prayer flasks, and a failed fight ends the summon attempt. Protection is switched off before returning to Gujuo's blessing dialogue. Replacement rune axes come from the bank; Jiminua does not sell them.
 - A hat, shield or leg slot with nothing to wear no longer parks the quest, as a death can lose a piece nothing on the route sells. Only the body does.
 - Radimus's conversation is driven to its end rather than waited on, since it shut after the first session on every run and the wait sat out its whole budget. The engine's next attempt talks to him again.
 

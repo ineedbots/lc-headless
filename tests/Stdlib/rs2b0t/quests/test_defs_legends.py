@@ -676,6 +676,10 @@ def jungle_protection_supplies():
     step = decide(banked_axe)
     expect(step.kind).to_be('withdraw')
     expect(step.items[0]['id']).to_be(LQ_ID.RUNE_AXE)
+    initial_trip = banked_axe.with_fields({'stage': LQ_STAGE.STARTED})
+    step = decide(initial_trip)
+    expect(step.kind).to_be('withdraw')
+    expect(step.items[0]['id']).to_be(LQ_ID.RUNE_AXE)
 
 
 test('early Gujuo encounters reserve protection doses and missing axes are never bought from Jiminua', jungle_protection_supplies)
