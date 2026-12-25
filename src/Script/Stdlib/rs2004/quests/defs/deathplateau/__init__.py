@@ -14,6 +14,7 @@ from rs2004.messages import game_messages
 from rs2004.quests.data import quest_record
 from rs2004.quests.engine.types import QuestModule
 from rs2004.quests.defs.deathplateau.areas import ALE_PRICE, ALL_BALL_IDS, BALL_PICKUP, COIN_FLOAT, DEATH_ITEM, DENULTH_FINISH, DENULTH_START, DUNSTAN_SPIKES, EOHRIC_GUARD, EOHRIC_HAROLD_REFUSED, FALADOR_WEST_BANK, GAMBLE_STAKE_FLOAT, HAROLD_DUTY, PEDESTALS, SABA_PATH, TENZING_HELP, TENZING_SUPPLIES, TILE, TOSTIG_SHOP
+from rs2004.quests.defs.deathplateau.areas import BLURBERRY_GP, BLURBERRY_SHOP
 from rs2004.quests.defs.deathplateau.harold import close_dice_if_open, gamble_with_harold, give_ale_to_harold, inside_harold_room, reclaim_iou_from_harold, talk_in_harold_room
 from rs2004.quests.defs.deathplateau.journal import DEATH_PLATEAU_QUEST, DP_FLAG, DP_STAGE, normalize_journal, parse_death_plateau_journal, read_death_plateau_progress
 from rs2004.quests.defs.deathplateau.nav import on_secret_path, talk_at, walk_secret_path, walk_to
@@ -642,9 +643,16 @@ def decide(snap):
             if space:
                 return space
             banked = ([drink for drink in drinks if banked_id(snap, drink.id) > 0] or [None])[0]
-            if banked and not inside_harold_room(snap.tile):
+            if banked:
                 return withdraw([{'id': banked.id, 'name': banked.name, 'qty': 1}])
-            return custom('gamble with Harold for the IOU', gamble_with_harold)
+            if not snap.bank_known:
+                return scan_bank()
+            coins = source_coins(snap, BLURBERRY_GP + 1)
+            if coins:
+                return coins
+            # The cocktail makes every settled roll a win; sober losses can grow Harold's purse indefinitely.
+            return Record({'kind': 'buy', 'item': DEATH_ITEM.PREMADE_BLURBERRY_SPECIAL.name,
+                           'qty': 1, 'shop': BLURBERRY_SHOP, 'est_gp': BLURBERRY_GP})
         if stage == DP_STAGE.GIVEN_IOU:
             if held_id(snap, DEATH_ITEM.IOU.id) == 0 and held_id(snap, DEATH_ITEM.COMBINATION.id) == 0:
                 return custom('reclaim IOU from Harold', reclaim_iou_from_harold)
