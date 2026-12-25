@@ -16,8 +16,7 @@ trail acceptance case, not six steps naturally generated and earned in one run.
 The skill prerequisite has a ten-minute budget; the subsequent trail and restoration
 have a separate thirty-minute budget. Completed restoration is checked before the
 deadline so the next controller poll cannot reject an already completed trail.
-Each
-preparation creates fresh scratch accounts and copies the scripts; changing the
+Each preparation creates fresh scratch accounts and copies the scripts; changing the
 source requires a new preparation for final acceptance. A deliberately resumed
 run may preserve the earned skill and prepared trail: set the nested
 `UpstreamLeveler.resume` and `prior_xp_gain` settings in its scratch account, copy
