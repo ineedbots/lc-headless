@@ -64,6 +64,22 @@ def guild_entry():
 test('the guild gate uses guard dialogue before the quest and either gate leaf afterwards', guild_entry)
 
 
+def gate_started_dialogue():
+    scene = Scene(LQ_TILE.GUARD)
+    scene.status = 'not_started'
+    def open_gate(op):
+        scene.chat.pages = ['continue']
+        return True
+    scene.loc('Gate', ['Open'], id=LQ_LOC_ID.GUILD_GATE_L, tile=LQ_TILE.GUARD, effect=open_gate)
+    reach = spy_on(guild.reach, 'npc_dialog', impl=answer('unreachable'))
+    spy_on(guild, 'drive_until', impl=answer(True))
+    expect(run_wait(guild.enter_guild(scene.log))).to_be(True)
+    expect(len(reach.calls)).to_be(0)
+
+
+test('a gate-started guard conversation is not cancelled by an unreachable Talk-to click', gate_started_dialogue)
+
+
 def guild_errands():
     for fn, product in [[guild.start_quest, LQ_ID.MAP], [guild.replace_map, LQ_ID.MAP],
                         [guild.hand_in_totem, None]]:
