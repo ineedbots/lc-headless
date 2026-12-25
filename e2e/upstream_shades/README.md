@@ -52,3 +52,8 @@ snapshot after depositing/reloading, allowing the earlier remains to be split
 between backpack and bank.
 Record changed scratch-script hashes and all interrupted segments; a resumed
 expedition is not an uninterrupted acceptance run.
+
+A controller that stops before the checkpoint emits a failed result with its
+reason and requests account logout. Stop diagnostics run synchronously. The
+real-cache minigame spec checks all twenty key/chest coordinates against placed
+cache locations, including the silver-black chest in area 3.
