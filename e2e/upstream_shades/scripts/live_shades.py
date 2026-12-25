@@ -3,6 +3,7 @@ import json
 import _core
 from bots.shades_of_mortton.bot import ShadesOfMortton
 from rs2004.settings import SettingsBag
+from rs2004.catalogs.tasks import sustain
 from seed_helpers import send
 
 
@@ -58,7 +59,8 @@ class Acceptance(ShadesOfMortton):
                      'kills': self._minigame.stats.kills}))
             stop_account()
 
-        yield from super().on_stop(reason)
+        # Stop hooks are synchronous. The acceptance case logs out above; release its sustain hook here.
+        sustain.set(None)
 
 
 BOT = define_bot(name='UpstreamShades', create=Acceptance)
