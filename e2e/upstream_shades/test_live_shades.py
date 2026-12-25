@@ -11,7 +11,8 @@ class StopHookTests(unittest.TestCase):
         source = ast.parse((Path(__file__).parent / 'scripts/live_shades.py').read_text(encoding='utf-8'))
         acceptance = next(node for node in source.body if isinstance(node, ast.ClassDef) and node.name == 'Acceptance')
         hook = next(node for node in acceptance.body if isinstance(node, ast.FunctionDef) and node.name == 'on_stop')
-        module = ast.Module(body=[hook], type_ignores=[])
+        request = next(node for node in acceptance.body if isinstance(node, ast.FunctionDef) and node.name == 'request_finish')
+        module = ast.Module(body=[hook, request], type_ignores=[])
         self.events = []
         scope = {'json': json, 'game': SimpleNamespace(my_name=lambda: 'Scratch'),
                  'stop_account': lambda: self.events.append('logout'),
@@ -21,7 +22,15 @@ class StopHookTests(unittest.TestCase):
         self.bot = SimpleNamespace(result_emitted=False, case='pr', status='Preparing', activity='prepare',
                                    cycles=0, burns=0, chests=0,
                                    _minigame=SimpleNamespace(stats=SimpleNamespace(kills=0)), log=self.logs.append)
+        self.bot.on_stop = lambda reason: scope['on_stop'](self.bot, reason)
+        self.request_finish = scope['request_finish']
         return scope['on_stop']
+
+    def test_finish_requests_logout_before_the_host_stops_the_script(self):
+        self.hook()
+        self.assertIsNone(self.request_finish(self.bot, 'chest route failed'))
+        self.assertEqual(self.events, ['logout', ('sustain', None)])
+        self.assertEqual(json.loads(self.logs[0].split('E2E_RESULT ', 1)[1])['reason'], 'chest route failed')
 
     def test_failed_controller_reports_and_logs_out_synchronously_once(self):
         hook = self.hook()

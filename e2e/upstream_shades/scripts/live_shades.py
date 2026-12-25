@@ -50,6 +50,10 @@ class Acceptance(ShadesOfMortton):
             stop_account()
         return 600
 
+    def request_finish(self, reason):
+        # Request logout while the host is still processing loop(), before its stop decision is taken.
+        self.on_stop(reason)
+
     def on_stop(self, reason=None):
         if not self.result_emitted:
             self.result_emitted = True
