@@ -29,3 +29,37 @@ def _fn1():
 
 
 describe('shop presets', _fn1)
+
+
+import bots.shop_buyout as buyout
+
+
+def empty_stock_attempts():
+    bot = Fake(rec=None, chosen=set(['feather']), session_spent=0, session_haul={}, budget_left=lambda: 100)
+    task = buyout.BuyoutPass(bot)
+    calls = []
+    held = {'Coins': 100, 'Feather': 0}
+    row = Fake(name='Feather', count=0, interact=lambda op: calls.append(op) or True)
+    other = Fake(name='Bucket', count=0, interact=lambda op: calls.append('wrong item') or True)
+    spy_on(shop, 'is_open', returns=True)
+    spy_on(shop, 'stock', returns=[row, other])
+    spy_on(inventory, 'count', impl=lambda name: held.get(name, 0))
+    for tick in range(3):
+        task.settle_retry()
+        task.retry_empty_stock()
+    expect(calls).to_equal(['Buy 1', 'Buy 1', 'Buy 1'])
+    expect(bot.session_spent).to_be(0)
+    held['Coins'] = 96
+    held['Feather'] = 1
+    task.settle_retry()
+    task.settle_retry()
+    expect(bot.session_spent).to_be(4)
+    expect(bot.session_haul).to_equal({'feather': 1})
+    held['Coins'] = 0
+    task.retry_empty_stock()
+    expect(len(calls)).to_be(3)
+    expect(buyout.ShopBuyout.loop_cadence).to_equal({'kind': 'server_tick', 'ticks': 1})
+    expect('recheck_seconds' in buyout.SETTINGS).to_be(False)
+
+
+test('empty stock sends a buy each tick and accounts for a purchase once', empty_stock_attempts)

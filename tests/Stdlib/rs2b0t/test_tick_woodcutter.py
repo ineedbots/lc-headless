@@ -190,3 +190,29 @@ def gathering_cycle():
 
 
 test('gathering batches knife, Make-1, close and chop and keeps one carrier while dropping', gathering_cycle)
+
+
+def outside_reach_chopping():
+    c = WoodcutCycle()
+    expect(step(c, 0, adjacent=False)).to_be('chop')
+    expect(step(c, 1, adjacent=False, anim=867)).to_be('batch')
+    c.dispatched(1, 600, 0)
+    for tick in range(2, 8):
+        action = step(c, tick, adjacent=False, anim=867)
+        if tick in [4, 7]:
+            expect(action).to_be('batch')
+            c.dispatched(tick, tick * 600, 0)
+        else:
+            expect(action).to_be(None)
+    expect(c.gaps).to_equal([3, 3])
+
+
+def outside_reach_approach():
+    c = WoodcutCycle()
+    actions = [step(c, tick, adjacent=False) for tick in range(20)]
+    expect('batch' in actions).to_be(False)
+    expect(actions.count('chop')).to_be(3)
+
+
+test('active chopping outside local reach repeats batches every three ticks', outside_reach_chopping)
+test('approaching outside local reach does not start fletching', outside_reach_approach)

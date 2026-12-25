@@ -1,10 +1,11 @@
 # Parks at one shop and buys it out again and again on a total gp budget, banking between passes: rs2b0t's
 # ShopBuyout (MIT, see thirdparty/rs2b0t). It plans each pass with the engine's own price curve, the dearest
-# items first, and waits for the stock to come back when it's drained.
+# items first, and keeps attempting purchases every tick when stock is drained.
 
 import time
 
 from rs2004.catalogs import ContinueDialog, Record, buyout_plan, shop_db
+from rs2004.catalogs.shops import unit_price
 from rs2004.quests.exec.primitives import talk_through
 
 
@@ -76,13 +77,11 @@ SETTINGS = {
     'stop_floor_gp': SettingDef('number', 5000, 'Stop below bank gp', min=0),
     'buy_items': SettingDef('string[]', [], 'Items to buy (empty = all stock)', options=preset_buyable_names(),
                             help='multi-select, valuable-first under the coin budget; leave empty to buy the shop out'),
-    'recheck_seconds': SettingDef('number', 60, 'Restock recheck (s)', min=5, max=600,
-                                  help='wait between buy passes once the stock is drained (elemental runes restock 1/30s, law/nature 1/3min)'),
 }
 
 
 class ShopBuyout(TaskBot):
-    loop_delay = 600
+    loop_cadence = {'kind': 'server_tick', 'ticks': 1}
 
     def on_start(self):
         yield from execution.delay_until(lambda: game.ingame() and game.tile() is not None, 0)
@@ -101,7 +100,6 @@ class ShopBuyout(TaskBot):
         self.bank_stand = preset.bank_stand
         self.booth_name = preset.booth_name or 'Bank booth'
         self.booth_op = preset.booth_op or 'Use-quickly'
-        self.recheck_ms = self.settings.num('recheck_seconds', 60) * 1000
         self.rec = shop_record_of(self.keeper)
         if self.rec is None:
             self.log(f"[buyout] '{self.keeper}' isn't a known shopkeeper — will buy ALL stock in shop order (no price model)")
@@ -134,6 +132,7 @@ class BankTrip(Task):
     def execute(self):
         bot = self.bot
         bot.set_status('banking')
+        yield from shop.close()
         arrived = yield from traversal.walk_resilient(bot.bank_stand, radius=2, attempts=4, timeout_ms=60000, log=lambda m: bot.log(f'  {m}'))
         if not arrived:
             bot.log('[buyout] walk to the bank stand failed — will retry')
@@ -183,6 +182,8 @@ class BuyoutPass(Task):
     def __init__(self, bot):
         super().__init__()
         self.bot = bot
+        self.retry_index = 0
+        self.pending_buy = None
 
     def validate(self):
         return self.bot.phase == 'buy'
@@ -210,11 +211,13 @@ class BuyoutPass(Task):
 
     def execute(self):
         bot = self.bot
+        self.settle_retry()
         bot.set_status(f'buying out {bot.keeper}')
-        arrived = yield from traversal.walk_resilient(bot.shop_stand, radius=2, attempts=4, timeout_ms=60000, log=lambda m: bot.log(f'  {m}'))
-        if not arrived:
-            bot.log('[buyout] walk to the shop failed — will retry')
-            return
+        if not shop.is_open():
+            arrived = yield from traversal.walk_resilient(bot.shop_stand, radius=2, attempts=4, timeout_ms=60000, log=lambda m: bot.log(f'  {m}'))
+            if not arrived:
+                bot.log('[buyout] walk to the shop failed — will retry')
+                return
 
         # Room for every planned purchase before the shop opens.
         if self.needs_bank_first():
@@ -246,7 +249,6 @@ class BuyoutPass(Task):
                 bot.log(f'[buyout] buy {want.obj} n=0 of {want.units} — stock gone or coins short')
             if bot.budget_left() == 0:
                 break
-        yield from shop.close()
 
         if bot.budget_left() == 0 or (bought_units > 0 and inventory.count('Coins') < 100):
             bot.phase = 'bank'
@@ -268,8 +270,47 @@ class BuyoutPass(Task):
             bot.log('[buyout] inventory full and nothing bought — banking to make space')
             bot.phase = 'bank'
             return
-        bot.set_status(f'waiting for restock ({round(bot.recheck_ms / 1000)}s)')
-        yield from execution.delay_until(lambda: event_signal.pending(), bot.recheck_ms)
+        self.retry_empty_stock()
+        bot.set_status('attempting purchase every tick')
+
+    def settle_retry(self):
+        pending = self.pending_buy
+        if pending is None:
+            return
+        bought = max(0, inventory.count(pending.name) - pending.held)
+        if bought > 0:
+            bot = self.bot
+            bot.session_haul[pending.obj] = bot.session_haul.get(pending.obj, 0) + bought
+            bot.session_spent += max(0, pending.coins - inventory.count('Coins'))
+        self.pending_buy = None
+
+    def retry_empty_stock(self):
+        bot = self.bot
+        coins = min(inventory.count('Coins'), bot.budget_left())
+        if coins <= 0 or not shop.is_open():
+            return
+        candidates = []
+        for row in shop.stock():
+            if not row.name or row.count != 0:
+                continue
+            if bot.chosen and row.name.lower() not in bot.chosen:
+                continue
+            defs = [] if bot.rec is None else [i for i in bot.rec.items if i.name.lower() == row.name.lower()]
+            if bot.rec is not None and not defs:
+                continue
+            if defs and unit_price(defs[0], bot.rec, 0) > coins:
+                continue
+            want = Record({'obj': defs[0].obj if defs else row.name.lower(), 'name': row.name, 'units': 1})
+            if not self.need_space_for(want):
+                candidates.append((row, want))
+        if not candidates:
+            return
+        row, want = candidates[self.retry_index % len(candidates)]
+        self.retry_index += 1
+        pending = Record({'obj': want.obj, 'name': row.name, 'held': inventory.count(row.name), 'coins': inventory.count('Coins')})
+        # No inventory change is expected for empty stock; reconcile on the next tick.
+        if row.interact('Buy 1'):
+            self.pending_buy = pending
 
     def plan(self, coins):
         """What to buy with the coins, each with obj, name and units."""
@@ -287,10 +328,6 @@ class BuyoutPass(Task):
                 stock_by_obj[obj] = row.count
         # A selection sticks even when it's out of stock, to wait for the restock; no selection buys everything.
         chosen = bot.chosen if len(bot.chosen) > 0 else set([i.name.lower() for i in bot.rec.items])
-        if len(bot.chosen) > 0:
-            available = [i for i in bot.rec.items if i.name.lower() in bot.chosen and stock_by_obj.get(i.obj, 0) > 0]
-            if len(available) == 0 and len(stock) > 0:
-                bot.log('[buyout] selected items out of stock — waiting for restock')
         return buyout_plan(bot.rec, stock_by_obj, coins, chosen)
 
 

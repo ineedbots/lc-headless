@@ -100,8 +100,10 @@ class MuleTrader(LoopingBot):
 
         # Everything else in, then loads of the configured items, noted.
         if inventory.used() > 0:
-            yield from bank.deposit_inventory()
-            yield from execution.delay_until(lambda: inventory.used() == 0, 4000)
+            keep_names = [target.name.lower() for target in self.targets if target.id is None]
+            keep_ids = [target.id for target in self.targets if target.id is not None]
+            keep_ids += [target.note_id for target in self.targets if target.note_id is not None]
+            yield from bank.deposit_all_matching(lambda name, id: name.lower() not in keep_names and id not in keep_ids)
         yield from bank.set_note_mode(True)
         yield from execution.delay_ticks(1)
 
@@ -144,16 +146,21 @@ class MuleTrader(LoopingBot):
                 return
 
         if trade.on_offer_screen():
+            i = 0
             for target in self.targets:
                 if target.held():
                     if target.id is None:
                         trade.offer_all(target.name)
                     else:
                         trade.offer_all(target.name, target.matches)
-                    yield from execution.delay_ticks(1)
+                    i += 1
+                    if i >= 5:
+                        i = 0
+                        yield from execution.delay_ticks(1)
             trade.accept()
             yield from execution.delay_until(lambda: trade.on_confirm_screen(), 3000)
 
+        yield from execution.delay_ticks(1)
         if trade.on_confirm_screen():
             before = self.trades
             trade.accept()

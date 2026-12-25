@@ -671,7 +671,17 @@ Catches are dropped even when banking is enabled. Bank trips replenish rod, feat
 log. Missing kit falls back to the knife/axe ground spawns and chopping a log, including with `bank=false`.
 Other unshipped tick-manipulation profiles remain Off. Live throughput remains unmeasured.
 
+### ShopBuyout
+
+`bots/shop_buyout.py` keeps the shop open after stock is drained and sends a
+Buy 1 attempt on each server tick, cycling through selected empty items when
+several are eligible. Successful purchases still count toward the session budget.
+The shop closes for banking; the former `recheck_seconds` setting is removed.
+
 ### TickWoodcutter
+
+Active chopping allows three-tick batches even when the tree fails the local
+reach check. Approaching a tree alone does not start those batches.
 
 The ordinary Woodcutter also supports `tick_manip="3-tick knife and log"`.
 It obtains a carrier at camp when needed and preserves one usable carrier during
