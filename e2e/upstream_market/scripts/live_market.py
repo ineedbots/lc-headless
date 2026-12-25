@@ -13,6 +13,17 @@ from bots import jive_market_dumper as dumper
 IDS = [440, 436, 438, 453, 447, 449, 451]
 
 
+class PairedMaker(maker.MarketMaker):
+    """Keep independent acceptance pairs from serving one another's customers."""
+
+    def __init__(self, customer):
+        super().__init__()
+        self.expected_customer = customer
+
+    def blocked(self, name):
+        return not maker.same_name(name, self.expected_customer) or super().blocked(name)
+
+
 class Acceptance(LoopingBot):
     def on_start(self):
         self.case = self.settings.str('case', 'mk')
@@ -25,7 +36,10 @@ class Acceptance(LoopingBot):
         if self.case in ['mk', 'sm']:
             ids = IDS if self.case == 'mk' else [1163, 1127, 1079, 1093]
             PriceBooks.save([make_book('P6', 0, 1000, [make_row(id, 10, 100, buy=10, sell=11) for id in ids])])
-            yield from self.activity.start(maker.BOT, {'price_book': 'P6', 'coin_float': 1000 if self.case == 'mk' else 200, 'advertise_seconds': 0})
+            customer = self.settings.str('customer', '')
+            assert customer, 'generated maker customer'
+            paired = define_bot(name='MarketMaker', create=lambda: PairedMaker(customer), settings_schema=maker.SETTINGS)
+            yield from self.activity.start(paired, {'price_book': 'P6', 'coin_float': 1000 if self.case == 'mk' else 200, 'advertise_seconds': 0})
         elif self.case == 'dp':
             yield from execution.delay_ticks(30)
             yield from self.activity.start(dumper.BOT, {'maker': self.settings.str('maker', ''), 'bank': 'Seers'})
@@ -124,4 +138,5 @@ class Acceptance(LoopingBot):
 
 
 BOT = define_bot(name='UpstreamMarket', create=Acceptance, settings_schema={
-    'case': SettingDef('string', 'mk', 'Case'), 'maker': SettingDef('string', '', 'Maker')})
+    'case': SettingDef('string', 'mk', 'Case'), 'maker': SettingDef('string', '', 'Maker'),
+    'customer': SettingDef('string', '', 'Generated customer')})

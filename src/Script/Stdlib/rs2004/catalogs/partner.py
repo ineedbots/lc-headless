@@ -323,9 +323,19 @@ def _open_trade(partner, log):
     next_request_at = 0
     waited_for = False
     while True:
-        action = decide_open_trade(trade.active(), _partner_near(partner), _core.step_time(), deadline, next_request_at)
-        if action == 'done':
-            return True
+        if trade.active():
+            who = trade.partner()
+            if who is not None and names_match(who, partner):
+                return True
+            if who is not None:
+                log(f"declining trade with '{who}'; waiting for '{partner}'")
+                yield from trade.decline()
+                next_request_at = 0
+            if _core.step_time() >= deadline:
+                return False
+            yield from execution.delay_ticks(1)
+            continue
+        action = decide_open_trade(False, _partner_near(partner), _core.step_time(), deadline, next_request_at)
         if action == 'give-up':
             log(f"trade with '{partner}' never opened within {round(MEET_MS / 1000)}s")
             return False
