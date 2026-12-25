@@ -464,7 +464,7 @@ class Scene:
         self._next_index += 1
         where = tile if tile is not None else self.at
 
-        def interact(op):
+        def interact(op, walk=True):
             return effect is None or effect(op) is not False
 
         def is_valid():

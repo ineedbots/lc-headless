@@ -189,6 +189,45 @@ def test_hostile_events_are_never_put_on_the_give_up_cooldown():
     assert 'evade:zombie' not in guardian.cooldown_until
 
 
+class BarrierRecoveryBot:
+    def __init__(self, scene):
+        self.scene = scene
+
+    def escape_random_event(self):
+        yield 'cross-barrier'
+        self.scene.alive = False
+        return True
+
+
+def test_hostile_escape_finishes_a_scripted_barrier_before_retrying_ordinary_movement():
+    import rs2004.random_events as events
+    from rs2004 import _runtime
+    from rs2004.traversal import traversal
+
+    scene = Scene()
+    def walk(self, tile, **kwargs):
+        assert not scene.alive
+        assert tile == HERE
+        yield 'return'
+        return True
+
+    saved = (events._core, events.npcs, events.game, events.local_tile,
+             type(traversal).walk_resilient, _runtime.bot)
+    try:
+        events._core, events.npcs, events.game = Core(), scene, Game()
+        events.local_tile = lambda: HERE
+        type(traversal).walk_resilient = walk
+        _runtime.bot = BarrierRecoveryBot(scene)
+        guardian = events._RandomEvents()
+        assert list(guardian._evade('zombie', lambda message: None)) == ['cross-barrier', 'return']
+    except Exception as error:
+        (events._core, events.npcs, events.game, events.local_tile,
+         type(traversal).walk_resilient, _runtime.bot) = saved
+        raise error
+    (events._core, events.npcs, events.game, events.local_tile,
+     type(traversal).walk_resilient, _runtime.bot) = saved
+
+
 def test_an_ent_is_a_hijack_only_when_it_is_the_tree_being_chopped():
     assert is_ent_hijack(444, 12, 1, ('npc', 12), True)
     assert not is_ent_hijack(444, 12, 1, ('npc', 13), True)

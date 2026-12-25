@@ -75,7 +75,7 @@ def chop_through_band(dz, done, log):
             yield from execution.delay_ticks(6)
             continue
         before = game.tile()
-        if not (plant.interact('Chop-down')):
+        if not (plant.interact('Chop-down', False)):
             continue
         yield from execution.delay_until(lambda: done() or moved_off(before), 20000)
     yield from drop_logs()

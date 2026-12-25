@@ -79,6 +79,15 @@ class EatFood(Task):
 
 
 class AIOQuester(TaskBot):
+    def escape_random_event(self):
+        from rs2004.quests.defs.legends.areas import in_jungle_band
+        from rs2004.quests.defs.legends.jungle import chop_through_band, through_north
+        if not in_jungle_band(game.tile()):
+            return False
+        self.log('random event: cutting back out of the Kharazi barrier before fleeing')
+        escaped = yield from chop_through_band(1, through_north, self.log)
+        return escaped
+
     partnership_paused = False
     preparation = None
     preparation_unsubscribe = None
