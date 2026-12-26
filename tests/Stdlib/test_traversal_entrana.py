@@ -31,7 +31,7 @@ def test_entrana_route_state_tracks_carried_worn_and_removed_gear():
 
 def test_virtual_withdrawal_cannot_plan_an_entrana_crossing_with_a_weapon():
     state = {'items': {'Body rune': 1}, 'worn': {}, 'entrana_restricted_gear': False}
-    virtual = routes.virtualize_with_items(state, {'Bronze axe': 1})
+    virtual = routes.virtualize_with_items(state, {'Bronze sword': 1})
     assert virtual['can_slash_web']
     assert virtual['entrana_restricted_gear']
     assert not routes.meets_requires({'forbidEntranaRestricted': True}, virtual)[0]
