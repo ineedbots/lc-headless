@@ -17,6 +17,9 @@ cure is initially unset. No server-wide speed command is sent.
 
 Prepared serum is applied directly to afflicted Razmire; the preliminary
 conversation checks existing permanent access only when no serum is available.
+If another player leaves Razmire looking cured, a trade may still open afflicted
+dialogue for this character. The shop opener dismisses it, rechecks cure access
+and retries once; it still requires the actual shop interface as success.
 
 The wrapper runs the real controller. It must make its own serum/oil, hunt,
 cremate, collect an earned surplus key and open a silver chest. After a completed
