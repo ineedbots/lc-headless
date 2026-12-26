@@ -390,7 +390,7 @@ class AIOQuester(TaskBot):
                            'queued': id in self.picked and quests.status(quest_record(id).name) != 'complete'}
         snapshot = {'name': game.my_name() or '', 'world': str(game.world()), 'gang': gang, 'quests': entries, 'active_quest': self.running_id, 'available': game.ingame() and skills.effective('hitpoints') > 0 and not self.died and not self.skip_requested and not self.restart_requested and not self.partnership_paused, 'trade_active': trade.active()}
         at = game.tile()
-        snapshot['activity_key'] = json.dumps([self.running_id, progress[self.running_id].stage if self.running_id in progress else None,
+        snapshot['activity_key'] = json.dumps([self.running_id, progress[self.running_id].stage if self.running_id is not None and self.running_id in progress else None,
             [at.x, at.z, at.level] if at is not None else None, [[item.id, item.count] for item in inventory.items()],
             sum([_core.get_experience(index) for index in SKILL_NAMES]), _core.last_progress()])
         message = coordinator.update(snapshot, now)
