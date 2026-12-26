@@ -24,6 +24,9 @@ no summons, target flags, trap solutions, quest items or bomb components are see
 The route to the unicorn tunnel follows the cage, mud dig, ledge, both thieving
 locks and pipe explicitly. Crossing selection uses the full collision map so a
 failed ledge roll can recover even when the next stand is outside the loaded scene.
+Underground Pass restores melee equipment before hunting disciples, including
+after a re-entry bridge shot. Its robe-only equipment exception starts when
+both robes are available or the character has entered Iban's temple.
 
 ## Prepare and run
 

@@ -93,7 +93,9 @@ class Temple:
         if not (_w9):
             return False
         afflicted = npcs.query().name(SM_NPC.RAZMIRE_AFFLICTED).within(12).nearest()
-        if afflicted:
+        # The talk only discovers an existing permanent cure. Ready serum can cure him directly.
+        serum_ready = serum_vial_id() is not None or perm_serum_vial_id() is not None
+        if afflicted and not serum_ready:
             op = ([op for op in afflicted.actions() if ('talk' in op.lower())] or [None])[0]
             if not op or not (afflicted.interact(op)):
                 return False

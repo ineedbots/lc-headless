@@ -463,6 +463,14 @@ class _RandomEvents:
                 if flee is not None:
                     yield from direct_navigator.walk_to(flee, 1, 6000, True)
                 elif candidates:
+                    from rs2004 import _runtime
+                    recover = getattr(_runtime.bot, 'escape_random_event', None)
+                    if recover is not None:
+                        escaped = yield from recover()
+                        if escaped:
+                            # Return to the safe exit afterwards, rather than the blocked crossing tile.
+                            here = local_tile() or here
+                            continue
                     # Local reachability cannot open the chicken pen's gate.
                     flee = candidates[route_attempt % len(candidates)]
                     route_attempt += 1

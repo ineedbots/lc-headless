@@ -255,7 +255,7 @@ The phase-17c modules are registered too:
 
 | Module in `rs2004.quests.defs` | Record id | Behaviour |
 |---|---|---|
-| `deathplateau` | `death` | Asks Eohric and Harold about the night guard, buys Harold the ale and offers an available cocktail, bets past his purse at dice until he writes the IOU, reads the combination and places the five stone balls; then Saba, Tenzing, Dunstan's spiked boots and Denulth's certificate, Tenzing's supplies, and the secret path scouted off the thrower trolls' approach |
+| `deathplateau` | `death` | Asks Eohric and Harold about the night guard, buys Harold the ale and obtains a Blurberry special, bets past his purse at dice until he writes the IOU, reads the combination and places the five stone balls; then Saba, Tenzing, Dunstan's spiked boots and Denulth's certificate, Tenzing's supplies, and the secret path scouted off the thrower trolls' approach |
 | `trollstronghold` | `troll` | Needs Death Plateau complete. Wears the climbing boots and the loadout, fights Dad to his forfeit and a Troll General for the prison key under Protect from Melee, steals the cell keys (Thieving 30) or kills the woken guards, and frees Mad Eadgar before Godric |
 | `eadgar` | `eadgar` | Needs Troll Stronghold and Mad Eadgar freed, and frees him first when the journal says he isn't. Catches the drunk parrot, hides it under the prison rack, gathers the scarecrow (logs, chickens, grain and a robe), brews the troll potion from a banked ranarr weed, fetches the fake man and the storeroom key and takes the goutweed; every Trollheim leg holds Protect from Missiles against the throwers |
 | `plaguecity` | `elena` | Digs into the sewer from Edmond's garden after four pours, pulls the grill with the rope, follows Jethick, the Rehnisons and Milli, gets the clerk's audience with Bravek, makes his hangover cure and frees Elena with the warrant |
@@ -413,10 +413,11 @@ Banked certificates, secret maps and boots are recovered before requesting repla
 food delivery counts use unnoted item IDs. Boots and coloured balls alone do not prove
 that their associated quest conversations or combination-reading step are complete.
 
-If Harold's gamble dialogue stalls, Death Plateau closes it and retries the conversation up to twice before failing the step. These retries keep Harold's confirmed drink state and do not require another cocktail. A missed bet prompt logs the visible dialogue for diagnosis. A carried cocktail is offered, and a banked one
-can be withdrawn before entering Harold's room; an absent cocktail does not trigger
-a shopping trip. With a known empty coin bank, gambling uses the available stake
-rather than waiting for the preferred float. A served ale must reduce its carried
+If Harold's gamble dialogue stalls, Death Plateau closes it and retries the conversation up to twice before failing the step. These retries keep Harold's confirmed drink state and do not require another cocktail. A missed bet prompt logs the visible dialogue for diagnosis. A carried cocktail is offered, a banked one
+is withdrawn, and otherwise a premade Blurberry special is bought from the Grand
+Tree's Barman. This makes settled rolls wins instead of repeatedly funding Harold
+through sober losses. The shopping budget reserves coins for the first stake.
+A served ale must reduce its carried
 count and expose the gamble menu. Round verdicts come from settled coins or an IOU
 after the queued dialogue, rather than the dice panel's text.
 The stone mechanism requires consumed balls at the exact pedestal coordinates and
@@ -463,7 +464,7 @@ AIOQuester's `legends_reward` names the skill Radimus's sessions train, one of t
 
 The live runs added these departures from rs2b0t:
 
-- The wait after swinging the bull roarer counts ticks, eats, and kills what the noise set on the swinger, since a Jungle Savage killed a character standing through rs2b0t's wall-clock wait.
+- The wait after swinging the bull roarer counts ticks, eats, and uses Protect from Melee against attackers. Early jungle legs reserve eight prayer doses, and a failed fight ends the summon attempt. Protection is switched off before returning to Gujuo's blessing dialogue. Replacement rune axes come from the bank; Jiminua does not sell them.
 - A hat, shield or leg slot with nothing to wear no longer parks the quest, as a death can lose a piece nothing on the route sells. Only the body does.
 - Radimus's conversation is driven to its end rather than waited on, since it shut after the first session on every run and the wait sat out its whole budget. The engine's next attempt talks to him again.
 
@@ -515,6 +516,9 @@ partial ship repair or later replacement. The delegated bot restores the previou
 policy on stop. AccountLeveler forwards its Wilderness setting to this option.
 Witch's House checks for a usable fire staff before buying Fire Strike runes, and preserves
 fire staves while preparing inventory.
+Revision 289 shares its journal page before and after finding the magnet. A held
+magnet is taken to the mouse; only the mouse's explicit wrong-magnet refusal causes
+it to be discarded and replaced. The garden journal establishes the unlocked-door stage.
 
 ## Recovery and preparation invariants
 

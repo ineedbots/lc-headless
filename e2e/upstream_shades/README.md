@@ -15,6 +15,12 @@ prayer potions and one silver-brown access key. It seeds no spare chest keys,
 remains, sacred oil, pyre logs, serum or chest rewards. The permanent Razmire
 cure is initially unset. No server-wide speed command is sent.
 
+Prepared serum is applied directly to afflicted Razmire; the preliminary
+conversation checks existing permanent access only when no serum is available.
+If another player leaves Razmire looking cured, a trade may still open afflicted
+dialogue for this character. The shop opener dismisses it, rechecks cure access
+and retries once; it still requires the actual shop interface as success.
+
 The wrapper runs the real controller. It must make its own serum/oil, hunt,
 cremate, collect an earned surplus key and open a silver chest. After a completed
 expedition cycle it requests a bank/restocking checkpoint through the real
@@ -52,3 +58,8 @@ snapshot after depositing/reloading, allowing the earlier remains to be split
 between backpack and bank.
 Record changed scratch-script hashes and all interrupted segments; a resumed
 expedition is not an uninterrupted acceptance run.
+
+A controller that stops before the checkpoint emits a failed result with its
+reason and requests account logout. Stop diagnostics run synchronously. The
+real-cache minigame spec checks all twenty key/chest coordinates against placed
+cache locations, including the silver-black chest in area 3.

@@ -12,6 +12,28 @@ def returning(value):
     return FakeModule(loop=lambda: value)
 
 
+def test_module_hostile_escape_forwards_waits_and_preserves_the_recovery_result():
+    results = []
+
+    def recovery():
+        yield 17
+        return True
+
+    def refused():
+        return False
+        yield
+
+    def drive(module):
+        result = yield from _runtime._ModuleBot(module).escape_random_event()
+        results.append(result)
+
+    assert list(drive(FakeModule(escape_random_event=recovery))) == [17]
+    assert list(drive(FakeModule())) == []
+    assert list(drive(FakeModule(escape_random_event='not callable'))) == []
+    assert list(drive(FakeModule(escape_random_event=refused))) == []
+    assert results == [True, False, False, False]
+
+
 def test_loop_returns_are_read_as_rs2b0t_reads_them():
     load(returning(None))
     assert _runtime.step() == ('ticks', 1)

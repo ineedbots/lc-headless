@@ -127,15 +127,19 @@ def _fn1():
         expect(parked).to_equal([])
     test('every combination of the four elements has a next step', _fn3)
 
-    # Why: a complete doll means the robes and the temple, and the gear step has to stand down over that
-    # stretch or it re-wears the armour the doors refuse, every tick, forever.
+    # With both robes ready, gear restoration must stand down or it re-wears
+    # the armour the temple doors refuse every tick.
     def _fn4():
         for stage in [UP_STAGE.FOUND_DOLL, UP_STAGE.CONFRONTED_IBAN]:
             for name in REACHABLE[stage]:
-                step = decide(snapshot(stage, [UP_FLAG.STARTED] + list(DOLL_FLAGS) + [UP_FLAG.DOLL_COMPLETE], WHERE.get(name)))
+                snap = snapshot(stage, [UP_FLAG.STARTED] + list(DOLL_FLAGS) + [UP_FLAG.DOLL_COMPLETE], WHERE.get(name))
+                snap.inv_ids[UP_ITEM.ZAM_TOP.id] = 1
+                snap.inv_ids[UP_ITEM.ZAM_BOTTOM.id] = 1
+                snap.inv['rune chainbody'] = 1
+                step = decide(snap)
                 _v5 = (step).name
                 expect((_v5 if _v5 is not None else '').startswith('wear ')).to_be(False)
-    test('a complete doll never asks for armour back until Iban is dead', _fn4)
+    test('a complete doll with both robes never asks for armour back until Iban is dead', _fn4)
 
 
 describe('Underground Pass resumability', _fn1)

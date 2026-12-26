@@ -75,7 +75,7 @@ def chop_through_band(dz, done, log):
             yield from execution.delay_ticks(6)
             continue
         before = game.tile()
-        if not (plant.interact('Chop-down')):
+        if not (plant.interact('Chop-down', False)):
             continue
         yield from execution.delay_until(lambda: done() or moved_off(before), 20000)
     yield from drop_logs()
@@ -248,22 +248,26 @@ def roarer_enemy():
 
 
 def see_off_enemy(log):
-    """Kill whatever the noise set on us, without the prayer the blessing rolls against."""
+    """Protect against the noise's attackers; fight switches protection off before returning to Gujuo."""
     enemy = roarer_enemy()
     if enemy is None:
-        return
+        return True
     log(f'{enemy.name} answered the bull roarer')
-    yield from fight(Record({'npc': enemy.name, 'done': lambda: roarer_enemy() is None, 'ms': ROARER_FIGHT_MS, 'pray': False}), log)
+    won = yield from fight(Record({'npc': enemy.name, 'done': lambda: roarer_enemy() is None, 'ms': ROARER_FIGHT_MS}), log)
+    return won
 
 
 def wait_for_gujuo(log):
     """The wait after a swing, in ticks, since an attacker hits by the tick whatever the clock says."""
     for i in range(SWING_WAIT_TICKS):
         if find_gujuo():
-            return
-        yield from see_off_enemy(log)
+            return True
+        safe = yield from see_off_enemy(log)
+        if not safe:
+            return False
         yield from sustain.run()
         yield from execution.delay_ticks(1)
+    return True
 
 
 # Why: every Gujuo conversation ends in `npc_del`, so he's re-summoned for each one.
@@ -288,7 +292,9 @@ def summon_gujuo(log):
             log('no bull roarer in the pack')
             return False
         if roarer.interact('Swing'):
-            yield from wait_for_gujuo(log)
+            safe = yield from wait_for_gujuo(log)
+            if not safe:
+                return False
         yield from execution.delay_ticks(4)
     log('twelve swings and no native answered')
     return False

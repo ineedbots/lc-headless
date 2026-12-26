@@ -3,6 +3,7 @@
 #include "../Support/LogCapture.hpp"
 
 #include "Cache/CacheLoader.hpp"
+#include "Cache/CacheStore.hpp"
 #include "Cache/Type/GameCache_s.hpp"
 #include "Cache/Type/LocType_s.hpp"
 #include "Cache/MapSquare.hpp"
@@ -16,6 +17,7 @@
 #include "Game/State/Type/Interfaces_s.hpp"
 #include "Game/State/Type/Zone_s.hpp"
 #include "Game/Type/Tile_s.hpp"
+#include "Io/Packet.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -48,7 +50,14 @@ namespace
 TEST_CASE("The real cache gives the server's CRCs", "[RealCache]")
 {
     const auto& cache = RequireRealCache();
-    const auto expected = std::array<u32, GameCache_s::CRC_COUNT>{0x00000000, 0xde5b3345, 0x6026f8fe, 0x07550309, 0x9a13636e, 0xca2717bd, 0x368f1792, 0x1b1fb6b2, 0xa7129379};
+    auto store = CacheStore{RealCache::RequireDirectory(Revision_e::Rev289)};
+    const auto versionlist = store.Read(CacheStore::ARCHIVES, CacheLoader::VERSIONLIST_ARCHIVE);
+    REQUIRE(versionlist);
+
+    // Packing regenerates versionlist from the server's current map/model versions. Check the stored
+    // archive, as the server does, while retaining fixed references for the unchanged stock archives.
+    const auto versionlistCrc = std::bit_cast<u32>(Packet::GetCrc(*versionlist));
+    const auto expected = std::array<u32, GameCache_s::CRC_COUNT>{0x00000000, 0xde5b3345, 0x6026f8fe, 0x07550309, 0x9a13636e, versionlistCrc, 0x368f1792, 0x1b1fb6b2, 0xa7129379};
     for (auto i = std::size_t{0}; i < expected.size(); ++i)
     {
         CHECK(std::bit_cast<u32>(cache.crcs[i]) == expected[i]);

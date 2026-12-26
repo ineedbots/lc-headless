@@ -20,7 +20,9 @@ class LiveWoodcut(TickWoodcutter):
             self.sample = (now, xp)
         if self.sample is not None and not self.filled:
             elapsed = now - self.sample[0]
-            if elapsed >= (15000 if self.bank_mode else 180000):
+            # Harvests are random even with perfect batches. A longer fixed sample tests sustained
+            # throughput without letting a few failed rolls decide the 80,000 XP/hour benchmark.
+            if elapsed >= (15000 if self.bank_mode else 900000):
                 self.rate = int((xp - self.sample[1]) * 3600000 / elapsed)
                 assert 3 in self.cycle.gaps and self.rate > 0
                 if not self.bank_mode:

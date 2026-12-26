@@ -30,6 +30,7 @@ from rs2004.reach import close_op, is_open_barrier_leaf, is_openable_barrier, op
 from rs2004.routeplan import WEB_SLASH_KNIFE_NAME, WITHDRAW_COST, crossings, essence_session, explain_unreachable, gate_item_candidates, is_quest_lock_dialogue, is_quest_lock_text
 from rs2004.routeplan import missing_items_for_path, path_has_teleport, pick_choice, plan_bank_leg, post_quest_talk_for, records_have_slash_tool
 from rs2004.routeplan import is_content_knife_name, is_slash_weapon_name, is_slash_web_transport
+from rs2004.routeplan import names_have_entrana_restricted_gear
 from rs2004.routeplan import resolve_path_follow_config, special_crossing_for_transport, teleport_by_id, virtualize_with_items
 from rs2004.settings import settings_store
 from rs2004.tabs import quests
@@ -273,6 +274,7 @@ def world_state():
         'quests': statuses,
         'free_slots': inventory.free(),
         'can_slash_web': records_have_slash_tool(items, worn),
+        'entrana_restricted_gear': names_have_entrana_restricted_gear(list(items) + list(worn)),
     }
     # Unknown until a walk goes in through a wizard: then the planner takes the portal that leads back there.
     essence = essence_session.get_return_id()

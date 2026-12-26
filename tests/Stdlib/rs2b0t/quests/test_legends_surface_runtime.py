@@ -64,6 +64,22 @@ def guild_entry():
 test('the guild gate uses guard dialogue before the quest and either gate leaf afterwards', guild_entry)
 
 
+def gate_started_dialogue():
+    scene = Scene(LQ_TILE.GUARD)
+    scene.status = 'not_started'
+    def open_gate(op):
+        scene.chat.pages = ['continue']
+        return True
+    scene.loc('Gate', ['Open'], id=LQ_LOC_ID.GUILD_GATE_L, tile=LQ_TILE.GUARD, effect=open_gate)
+    reach = spy_on(guild.reach, 'npc_dialog', impl=answer('unreachable'))
+    spy_on(guild, 'drive_until', impl=answer(True))
+    expect(run_wait(guild.enter_guild(scene.log))).to_be(True)
+    expect(len(reach.calls)).to_be(0)
+
+
+test('a gate-started guard conversation is not cancelled by an unreachable Talk-to click', gate_started_dialogue)
+
+
 def guild_errands():
     for fn, product in [[guild.start_quest, LQ_ID.MAP], [guild.replace_map, LQ_ID.MAP],
                         [guild.hand_in_totem, None]]:
@@ -294,7 +310,9 @@ def gujuo():
     scene.npc('Jungle Wolf', ['Attack'], targets_me=True)
     fight = spy_on(jungle, 'fight', impl=answer(True))
     run_wait(jungle.see_off_enemy(scene.log))
-    expect(fight.calls[0][0].pray).to_be(False)
+    expect(fight.calls[0][0].pray).to_be_null()
+    fight.mock_implementation(answer(False))
+    expect(run_wait(jungle.wait_for_gujuo(scene.log))).to_be(False)
     summon = spy_on(jungle, 'summon_gujuo', impl=answer(False))
     expect(run_wait(jungle.talk_gujuo_status([])(scene.log))).to_be('nodialog')
     summon.mock_implementation(answer(True))

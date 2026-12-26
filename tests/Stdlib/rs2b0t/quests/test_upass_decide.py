@@ -390,5 +390,32 @@ def _fn2():
     test('a stage the module does not know waits with the stage named', _fn34)
 
 
+def disciples_restore_melee_before_the_robe_strip():
+    for robes in [[], [UP_ITEM.ZAM_TOP.id], [UP_ITEM.ZAM_BOTTOM.id]]:
+        step = decide(snapshot(Record({
+            'stage': UP_STAGE.FOUND_DOLL,
+            'flags': [UP_FLAG.DOLL_COMPLETE],
+            'tile': Record({'x': 2157, 'z': 4649, 'level': 1}),
+            'carried': [UP_ITEM.DOLL.id] + robes,
+            'carried_names': ['rune scimitar', 'rune chainbody'],
+            'worn_names': ['shortbow'],
+        })))
+        expect(name_of(step)).to_equal('wear rune scimitar')
+
+
+def acquired_robes_keep_the_temple_approach_free_of_armour():
+    step = decide(snapshot(Record({
+        'stage': UP_STAGE.FOUND_DOLL,
+        'flags': [UP_FLAG.DOLL_COMPLETE],
+        'tile': Record({'x': 2157, 'z': 4649, 'level': 1}),
+        'carried': [UP_ITEM.DOLL.id, UP_ITEM.ZAM_TOP.id, UP_ITEM.ZAM_BOTTOM.id],
+        'carried_names': ['rune scimitar', 'rune chainbody'],
+        'worn_names': [],
+    })))
+    expect(name_of(step)).to_equal("open Iban's temple doors")
+
+
+test('a completed doll still restores melee gear until both disciple robes are held', disciples_restore_melee_before_the_robe_strip)
+test('both disciple robes suppress gear restoration at the temple approach', acquired_robes_keep_the_temple_approach_free_of_armour)
 describe('Underground Pass decide()', _fn2)
 

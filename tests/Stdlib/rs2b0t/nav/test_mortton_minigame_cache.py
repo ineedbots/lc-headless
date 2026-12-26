@@ -1,5 +1,6 @@
 """P8 revision-289 minigame targets and exact scene geometry."""
 
+import _core
 from rs2004.mortton.data import ID, SHADE_TIERS, KEY_CHESTS
 from rs2004.mortton.route import CATACOMB_DOORS, CHEST_ROOMS
 from rs2004.mortton.minigame import PYRES
@@ -20,6 +21,8 @@ def targets():
 
 
 def geometry():
+    placed = _core.square_locs(54, 151, 0)
+    misplaced = []
     for door in CATACOMB_DOORS:
         kind = reader.loc_type(door.id)
         assert 'door' in kind.name.lower(), str(door.id)
@@ -30,6 +33,10 @@ def geometry():
         kind = reader.loc_type(key.chest_id)
         assert 'chest' in kind.name.lower() and 'Open' in kind.ops, str(key.id)
         assert room.tile.level == 0 and room.tile.z >= 9664
+        matches = [loc for loc in placed if loc[2] == key.chest_id]
+        if not any([loc[0] + 3456 == room.tile.x and loc[1] + 9664 == room.tile.z for loc in matches]):
+            misplaced.append(str(key.id) + ': expected ' + str(room.tile) + ', cache placements ' + str(matches))
+    assert not misplaced, '; '.join(misplaced)
     assert reader.loc_type(ID.PYRE_EMPTY).name.lower() == 'funeral pyre'
     assert 'Light' in reader.loc_type(ID.PYRE_BONES).ops
 

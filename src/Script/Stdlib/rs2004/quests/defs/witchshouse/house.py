@@ -3,9 +3,9 @@
 from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
-from rs2004.dialogue import modals
+from rs2004.dialogue import chat_dialog, modals
 from rs2004.entities import ground_items, locs, npcs
-from rs2004.game import game
+from rs2004.game import game, reader
 from rs2004.items import inventory
 from rs2004.messages import game_messages
 from rs2004.traversal import traversal
@@ -20,6 +20,7 @@ __all__ = ['held', 'live_item', 'take_door_key', 'fetch_magnet', 'drop_stale_mag
 WALK_MS = 180000
 NOTHING_INTERESTING = "/don't find anything interesting/i"
 ALREADY_UNLOCKED = 'already unlocked this door'
+WRONG_MAGNET = "doesn't seem to be the right magnet"
 
 
 def held(id):
@@ -79,7 +80,7 @@ def fetch_magnet(log):
     return held(WH_OBJ.MAGNET) > 0
 
 
-# Why: `magnetcbopen` gives a magnet only when the account owns none, so remove extras before stage 1.
+# A refusal from the mouse proves this magnet was acquired before starting the quest.
 def drop_stale_magnet(log):
     """Drop a magnet that stops the cupboard replacing it."""
     magnet = live_item(WH_OBJ.MAGNET)
@@ -152,8 +153,20 @@ def unlock_back_door(log):
     if not (magnet.use_on(target)):
         log('the mouse refused the magnet')
         return False
-    fitted = yield from drive_boxes(lambda: held(WH_OBJ.MAGNET) == 0, 12000, [], log)
+    rejected = [False]
+
+    def settled():
+        texts = chat_dialog.texts() + reader.main_modal_texts()
+        if any([WRONG_MAGNET in text.lower() for text in texts]):
+            rejected[0] = True
+        return held(WH_OBJ.MAGNET) == 0 or rejected[0]
+
+    fitted = yield from drive_boxes(settled, 12000, [], log)
     yield from clear_boxes()
+    if rejected[0]:
+        log('the mouse rejected a pre-quest magnet; replacing it from the cupboard')
+        yield from drop_stale_magnet(log)
+        return False
     if fitted:
         return True
     if game_messages.saw_since(mark, ALREADY_UNLOCKED):

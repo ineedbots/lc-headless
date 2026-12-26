@@ -2,7 +2,7 @@
 
 from rs2004.catalogs.record import Record
 from rs2004.quests.defs import QUEST_DEFS
-from rs2004.quests.defs.legends import decide, legends, spent_now, descent_kit
+from rs2004.quests.defs.legends import decide, legends, spent_now, descent_kit, pots_for
 from rs2004.quests.defs.legends.areas import LQ_ID, LQ_STAGE, LQ_TILE, in_jungle_band, in_octagram, jungle_section, legends_area
 from rs2004.quests.defs.legends.pockets import legends_pocket
 from rs2004.quests.defs.legends.supplies import FOOD_FOR_SLOT, KEEP_IDS, LQ_FOODS, PRAYER_POTIONS, SHOP_GP, coin_top_up
@@ -657,6 +657,32 @@ def _fn88():
     expect(step.kind).to_be('withdraw')
     expect(step.kind == 'withdraw' and step.items[0]['name']).to_be(PRAYER_POTIONS[0].name)
 test('a banked prayer flask is fetched before the fight food', _fn88)
+
+
+def jungle_protection_supplies():
+    early = snap(Record({'stage': LQ_STAGE.SPOKE_UNGADULU,
+                         'inv': ['Coins', 'Lobster', 'Lobster', 'Lobster', 'Lobster'],
+                         'inv_ids': [LQ_ID.COINS, LQ_ID.MACHETE],
+                         'bank_ids': [PRAYER_POTIONS[0].id, PRAYER_POTIONS[0].id]}))
+    expect(pots_for(early, LQ_STAGE.STARTED)).to_be(2)
+    step = decide(early)
+    expect(step.kind).to_be('withdraw')
+    expect(step.items[0]['id']).to_be(PRAYER_POTIONS[0].id)
+    expect(step.items[0]['qty']).to_be(2)
+    missing_axe = early.with_fields({'bank_ids': {}})
+    expect(decide(missing_axe).kind).to_be('wait')
+    expect(decide(missing_axe).reason).to_contain('Rune axe')
+    banked_axe = early.with_fields({'bank_ids': {LQ_ID.RUNE_AXE: 1}})
+    step = decide(banked_axe)
+    expect(step.kind).to_be('withdraw')
+    expect(step.items[0]['id']).to_be(LQ_ID.RUNE_AXE)
+    initial_trip = banked_axe.with_fields({'stage': LQ_STAGE.STARTED})
+    step = decide(initial_trip)
+    expect(step.kind).to_be('withdraw')
+    expect(step.items[0]['id']).to_be(LQ_ID.RUNE_AXE)
+
+
+test('early Gujuo encounters reserve protection doses and missing axes are never bought from Jiminua', jungle_protection_supplies)
 
 # Why: replacing the totem spawns Nezikchened on the spot, and the totems stand in the jungle where the upkeep branch never runs, so the kit is asked for at the step or the demon gets what the fight before it left.
 def _fn90():

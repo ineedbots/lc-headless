@@ -73,6 +73,13 @@ class _ModuleBot(LoopingBot):
     def recovery_anchor(self):
         return self._module_or('recovery_anchor', None)
 
+    def escape_random_event(self):
+        found = getattr(self._module, 'escape_random_event', None)
+        if callable(found):
+            escaped = yield from found()
+            return escaped
+        return False
+
     def stall_details(self):
         return self._module_or('stall_details', '')
 

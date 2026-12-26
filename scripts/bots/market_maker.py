@@ -506,7 +506,16 @@ class MarketMaker(TaskBot):
                 return False
             left = want
             noted = noted_id(self.cat, id)
-            for candidate in ([id] if noted is None else [noted, id]):
+            candidates = [id] if noted is None else [noted, id]
+
+            def stocked():
+                return sum([item.count for item in trade.pack() if item.id in candidates]) >= want
+
+            if not stocked():
+                yield from execution.delay_until(lambda: stocked() or not trade.on_offer_screen(), 4000)
+                if not stocked():
+                    return False
+            for candidate in candidates:
                 if left <= 0:
                     break
                 have = sum([item.count for item in trade.pack() if item.id == candidate])
@@ -724,6 +733,9 @@ class ServeWindow(Task):
             bot.greet(w.customer)
         w.saw_open = True
         partner = trade.partner()
+        if trade.on_offer_screen() and partner is None:
+            yield from execution.delay_ticks(1)
+            return
         if partner is not None and not same_name(partner, w.customer):
             bot.log(f'window opened with {partner}, not {w.customer} — declining')
             yield from trade.decline()
@@ -766,7 +778,7 @@ class ServeWindow(Task):
             if not put:
                 bot.log(bot.describe_window(a))
                 yield from trade.decline()
-                bot.abandon(w.customer, 'could not put up what I owe')
+                bot.release(w.customer, 'could not put up what I owe')
         elif beat.do == 'accept':
             give = {}
             for id in a.owe:
