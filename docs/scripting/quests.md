@@ -505,6 +505,15 @@ after fifteen seconds and preserves an active trade's partner. Explicit names ov
 coordinate accounts in separate processes. The native message bus supplies discovery; browser
 BroadcastChannel and cross-process automatic discovery are outside this port.
 
+For an explicitly named partner in the same process, a cooperative handoff can
+wait while that peer finishes another quest in its queue. The peer must be fresh,
+available, in the same world and opposite gang, and still have the cooperative
+quest selected and incomplete. Quest/stage, movement, inventory, experience and
+explicit progress notes keep the existing ten-minute partnership watchdog informed;
+heartbeat timestamps alone do not extend it. Paused, stale or ineligible peers
+retain bounded stall recovery. Automatic pairing still requires matching active
+quests and mutual claims.
+
 ## The barcrawl
 
 `bots/barcrawl.py` banks for coins, obtains Alfred Grimhand's card, visits all ten bars nearest first and hands the signed card to the Barbarian Outpost guard. It has no settings. `rs2004.quests.barcrawl.run_barcrawl.ensure_barcrawl(log, on_progress=None)` is the same tour for another bot or quest; `on_progress(signed, total)` reports the card's progress. The caller supplies coins (`BARCRAWL_GP` in `barcrawl_logic` includes travel money). `read_card(log=None)` returns a record with `remaining` bars and `done`, or `None` when unreadable. Both functions are generators. A completed card's refusal to Read because the character is too drunk counts as fully signed.

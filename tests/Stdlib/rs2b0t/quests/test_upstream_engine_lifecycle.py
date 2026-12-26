@@ -456,3 +456,36 @@ def partner_progress():
 
 
 test('cooperative waits reset ordinary watchdogs but recover after ten minutes without partner progress', partner_progress)
+
+
+def busy_partner_watchdog():
+    from bots.aioquester.partnerships import PartnerCoordinator
+    scene, host, runner, module, reset = world()
+    clock = [0]
+    spy_on(engine, '_now_ms', impl=lambda: clock[0])
+    a = PartnerCoordinator('a', {'blackarmgang': 'Bob'})
+    b = PartnerCoordinator('b', {'blackarmgang': 'Alice'})
+    ours = {'name': 'Alice', 'world': '1', 'gang': 'phoenix', 'quests': {'blackarmgang': {'eligible': True, 'stage': 9}},
+            'active_quest': 'blackarmgang', 'available': True, 'trade_active': False}
+    theirs = {'name': 'Bob', 'world': '1', 'gang': 'blackarm',
+              'quests': {'blackarmgang': {'eligible': False, 'queued': True, 'stage': None}},
+              'active_quest': 'hunt', 'activity_key': 'walking:1', 'available': True, 'trade_active': False}
+    a.update(ours, 0)
+    patch(Host, 'waiting_for_partner', lambda self, id: a.waiting_peer('blackarmgang', clock[0]) is not None)
+    patch(Host, 'partner_progress_key', lambda self, id: a.progress_key('blackarmgang', clock[0]))
+    snap = QuestSnapshot(journal='in_progress', stage=1)
+    step = quest_step('wait', reason='partner finishing an earlier quest', cooperative=True)
+    for now, activity in [(0, 'walking:1'), (300000, 'walking:2'), (899999, 'walking:2')]:
+        clock[0] = now
+        theirs['activity_key'] = activity
+        a.receive(b.update(theirs, now), now)
+        assert runner._monitor_progress('cook', step, snap, False) is True
+        assert runner._recovery is None
+        assert runner._no_progress_count == 0
+    clock[0] = 900001
+    a.receive(b.update(theirs, clock[0]), clock[0])
+    assert runner._monitor_progress('cook', step, snap, False) is None
+    assert runner._recovery.mode == 'refresh'
+
+
+test('busy named peers retain cooperative waits but idle heartbeats still exhaust the existing deadline', busy_partner_watchdog)

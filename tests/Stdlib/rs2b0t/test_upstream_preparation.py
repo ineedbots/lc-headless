@@ -100,6 +100,50 @@ def pairing():
 test('pairing requires mutual claims, the same world, and fresh heartbeats', pairing)
 
 
+def busy_named_partner():
+    a = PartnerCoordinator('a', {'blackarmgang': 'Bob'}, 1)
+    b = PartnerCoordinator('b', {'blackarmgang': 'Alice'}, 2)
+    ours = peer('Alice', 'phoenix')
+    theirs = peer('Bob', 'blackarm')
+    theirs['active_quest'] = 'hunt'
+    theirs['quests']['blackarmgang'].update({'eligible': False, 'queued': True, 'stage': None})
+    theirs['activity_key'] = 'hunt:walk:1'
+    a.update(ours, 0)
+    a.receive(b.update(theirs, 0), 0)
+    a.update(ours, 0)
+    assert not a.has_live_partner('blackarmgang', 0), 'busy peer must not be automatically paired'
+    assert a.waiting_peer('blackarmgang', 0)['name'] == 'Bob', 'named busy peer should be observed'
+    before = a.progress_key('blackarmgang', 0)
+    a.receive(b.update(theirs, 1000), 1000)
+    assert a.progress_key('blackarmgang', 1000) == before, 'heartbeat alone is not progress'
+    theirs['activity_key'] = 'hunt:walk:2'
+    a.receive(b.update(theirs, 2000), 2000)
+    assert a.progress_key('blackarmgang', 2000) != before
+    assert a.waiting_peer('blackarmgang', 17001) is None, 'stale peer must expire'
+    for key, changed in [('available', False), ('world', '2'), ('gang', 'phoenix'), ('active_quest', 'blackarmgang')]:
+        altered = {_k: _v for _k, _v in theirs.items()}
+        altered[key] = changed
+        a.receive(b.update(altered, 3000), 3000)
+        assert a.waiting_peer('blackarmgang', 3000) is None, 'invalid peer field: ' + key
+    for field, value in [('queued', False), ('stage', 30)]:
+        altered = {_k: _v for _k, _v in theirs.items()}
+        altered['quests'] = {'blackarmgang': {_k: _v for _k, _v in theirs['quests']['blackarmgang'].items()}}
+        altered['quests']['blackarmgang'][field] = value
+        a.receive(b.update(altered, 4000), 4000)
+        assert a.waiting_peer('blackarmgang', 4000) is None, 'invalid queued state: ' + field
+    b.overrides['blackarmgang'] = 'Someone else'
+    a.receive(b.update(theirs, 5000), 5000)
+    assert a.waiting_peer('blackarmgang', 5000) is None
+    automatic = PartnerCoordinator('automatic')
+    automatic.update(ours, 5000)
+    automatic.receive(b.update(theirs, 5000), 5000)
+    automatic.update(ours, 5000)
+    assert automatic.waiting_peer('blackarmgang', 5000) is None
+
+
+test('a named queued peer can make real progress on another quest without changing automatic pairing', busy_named_partner)
+
+
 class ResetPort:
     def __init__(self):
         self.pack = [Value({'id': 42, 'name': 'Quest item', 'count': 1})]

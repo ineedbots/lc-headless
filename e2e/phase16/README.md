@@ -71,6 +71,10 @@ Arrav's gang handoffs. This is slower and complements the individual checks.
 Keep both accounts in the same client process. Commands in the remaining sections
 use this full-queue mode unless they explicitly say `individual.py`.
 
+The accounts name each other as partners. If one reaches Arrav first, it waits
+while its fresh, available partner makes progress on earlier queued quests.
+Heartbeat messages alone do not extend the cooperative inactivity deadline.
+
 | Quest | Record ID | QP |
 |---|---|---|
 | Rune Mysteries Quest | `runemysteries` | 1 |
