@@ -111,3 +111,14 @@ woodcutting repeat. No failed character was reseeded or resumed as a fresh pass.
 
 These checks establish the listed acceptance scenarios, not every skill level,
 random-event combination, older-revision live behavior or long-term profitability.
+
+## Additional Entrana check: December 26 UTC
+
+Four additional fresh-character cases passed using the generic webwalker:
+unarmed and Ice-glove roundtrips through both ferry/gangplank crossings, and
+route rejection before movement for a carried Bronze axe and worn Bronze dagger.
+The check found and fixed a missing live equipment-restriction field; proposed
+bank withdrawals now refresh that restriction too. Equipment is never deposited
+automatically. See [the Entrana acceptance record](entrana/README.md#recorded-run-2026-12-26-utc)
+for source, binary and retained baseline evidence. These four checks are separate
+from the earlier 95-scenario regression.

@@ -25,3 +25,26 @@ character to the same mainland starting tile. Positive cases must reach ground
 tiles beyond both gangplanks. Negative cases must retain their starting tile;
 a monk's eventual refusal is insufficient. The shared harness records source,
 binary and script hashes, result markers, and clean account logout.
+
+## Recorded run: 2026-12-26 UTC
+
+All four cases passed with clean logout in
+`build/e2e/entrana-check/run-v3`, session `20261225T223408-run-d210`
+(04:34–04:35 UTC; December 25 locally). Both permitted characters boarded,
+disembarked on Entrana and returned to the mainland. Both restricted characters
+returned `False` with `last_reason == 'unreachable'`, remained at
+`Tile(3093, 3244, 0)` and retained their weapons.
+
+Client source: `2a96e4b6679ad1243bb063a07a77f00d135a02d4`.
+Engine source: `6f6c302283f54faa897a29af5b43fb6f1233d361`.
+Frozen Release binary SHA-256:
+`08f6036760026c6efec111add0521772de8b561fbc7642b2d0dd77a5a3450b0e`.
+The manifest records a 600 ms server tick and copied-script hashes. No server
+configuration or existing account was changed.
+
+The pre-fix baseline in `build/e2e/entrana-check/run-v2` confirmed that the
+unarmed roundtrip worked, but both weapon cases planned the ferry, walked to
+the monk and were refused. Its loose negative assertions only required staying
+off Entrana; those results do not establish the planning restriction. The final
+suite additionally requires rejection at the starting tile. The earlier v1
+setup failed username-length validation before launch and is also preserved.
