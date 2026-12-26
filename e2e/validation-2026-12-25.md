@@ -115,7 +115,7 @@ random-event combination, older-revision live behavior or long-term profitabilit
 ## Additional Entrana check: December 26 UTC
 
 Four additional fresh-character cases passed using the generic webwalker:
-unarmed and Ice-glove roundtrips through both ferry/gangplank crossings, and
+Knife-carrying and Ice-glove roundtrips through both ferry/gangplank crossings, and
 route rejection before movement for a carried Bronze axe and worn Bronze dagger.
 The check found and fixed a missing live equipment-restriction field; proposed
 bank withdrawals now refresh that restriction too. Equipment is never deposited
