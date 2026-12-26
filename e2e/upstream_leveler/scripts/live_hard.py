@@ -13,6 +13,7 @@ class HardAcceptance(Acceptance):
     def on_start(self):
         self.prerequisite = None
         self.trail_started = False
+        self.completed_trails = 0
         if self.settings.bool('repair_prepared_access', False):
             yield from send('setvar death_map 8')
             yield from send('setvar troll_quest 50')
@@ -61,15 +62,17 @@ class HardAcceptance(Acceptance):
             child.solve_clue.host.discard_abandoned = False
         child = self.activity.child
         assert self.activity.outcome is None, 'hard trail activity interrupted'
-        if child.clues_solved >= 1 and not child.solve_clue.restoring:
+        if child is not None and child.clues_solved >= 1 and not child.solve_clue.restoring:
+            self.completed_trails = child.clues_solved
             self.activity.stop()
+        if self.completed_trails >= 1:
             opened = yield from game_supply_port(self.log).bank()
             assert opened, 'reward bank'
             ready = yield from bank.wait_ready()
             assert ready, 'reward bank ready'
             yield from bank.deposit_inventory()
             yield from bank.close()
-            self.report({'completed_trails': child.clues_solved, 'prerequisite_level': skills.level('agility'),
+            self.report({'completed_trails': self.completed_trails, 'prerequisite_level': skills.level('agility'),
                          'xp_gained': self.prerequisite['xp_gained'], 'prepared_prior_steps': 5})
             return 600
         assert _core.step_time() - self.trail_started_at < 1800000, 'hard trail completion/restoration deadline'

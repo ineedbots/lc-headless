@@ -16,6 +16,8 @@ trail acceptance case, not six steps naturally generated and earned in one run.
 The skill prerequisite has a ten-minute budget; the subsequent trail and restoration
 have a separate thirty-minute budget. Completed restoration is checked before the
 deadline so the next controller poll cannot reject an already completed trail.
+The wrapper saves the completed-trail count before stopping its child, so a
+random event during the reward bank walk can resume banking on the next loop.
 Each preparation creates fresh scratch accounts and copies the scripts; changing the
 source requires a new preparation for final acceptance. A deliberately resumed
 run may preserve the earned skill and prepared trail: set the nested

@@ -54,6 +54,7 @@ class HardDeadlineTests(unittest.TestCase):
         bot = namespace['HardAcceptance']()
         bot.started = 0
         bot.trail_started = True
+        bot.completed_trails = 0
         bot.trail_started_at = 1_000_000
         bot.prerequisite = {'xp_gained': 200}
         bot.activity = SimpleNamespace(child=child, outcome=None, loop=activity_loop,
@@ -93,6 +94,30 @@ class HardDeadlineTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, 'skill prerequisite deadline'):
             run(bot.loop())
         self.assertEqual(bot.base_calls, 0)
+
+    def test_random_event_during_reward_bank_resumes_without_a_child(self):
+        bot = self.controller(2_000_000, solved=1)
+
+        def stop():
+            self.actions.append('stop')
+            bot.activity.child = None
+
+        def interrupted_bank():
+            yield 'walking to bank'
+            return True
+
+        bot.activity.stop = stop
+        namespace = bot.loop.__globals__
+        namespace['game_supply_port'] = lambda log: SimpleNamespace(bank=interrupted_bank)
+        interrupted = bot.loop()
+        self.assertEqual(next(interrupted), 'walking to bank')
+        self.assertIsNone(bot.activity.child)
+        self.assertEqual(bot.completed_trails, 1)
+        interrupted.close()
+        namespace['game_supply_port'] = lambda log: SimpleNamespace(bank=lambda: done(True))
+        self.assertEqual(run(bot.loop()), 600)
+        self.assertEqual(self.actions, ['stop', 'deposit', 'close'])
+        self.assertEqual(bot.reports[0]['completed_trails'], 1)
 
 
 if __name__ == '__main__':
