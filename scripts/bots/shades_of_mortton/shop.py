@@ -131,10 +131,14 @@ class MorttonShop:
                 'purchased': 0,
                 'buying': None,
             })
+            loose_before = held(id)
             _core.inv_button(row, op + 1)
             _w9 = yield from self.resume()
             if not (_w9):
-                return False
+                # Shared stock can decay or be bought after our sale. A partial receipt
+                # still advances the target; use remaining notes within the same bound.
+                if event_signal.pending() or self.pending() or held(id) <= loose_before:
+                    return False
         return held(id) >= target
 
     def resume(self):

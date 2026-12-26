@@ -51,7 +51,8 @@ class Acceptance(LoopingBot):
             opened = yield from bank.open_nearest()
             assert opened, 'receipt bank'
             yield from bank.deposit_inventory()
-            assert bank.count_by_id(440) == 1000 and bank.count_by_id(995) == 9000, 'exact banked goods and payment'
+            settled = yield from execution.delay_until(lambda: bank.count_by_id(440) == 1000 and bank.count_by_id(995) == 9000 and inventory.used() == 0, 5000)
+            assert settled, 'exact banked goods and payment'
             yield from bank.close()
             self.report({'received': 1000, 'paid': 11000, 'banked_gp': 9000})
         elif self.case in ['hi', 'cl']:

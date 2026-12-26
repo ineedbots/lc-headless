@@ -138,3 +138,43 @@ test('interrupted stacked pyre resumes without consuming another log', interrupt
 test('silver chest opens exactly once and preserves the access key', chest_sequence)
 test('native noted buyback waits for stock arriving after its backpack sale receipt', buyback_sequence)
 test('failed noted withdrawal restores unnoted bank mode', note_cleanup)
+
+
+def partial_buyback(spares):
+    s = world()
+    s.item(380, 'Lobster note', 5 + spares)
+    s.item(995, 'Coins', 10000)
+    store = []
+    sales = []
+    spy_on(buyback, 'note_id').mock_return_value(380)
+    spy_on(buyback, 'purchase_budget').mock_return_value(100)
+    spy_on(MorttonShop, 'open').mock_implementation(lambda: done())
+    spy_on(shop, 'side_com').mock_return_value(3823)
+    row = Record({'id': 380, 'slot': 0, 'com': 3823, '_ops': ['Sell 1', 'Sell 5']})
+    spy_on(reader, 'inventory').mock_return_value([row])
+    spy_on(shop, 'stock').mock_implementation(lambda: store)
+    def click(item, op):
+        if item.id == 380:
+            count = 5 if op == 2 else 1
+            remaining = inventory.count_by_id(380) - count
+            s.take(380)
+            if remaining:
+                s.item(380, 'Lobster note', remaining)
+            sales.append(count)
+            store.append(Record({'id': 379, 'count': count, 'slot': 0, 'com': 3900, '_ops': ['Buy 1', 'Buy 5']}))
+        else:
+            # One item disappears after the first sale, before Buy 5 is processed.
+            count = 4 if len(sales) == 1 else 1
+            s.item(379, 'Lobster', count)
+            store.clear()
+        return True
+    spy_on(_core, 'inv_button').mock_implementation(click)
+    port = MorttonShop(Supplies(s.log), lambda: done())
+    result = yield from port.refill(379, 5)
+    assert result == (spares > 0)
+    assert inventory.count_by_id(379) == (5 if spares else 4)
+    assert not port.pending()
+    assert sales == ([5, 1] if spares else [5])
+
+
+test_each([0, 1])('partial buyback with %s spare notes preserves exact receipts and bounded recovery', partial_buyback)

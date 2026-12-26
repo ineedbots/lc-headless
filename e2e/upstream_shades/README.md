@@ -41,7 +41,9 @@ bank restocking still requires the real return journey.
 
 `run_unnote.py` isolates temporary serum access and exact noted buyback. It seeds
 one serum vial and carried food/log/potion notes, then verifies five-item batches
-and subsequent single-item food refills through the native shop. It does not
+and subsequent single-item food refills through the native shop. Spare notes
+allow bounded replacement of stock lost to shared-shop decay or other buyers;
+the check still requires the exact loose-item targets. It does not
 claim serum production or a minigame expedition.
 
 Keep failed/interrupted sessions. Prepare again after changing application

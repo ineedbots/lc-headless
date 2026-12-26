@@ -33,7 +33,7 @@ def loop():
             yield from send('setvar morttonmulti 536870976')
         else:
             yield from send('give mort_serum3 1')
-        for item in ['coins 20000', 'lobster 4', 'cert_lobster 8', 'cert_magic_logs 5', 'cert_3doseprayerrestore 5']:
+        for item in ['coins 20000', 'lobster 4', 'cert_lobster 16', 'cert_magic_logs 10', 'cert_3doseprayerrestore 10']:
             yield from send('give ' + item)
         yield from send('tele 0,54,51,32,31')
     elif kind == 'pr':

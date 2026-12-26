@@ -22,6 +22,9 @@ class PlankProbe:
     def in_pit_now(self):
         return game.tile() is not None and game.tile().level == 0
 
+    def note_fall(self):
+        log('ACCEPTANCE plank changed during crossing; recovering through the real climbing rope')
+
 
 class Acceptance(LoopingBot):
     def on_start(self):
@@ -69,14 +72,20 @@ class Acceptance(LoopingBot):
             if selected is None:
                 yield from execution.delay_ticks(2)
                 return 600
+            self.step = getattr(self, 'step', 0) + 1
+            assert self.step <= 5, 'plank crossing exhausted five attempts'
             self.log('ACCEPTANCE intact row ' + str(selected.tile()))
             yield from arena.cross_edge(bot, edge, source, dest)
+            if bot.in_pit_now():
+                yield from arena.ClimbOutOfPit(bot).execute()
+                assert not bot.in_pit_now(), 'plank fall recovery failed'
+                return 600
             x, z = arena.PILLARS[dest]
             landing = Tile(x, z, 3)
             landed = yield from execution.delay_until(lambda: game.tile() is not None and game.tile().level == 3
                                                        and landing.distance_to(game.tile()) <= 2 and not game.animating(), 10000)
             assert landed, 'plank did not reach the destination island'
-            yield from self.finish({'source': source, 'dest': dest, 'row': selected.tile().z})
+            yield from self.finish({'source': source, 'dest': dest, 'row': selected.tile().z, 'attempts': self.step})
             return 600
         child = self.activity.child
         if child is not None:
