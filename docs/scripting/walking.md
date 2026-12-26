@@ -60,6 +60,11 @@ before yielding, so the next decision checks current collision again.
 
 Walks anywhere on the map. The route comes from a search over the whole world, built from the cache at startup together with rs2b0t's walker data (`client.navDirectory`): doors, gates, stairs, ladders, the Al Kharid toll, ships, and other crossings. The walker then follows it as rs2b0t's does: it clicks the furthest tile ahead it can walk to, takes each crossing when it reaches it, and plans again when the world disagrees, such as a door that won't open, a stall, or a step off the route.
 
+The Entrana ferry checks carried and worn item names for restricted weapons and
+armour when planning, including proposed bank withdrawals. Body runes, food and
+Ice gloves remain permitted. Bank restricted equipment before requesting the
+crossing; the walker does not remove or deposit it automatically.
+
 ```python
 arrived = yield from traversal.walk_resilient(Tile(3253, 3420, 0), 2)
 if not arrived:

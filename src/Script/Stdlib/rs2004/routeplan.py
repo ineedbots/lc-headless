@@ -222,6 +222,9 @@ ENTRANA_RESTRICTED_PHRASES = [
 
 def is_entrana_restricted_gear(name):
     """Whether an item name looks like gear Entrana bans: a weapon, armour, a cape, or a body that isn't a rune."""
+    # These quest gloves have no armour category; Heroes' Quest requires them on Entrana.
+    if (name or '').strip().lower() == 'ice gloves':
+        return False
     words = [w for w, _, _ in _words(name or '')]
     for i in range(len(words)):
         word = words[i]
@@ -429,6 +432,8 @@ def virtualize_with_items(state, add):
     worn = state.get('worn') or {}
     # A knife from the bank opens the webs.
     out['can_slash_web'] = state.get('can_slash_web') is True or records_have_slash_tool(items, worn)
+    # The same withdrawal can also make the Entrana ferry unavailable.
+    out['entrana_restricted_gear'] = state.get('entrana_restricted_gear') is True or names_have_entrana_restricted_gear(list(items) + list(worn))
     return out
 
 
