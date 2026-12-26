@@ -43,7 +43,9 @@ bank restocking still requires the real return journey.
 one serum vial and carried food/log/potion notes, then verifies five-item batches
 and subsequent single-item food refills through the native shop. Spare notes
 allow bounded replacement of stock lost to shared-shop decay or other buyers;
-the check still requires the exact loose-item targets. It does not
+the check still requires the exact loose-item targets. After verifying both food
+targets, the isolated probe drops its generated food outputs through normal item
+actions to preserve space for logs, potions and the bot's expedition reserve. It does not
 claim serum production or a minigame expedition.
 
 Keep failed/interrupted sessions. Prepare again after changing application
