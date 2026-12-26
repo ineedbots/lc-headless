@@ -11,6 +11,7 @@ server. They are separate from the fake-server and stdlib tests run by CTest.
 | [Upstream production](upstream_production/README.md) | Local revision 289 | Smithing, final bow strings, intact plank selection, fruit pack pressure and Solo Law crafting |
 | [Upstream combat](upstream_combat/README.md) | Local revision 289 | AutoFighter and FireGiant fights, last food, restock and return |
 | [Navigation](navigation/README.md) | Local revision 289 | Guild quest-point gate, corrected staircase directions and observed agility-failure recovery |
+| [Entrana](entrana/README.md) | Local revision 289 | Generic ferry/gangplank roundtrips, permitted quest items and carried/worn equipment restrictions |
 | [Grand concurrent run](grand/README.md) | Local revision 289 | All 65 individual cases across phase 16 and phases 17a–i, seeded then run concurrently |
 | [Phase 16](phase16/README.md) | Local revision 289 | 19 individual quest accounts, including both Arrav gangs; optional full queues with earned QP gates |
 | [Phase 17a](phase17a/README.md) | Local revision 289 | 12 individual accounts for the introductory members quests |
