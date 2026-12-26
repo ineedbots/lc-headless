@@ -130,9 +130,47 @@ def unavailable_ashes():
     assert local_ashes_available(supply)
 
 
+def ready_serum_does_not_require_a_gibberish_conversation():
+    from rs2004.quests.defs.mortton.areas import SM_NPC
+    for permanent in [False, True]:
+        s = world()
+        calls = []
+        s.npc(SM_NPC.RAZMIRE_AFFLICTED, ['Talk-to'], effect=lambda op: calls.append('talk') or True)
+        spy_on(temple_module, 'serum_vial_id').mock_return_value(None if permanent else 3410)
+        spy_on(temple_module, 'perm_serum_vial_id').mock_return_value(3416 if permanent else None)
+        spy_on(temple_module, 'talk_villager').mock_implementation(lambda *args: done(calls.append('temporary') or True))
+        spy_on(Temple, '_apply_permanent').mock_implementation(lambda: done(calls.append('permanent') or True))
+        temple = Temple(Supplies(s.log))
+        outcome = yield from temple._wake()
+        assert outcome and calls == ['permanent' if permanent else 'temporary']
+
+
+def no_serum_checks_existing_cure_without_applying_any():
+    from rs2004.quests.defs.mortton.areas import SM_NPC
+    s = world()
+    calls = []
+    spy_on(temple_module, 'serum_vial_id').mock_return_value(None)
+    spy_on(temple_module, 'perm_serum_vial_id').mock_return_value(None)
+    spy_on(chat_dialog, 'can_continue').mock_return_value(True)
+
+    def talk(op):
+        calls.append(op)
+        s.npcs = []
+        s.npc(SM_NPC.RAZMIRE, ['Talk-to'])
+        return True
+
+    s.npc(SM_NPC.RAZMIRE_AFFLICTED, ['Talk-to'], effect=talk)
+    spy_on(temple_module, 'drive_once').mock_implementation(lambda *args: done())
+    temple = Temple(Supplies(s.log))
+    outcome = yield from temple._wake()
+    assert outcome and calls == ['Talk-to']
+
+
 test('one-dose prayer potion verifies empty vial and increased prayer', prayer_dose)
 test('opt-in alchemy verifies item, runes and exact coin receipt', alchemy)
 test('baseline loot and disabled alchemy never consume runes', protect_owned_loot)
 test('interrupted wall work resumes from acknowledged sanctity and reports exhausted materials', interrupted_repair)
 test('unaffordable temple orders request bank resupply', missing_shop_money)
 test('missing ashes source requests resupply before starting a tarromin hunt', unavailable_ashes)
+test('ready temporary and permanent serum bypass the preliminary afflicted conversation', ready_serum_does_not_require_a_gibberish_conversation)
+test('no serum still checks whether permanent access is already available', no_serum_checks_existing_cure_without_applying_any)

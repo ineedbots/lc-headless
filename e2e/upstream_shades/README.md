@@ -15,6 +15,9 @@ prayer potions and one silver-brown access key. It seeds no spare chest keys,
 remains, sacred oil, pyre logs, serum or chest rewards. The permanent Razmire
 cure is initially unset. No server-wide speed command is sent.
 
+Prepared serum is applied directly to afflicted Razmire; the preliminary
+conversation checks existing permanent access only when no serum is available.
+
 The wrapper runs the real controller. It must make its own serum/oil, hunt,
 cremate, collect an earned surplus key and open a silver chest. After a completed
 expedition cycle it requests a bank/restocking checkpoint through the real
