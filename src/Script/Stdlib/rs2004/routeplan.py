@@ -222,8 +222,9 @@ ENTRANA_RESTRICTED_PHRASES = [
 
 def is_entrana_restricted_gear(name):
     """Whether an item name looks like gear Entrana bans: a weapon, armour, a cape, or a body that isn't a rune."""
-    # These quest gloves have no armour category; Heroes' Quest requires them on Entrana.
-    if (name or '').strip().lower() == 'ice gloves':
+    # Quest tools have no weapon/armour category: Lost City needs a Knife,
+    # and Heroes' Quest needs Ice gloves on Entrana.
+    if (name or '').strip().lower() in ['knife', 'ice gloves']:
         return False
     words = [w for w, _, _ in _words(name or '')]
     for i in range(len(words)):

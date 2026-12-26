@@ -30,6 +30,7 @@ def loop():
         assert case == 'g'
         yield from send('give bodyrune 1')
         yield from send('give bread 1')
+        yield from send('give knife 1')
     yield from send('tele 0,48,50,21,44')
     log('E2E_SEEDED ' + json.dumps({'case': case, 'name': game.my_name(), 'passed': True}))
     stop_account()

@@ -15,7 +15,7 @@ without quest-specific sailing helpers or teleports during traversal:
 
 | Case | Requirement |
 |---|---|
-| `g` | Carry Body rune and bread, sail from Port Sarim, disembark on Entrana, then return and disembark at Port Sarim |
+| `g` | Carry Body rune, bread and Knife, sail from Port Sarim, disembark on Entrana, then return and disembark at Port Sarim |
 | `i` | Complete the same roundtrip wearing the permitted Ice gloves |
 | `p` | Carry a Bronze axe: reject the route before moving, retaining the axe |
 | `w` | Wear a Bronze dagger: reject the route before moving, retaining the dagger |
