@@ -17,6 +17,9 @@ cure is initially unset. No server-wide speed command is sent.
 
 Prepared serum is applied directly to afflicted Razmire; the preliminary
 conversation checks existing permanent access only when no serum is available.
+Temporary cure requires this character's dose-consumption receipt, even if another
+player made Razmire look cured. The local cure window expires early after ninety
+seconds; it does not read hidden server flags.
 If another player leaves Razmire looking cured, a trade may still open afflicted
 dialogue for this character. The shop opener dismisses it, rechecks cure access
 and retries within three total attempts. Unsettled cure interactions, changed

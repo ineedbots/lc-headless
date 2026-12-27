@@ -1,5 +1,6 @@
 """P8 interrupted temple work, potion receipts and optional loot spending."""
 
+import _core
 from rs2004.catalogs.record import Record
 from rs2004.execution import event_signal
 from bots.shades_of_mortton.supply import Supplies
@@ -138,7 +139,7 @@ def ready_serum_does_not_require_a_gibberish_conversation():
         s.npc(SM_NPC.RAZMIRE_AFFLICTED, ['Talk-to'], effect=lambda op: calls.append('talk') or True)
         spy_on(temple_module, 'serum_vial_id').mock_return_value(None if permanent else 3410)
         spy_on(temple_module, 'perm_serum_vial_id').mock_return_value(3416 if permanent else None)
-        spy_on(temple_module, 'talk_villager').mock_implementation(lambda *args: done(calls.append('temporary') or True))
+        spy_on(Temple, '_apply_temporary').mock_implementation(lambda: done(calls.append('temporary') or True))
         spy_on(Temple, '_apply_permanent').mock_implementation(lambda: done(calls.append('permanent') or True))
         temple = Temple(Supplies(s.log))
         outcome = yield from temple._wake()
@@ -234,3 +235,30 @@ def shop_retries_unsettled_wake_or_silent_trade():
 
 
 test('shop recovery bounds unsettled cure and silent or refused trade attempts', shop_retries_unsettled_wake_or_silent_trade)
+
+
+def temporary_cure_requires_own_dose_receipt():
+    from rs2004.quests.defs.mortton.areas import SM_NPC
+    for received in [False, True]:
+        s = world()
+        s.npc(SM_NPC.RAZMIRE, ['Talk-to', 'Trade-General-Store'])
+        calls = []
+        def apply(npc):
+            calls.append(npc.name)
+            if received:
+                s.take(3410)
+                s.item(3412, 'Serum 207 (2)')
+            return True
+        s.item(3410, 'Serum 207 (3)', on_use=apply)
+        spy_on(temple_module, 'serum_vial_id').mock_return_value(3410)
+        spy_on(temple_module, 'perm_serum_vial_id').mock_return_value(None)
+        spy_on(chat_dialog, 'is_open').mock_return_value(False)
+        spy_on(chat_dialog, 'can_continue').mock_return_value(False)
+        temple = Temple(Supplies(s.log))
+        result = yield from temple._wake()
+        assert result == received
+        assert calls == [SM_NPC.RAZMIRE], 'shared cured appearance must not skip our dose'
+        assert (temple._temporary_until > _core.step_time()) == received
+
+
+test('temporary cure requires the player dose receipt even when another player changed the NPC face', temporary_cure_requires_own_dose_receipt)
