@@ -319,6 +319,11 @@ The live run added more departures from rs2b0t:
     - It draws no more enclave food than the pack has room for.
 
 
+The Restless Ghost searches an already-open coffin when the shared ghost has
+despawned. It waits for the actual NPC and clears the search message before
+talking, without closing a coffin another player may be using.
+
+
 ## Steps: `rs2004.quests.exec.steps`
 
 `execute_step(step, hops, log)` runs one step. A step is a `Record` made by `quest_step(kind, ...)`, whose fields not set read as `None`:
