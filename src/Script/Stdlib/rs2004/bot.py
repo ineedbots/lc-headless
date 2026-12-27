@@ -108,6 +108,11 @@ class AbstractBot:
         """Where the bot works, as a Tile, for the stall guard to walk back to; None to restart it instead."""
         return None
 
+    def escape_random_event(self):
+        """Optional generator: leave a scripted barrier when ordinary hostile-event escape has no route."""
+        return False
+        yield
+
     def stall_details(self):
         """Optional diagnostic context included in stall logs and restart reasons."""
         return ''

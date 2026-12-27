@@ -23,7 +23,7 @@ def upkeep():
 
 def fake_fight(plan, log):
     W['fights'].append(plan.npc)
-    expect(plan.pray).to_be(False)
+    expect(plan.pray).to_be_null()
     W['savage'] = False
     return plan.done()
     yield

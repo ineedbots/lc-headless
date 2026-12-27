@@ -49,6 +49,9 @@ def in_reach(tree):
 
 
 class TickWoodcutter(LoopingBot):
+    # The cycle gates actions by observed tick; a tick wait after the generator finishes can miss the next tick.
+    loop_cadence = {'kind': 'frame'}
+
     def __init__(self):
         self.cycle = WoodcutCycle()
         self.observation = None

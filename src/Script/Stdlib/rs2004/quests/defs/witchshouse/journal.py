@@ -33,6 +33,7 @@ STAGES = [
     [' quest complete!', WH_STAGE.COMPLETE],
     [' now the shapeshifter is dead', WH_STAGE.DEFEATED],
     [' i have worked out how to unlock the back door', WH_STAGE.UNLOCKED_DOOR],
+    [' i should avoid the witch to reach the shed', WH_STAGE.UNLOCKED_DOOR],
     [' i have found a magnet in a cupboard', WH_STAGE.FOUND_MAGNET],
     [' i should find a way into the garden', WH_STAGE.STARTED],
     [' i can start this quest', WH_STAGE.NOT_STARTED],

@@ -201,6 +201,59 @@ def offers_each_component(confirmed):
 test_each([True, False])('every noted set component needs its own offer acknowledgement: %s', offers_each_component)
 
 
+def delayed_trade_backpack(arrives):
+    world = MarketWorld()
+    world.money[989] = 1
+    world.sync()
+    visible = [False]
+    offered = []
+    spy_on(trade, 'pack', impl=lambda: world.pack if visible[0] else [])
+    spy_on(trade, 'on_offer_screen', returns=True)
+    spy_on(trade, 'my_offer', impl=lambda: offered)
+    spy_on(trade, 'remove_all', impl=lambda: result(True))
+
+    def offer(name, count, pick=None):
+        offered.append(Fake(id=989, name=name, count=count))
+        return True
+        yield
+
+    spy_on(trade, 'offer', impl=offer)
+    def arrive():
+        visible[0] = True
+    if arrives:
+        world.later(arrive)
+    expect(run_wait(world.bot.put_up({989: 1}))).to_be(arrives)
+    expect(len(offered)).to_be(1 if arrives else 0)
+
+
+test_each([True, False])('a delayed side backpack is awaited and never treated as acknowledged stock: %s', delayed_trade_backpack)
+
+
+def shop_offer_failure():
+    world = MarketWorld()
+    world.money[989] = 1
+    world.sync()
+    world.bot.desk.remember(Record({'customer': 'Alice', 'item_id': 989, 'max_qty': 1, 'asked_at_ms': 1000000}))
+    world.bot.desk.open('Alice', 1000000).saw_open = True
+    world.bot.failed_trades['alice'] = 3
+    spy_on(trade, 'active', returns=True)
+    spy_on(trade, 'on_offer_screen', returns=True)
+    spy_on(trade, 'on_confirm_screen', returns=False)
+    spy_on(trade, 'partner', returns='Alice')
+    spy_on(trade, 'my_offer', returns=[])
+    spy_on(trade, 'their_offer', returns=[])
+    spy_on(trade, 'decline', impl=lambda: result(True))
+    spy_on(world.bot, 'put_up', impl=lambda owed: result(False))
+    run_wait(market.ServeWindow(world.bot).execute())
+    expect(world.bot.desk.current()).to_be_null()
+    expect(world.bot.failed_trades['alice']).to_be(3)
+    expect(world.bot.desk.intent_for('Alice', 1000000, 90000) is not None).to_be(True)
+    expect(world.bot.refused).to_be(0)
+
+
+test('a shop-side offer failure releases the customer without counting a refusal or losing the quote', shop_offer_failure)
+
+
 def mid_trip_shortage():
     world = rune_sets()
     world.bot.handle_command('Alice', 'buying 10 rune sets')

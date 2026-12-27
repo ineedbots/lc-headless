@@ -75,8 +75,10 @@ TRIALS_KIT = [Record({'item': Record({'id': LQ_ID.ROPE, 'name': LQ_ITEM.ROPE}), 
 
 
 def from_shop(snap, kit):
-    """Bank first, then Jiminua's counter in Tai Bwo Wannai."""
-    return source_from(snap, kit, LQ_SHOP.JIMINUA, SHOP_GP.JIMINUA, LEG_BANK.karamja)
+    """Bank-only axes first, then Jiminua's actual stock in Tai Bwo Wannai."""
+    axes = [want for want in kit if want.item.id == LQ_ID.RUNE_AXE]
+    stocked = [want for want in kit if want.item.id != LQ_ID.RUNE_AXE]
+    return source_bank_only(snap, axes) or source_from(snap, stocked, LQ_SHOP.JIMINUA, SHOP_GP.JIMINUA, LEG_BANK.karamja)
 
 
 # Why: `jungle_tree` empties every filled bowl state, so leave the island before filling it.
@@ -233,7 +235,10 @@ def pots_for(snap, stage):
     """How many prayer flasks this stage's next step wants."""
     if food_for(snap, stage) == FOOD.fight:
         return FIGHT_POTS
-    return (BLESS_POTS if held(snap, LQ_ID.GOLD_BOWL) > 0 else 0)
+    if held(snap, LQ_ID.GOLD_BOWL) > 0:
+        return BLESS_POTS
+    # The bullroarer can attract several enemies before Gujuo answers, even before the bowl stage.
+    return 2 if LQ_STAGE.STARTED <= stage <= LQ_STAGE.SPOKE_UNGADULU else 0
 
 
 # Why: the trance takes 5 points a miss and misses about 3 times in 5, and a 42 bar is one dose back to full, so the doses are the throws and one potion buys 4.

@@ -116,6 +116,34 @@ test('Witch back door unlock waits for the magnet to be consumed', back_door(Fal
 test('Witch back door accepts the already-unlocked reply on a restart', back_door(True))
 
 
+def rejected_magnet():
+    state = {'held': 1, 'used': False, 'drops': 0}
+    spy_on(house.game, 'tile', returns=SPOT.PORCH)
+    spy_on(house, 'settle_scene', impl=instant_ticks)
+    spy_on(house, 'mouse', returns=Fake(id=901))
+    def use(target):
+        state['used'] = True
+        return True
+    def drop(op):
+        state['drops'] += 1
+        state['held'] = 0
+        return True
+    magnet = Fake(id=OBJ.MAGNET, use_on=use, interact=drop)
+    spy_on(house.inventory, 'items', returns=[magnet])
+    spy_on(house.inventory, 'count_by_id', impl=lambda id: state['held'])
+    spy_on(house.chat_dialog, 'texts', returns=[])
+    spy_on(house.reader, 'main_modal_texts', impl=lambda: ["This doesn't seem to be the right magnet to open this door..."] if state['used'] else [])
+    spy_on(house, 'drive_boxes', impl=lambda predicate, *args: result(predicate()))
+    spy_on(house, 'clear_boxes', impl=instant_ticks)
+    spy_on(execution, 'delay_until', impl=instant_until)
+    expect(run_wait(house.unlock_back_door(lambda message: None))).to_be(False)
+    expect(state['drops']).to_be(1)
+    expect(state['held']).to_be(0)
+
+
+test('only the mouse refusal discards a pre-quest magnet and requests a replacement', rejected_magnet)
+
+
 def diary_recovery():
     house.reset_diary_state()
     spy_on(house.inventory, 'count_by_id', returns=0)

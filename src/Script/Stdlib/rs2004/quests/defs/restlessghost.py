@@ -2,6 +2,8 @@
 amulet, the ghost in Lumbridge's graveyard, and its skull from under the Wizards' Tower."""
 
 from rs2004 import execution
+from rs2004.dialogue import chat_dialog, modals
+from rs2004.execution import event_signal
 from rs2004.entities import ground_items, locs, npcs
 from rs2004.geometry import Tile
 from rs2004.items import inventory
@@ -59,8 +61,19 @@ def ghost_and_skull(log):
         return False
     yield from _ensure_coffin_open(log)
     if npcs.query().name('Restless ghost').within(8).nearest() is None:
-        log('no ghost after opening the coffin — re-check next loop')
-        return False
+        # The shared coffin stays open longer than the ghost lives. Search also
+        # summons him, without closing a coffin another quester may be using.
+        coffin = locs.query().name('Coffin').action('Search').within(6).nearest()
+        if coffin is not None and coffin.interact('Search'):
+            yield from execution.delay_until(lambda: npcs.query().name('Restless ghost').within(8).nearest() is not None or event_signal.pending(), 5000)
+            if event_signal.pending():
+                return False
+            if chat_dialog.can_continue():
+                yield from chat_dialog.continue_()
+            yield from modals.close_if_open()
+        if npcs.query().name('Restless ghost').within(8).nearest() is None:
+            log('no ghost after opening or searching the coffin — re-check next loop')
+            return False
     talked = yield from talk_through('Restless ghost', GHOST_PREFER, log)
     if not talked:
         return False

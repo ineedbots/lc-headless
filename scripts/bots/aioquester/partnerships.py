@@ -27,10 +27,14 @@ def established_quest_gang(id, stage):
     return None
 
 
+def unfinished(progress, quest):
+    stage = progress.get('stage')
+    return stage is None or (stage != 6 and stage < 13 if quest == 'hero' else stage < 30)
+
+
 def eligible(peer, quest):
     progress = peer['quests'].get(quest, {})
-    stage = progress.get('stage')
-    return progress.get('eligible', False) and (stage is None or (stage != 6 and stage < 13 if quest == 'hero' else stage < 30))
+    return progress.get('eligible', False) and unfinished(progress, quest)
 
 
 def compatible(a, b, quest):
@@ -50,6 +54,8 @@ def valid_member(value):
             return False
     if value.get('active_quest') is not None and not isinstance(value['active_quest'], str):
         return False
+    if value.get('activity_key') is not None and not isinstance(value['activity_key'], str):
+        return False
     for key in ['quests', 'claims', 'overrides']:
         if not isinstance(value.get(key), dict):
             return False
@@ -61,6 +67,8 @@ def valid_member(value):
             if progress.get('stage') is not None and not isinstance(progress['stage'], (int, float)):
                 return False
             if progress.get('has_key') is not None and not isinstance(progress['has_key'], bool):
+                return False
+            if progress.get('queued') is not None and not isinstance(progress['queued'], bool):
                 return False
         for key in ['claims', 'overrides']:
             if value[key].get(quest) is not None and not isinstance(value[key][quest], str):
@@ -145,3 +153,34 @@ class PartnerCoordinator:
 
     def has_live_partner(self, quest, now):
         return self.peer(quest, now) is not None
+
+    def waiting_peer(self, quest, now):
+        """A matched peer, or an explicitly named peer still working toward this queued quest."""
+        matched = self.peer(quest, now)
+        if matched is not None:
+            return matched
+        name = self.overrides.get(quest)
+        current = self.current
+        if not name or current is None or not current['available'] or current['active_quest'] != quest or not eligible(current, quest):
+            return None
+        for other in self.roster(now):
+            if normalize(other['name']) != normalize(name) or other['session'] == self.session:
+                continue
+            if other['active_quest'] == quest:
+                continue
+            progress = other['quests'].get(quest, {})
+            if not other['available'] or not current['world'] or other['world'] != current['world']:
+                continue
+            if current['gang'] is None or other['gang'] is None or current['gang'] == other['gang']:
+                continue
+            if not progress.get('queued', False) or not unfinished(progress, quest):
+                continue
+            override = other['overrides'].get(quest)
+            if override and normalize(override) != normalize(current['name']):
+                continue
+            return other
+        return None
+
+    def progress_key(self, quest, now):
+        peer = self.waiting_peer(quest, now)
+        return json.dumps([peer['session'], peer['quests'].get(quest), peer.get('activity_key')]) if peer else ''

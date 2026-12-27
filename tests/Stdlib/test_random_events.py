@@ -129,6 +129,7 @@ class Game:
 
 def test_evade_retries_a_blocked_pen_and_only_returns_after_the_zombie_disappears():
     import rs2004.random_events as events
+    from rs2004 import _runtime
     from rs2004.traversal import traversal
 
     scene = Scene()
@@ -154,21 +155,22 @@ def test_evade_retries_a_blocked_pen_and_only_returns_after_the_zombie_disappear
         return predicate()
 
     saved = (events._core, events.npcs, events.game, events.local_tile,
-             type(traversal).walk_resilient, events.execution.delay_until)
+             type(traversal).walk_resilient, events.execution.delay_until, _runtime.bot)
     try:
         events._core, events.npcs, events.game = Core(), scene, Game()
         events.local_tile = lambda: HERE
         type(traversal).walk_resilient = walk
         events.execution.delay_until = wait
+        _runtime.bot = BarrierRecoveryBot(scene, False)
         guardian = events._RandomEvents()
         assert list(guardian._evade('zombie', lambda message: None)) == ['walk', 'wait', 'walk', 'wait', 'walk']
         assert calls == ['escape', 'escape', 'return']
     except Exception as error:
         (events._core, events.npcs, events.game, events.local_tile,
-         type(traversal).walk_resilient, events.execution.delay_until) = saved
+         type(traversal).walk_resilient, events.execution.delay_until, _runtime.bot) = saved
         raise error
     (events._core, events.npcs, events.game, events.local_tile,
-     type(traversal).walk_resilient, events.execution.delay_until) = saved
+     type(traversal).walk_resilient, events.execution.delay_until, _runtime.bot) = saved
 
 
 def test_hostile_events_are_never_put_on_the_give_up_cooldown():
@@ -187,6 +189,50 @@ def test_hostile_events_are_never_put_on_the_give_up_cooldown():
     events._RandomEvents._evade, events._RandomEvents._detect_raw = saved
     assert result == ['escaping']
     assert 'evade:zombie' not in guardian.cooldown_until
+
+
+class BarrierRecoveryBot:
+    def __init__(self, scene, allowed=True):
+        self.scene = scene
+        self.allowed = allowed
+
+    def escape_random_event(self):
+        if not self.allowed:
+            return False
+        yield 'cross-barrier'
+        self.scene.at = Tile(101, 100, 0)
+        self.scene.alive = False
+        return True
+
+
+def test_hostile_escape_finishes_a_scripted_barrier_before_retrying_ordinary_movement():
+    import rs2004.random_events as events
+    from rs2004 import _runtime
+    from rs2004.traversal import traversal
+
+    scene = Scene()
+    scene.at = HERE
+    def walk(self, tile, **kwargs):
+        assert not scene.alive
+        assert tile == scene.at and tile != HERE
+        yield 'return'
+        return True
+
+    saved = (events._core, events.npcs, events.game, events.local_tile,
+             type(traversal).walk_resilient, _runtime.bot)
+    try:
+        events._core, events.npcs, events.game = Core(), scene, Game()
+        events.local_tile = lambda: scene.at
+        type(traversal).walk_resilient = walk
+        _runtime.bot = BarrierRecoveryBot(scene)
+        guardian = events._RandomEvents()
+        assert list(guardian._evade('zombie', lambda message: None)) == ['cross-barrier', 'return']
+    except Exception as error:
+        (events._core, events.npcs, events.game, events.local_tile,
+         type(traversal).walk_resilient, _runtime.bot) = saved
+        raise error
+    (events._core, events.npcs, events.game, events.local_tile,
+     type(traversal).walk_resilient, _runtime.bot) = saved
 
 
 def test_an_ent_is_a_hijack_only_when_it_is_the_tree_being_chopped():

@@ -16,6 +16,8 @@ from rs2004.quests.defs.heroquest.config import hero_config
 from rs2004.quests.defs.shieldofarrav.areas import SOA_ID
 from rs2004.quests.defs.heroquest.areas import HERO_ID
 from rs2004.catalogs.record import Record
+from rs2004.events import SKILL_NAMES
+from rs2004.quests.data import quest_record
 
 from rs2004.catalogs import FOOD_OPTIONS, LOADOUT_SETTING, ContinueDialog, selected_loadout, sustain
 from rs2004.quests.defs import QUEST_DEFS, def_by_id
@@ -79,6 +81,15 @@ class EatFood(Task):
 
 
 class AIOQuester(TaskBot):
+    def escape_random_event(self):
+        from rs2004.quests.defs.legends.areas import in_jungle_band
+        from rs2004.quests.defs.legends.jungle import chop_through_band, through_north
+        if not in_jungle_band(game.tile()):
+            return False
+        self.log('random event: cutting back out of the Kharazi barrier before fleeing')
+        escaped = yield from chop_through_band(1, through_north, self.log)
+        return escaped
+
     partnership_paused = False
     preparation = None
     preparation_unsubscribe = None
@@ -375,8 +386,13 @@ class AIOQuester(TaskBot):
         gang = self.established_gang or resolve_gang(arrav_config.gang, game.my_name())
         entries = {}
         for id in PARTNER_QUESTS:
-            entries[id] = {'stage': progress[id].stage if id in progress else None, 'has_key': inventory.count_by_id(SOA_ID.STORE_KEY if id == 'blackarmgang' else HERO_ID.MISC_KEY) > 0, 'eligible': id in progress and id in self.picked and self.running_id == id and (self.preparation is None or bool(coordinator.partner(id)))}
+            entries[id] = {'stage': progress[id].stage if id in progress else None, 'has_key': inventory.count_by_id(SOA_ID.STORE_KEY if id == 'blackarmgang' else HERO_ID.MISC_KEY) > 0, 'eligible': id in progress and id in self.picked and self.running_id == id and (self.preparation is None or bool(coordinator.partner(id))),
+                           'queued': id in self.picked and quests.status(quest_record(id).name) != 'complete'}
         snapshot = {'name': game.my_name() or '', 'world': str(game.world()), 'gang': gang, 'quests': entries, 'active_quest': self.running_id, 'available': game.ingame() and skills.effective('hitpoints') > 0 and not self.died and not self.skip_requested and not self.restart_requested and not self.partnership_paused, 'trade_active': trade.active()}
+        at = game.tile()
+        snapshot['activity_key'] = json.dumps([self.running_id, progress[self.running_id].stage if self.running_id is not None and self.running_id in progress else None,
+            [at.x, at.z, at.level] if at is not None else None, [[item.id, item.count] for item in inventory.items()],
+            sum([_core.get_experience(index) for index in SKILL_NAMES]), _core.last_progress()])
         message = coordinator.update(snapshot, now)
         try:
             send_bot_message('*', {'type': 'quest-partner-v1', 'member': message})
@@ -402,11 +418,10 @@ class AIOQuester(TaskBot):
                 self.log(id + ': partner ' + config.partner)
 
     def waiting_for_partner(self, id):
-        return self.partner_coordinator is not None and self.partner_coordinator.has_live_partner(id, _core.step_time())
+        return self.partner_coordinator is not None and self.partner_coordinator.waiting_peer(id, _core.step_time()) is not None
 
     def partner_progress_key(self, id):
-        peer = self.partner_coordinator.peer(id, _core.step_time()) if self.partner_coordinator is not None else None
-        return json.dumps([peer['session'], peer['quests'].get(id)]) if peer else ''
+        return self.partner_coordinator.progress_key(id, _core.step_time()) if self.partner_coordinator is not None else ''
 
     def on_pause(self):
         self.partnership_paused = True

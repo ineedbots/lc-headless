@@ -324,6 +324,7 @@ class Minigame:
             yield from execution.delay_ticks(1)
         if not chat_dialog.is_open() or game.tick() - pending.started >= 80:
             self._chest = None
+        self._log(f'chest acknowledgement missing: key {pending.id} {pending.before}->{inventory.count_by_id(pending.id)}, paste {pending.paste}->{inventory.count_by_id(ID.SWAMP_PASTE)}, dialogue={chat_dialog.is_open()}')
         return False
 
     def open_chests(self, minimum_tier=0):
@@ -353,9 +354,11 @@ class Minigame:
                 _w41 = yield from self._route.local(room.tile, 1)
                 _c38 = not (_w41)
             if _c38:
+                self._log(f'chest route failed: key {key.id}, room {room}, at {game.tile()}')
                 return False
             chest = yield from find_scene_target(lambda: loc_at(matching.chest_id, room.tile), 4)
             if not chest or event_signal.pending():
+                self._log(f'chest unavailable: key {key.id}, target {room.tile}, at {game.tile()}')
                 return False
             self._chest = Record({
                 'id': key.id,
@@ -365,6 +368,7 @@ class Minigame:
             })
             if not (chest.interact('Open')):
                 self._chest = None
+                self._log(f'chest refused Open: key {key.id}, at {game.tile()}')
                 return False
             _w42 = yield from self._finish_chest()
             if not (_w42):

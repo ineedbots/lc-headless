@@ -1,4 +1,4 @@
-"""Harold acknowledges one ale and can gamble without a cocktail shopping trip."""
+"""Harold acknowledges the ale and prepares a cocktail before the reliable gambling route."""
 
 import rs2004.quests.defs.deathplateau as dp
 from rs2004.quests.defs.deathplateau import harold
@@ -19,9 +19,15 @@ def snapshot(stage=50):
 
 def optional_drink_planning():
     state = snapshot()
-    for coins in [1, 40, 101, 130]:
+    for coins in [101, 130]:
         state.inv['coins'] = coins
-        expect(dp.decide(state).name).to_be('gamble with Harold for the IOU')
+        step = dp.decide(state)
+        expect(step.kind).to_be('buy')
+        expect(step.item).to_be('Blurberry special')
+        expect(step.shop.npc).to_be('Barman')
+    for coins in [1, 40]:
+        state.inv['coins'] = coins
+        expect(dp.decide(state).kind).to_be('wait')
     state.inv['coins'] = 0
     expect(dp.decide(state).kind).to_be('wait')
     state.inv['coins'] = 1
@@ -33,9 +39,10 @@ def optional_drink_planning():
     state.bank = {}
     for drink in [dp.DEATH_ITEM.BLURBERRY_SPECIAL, dp.DEATH_ITEM.PREMADE_BLURBERRY_SPECIAL]:
         state.bank_ids = {drink.id: 1}
+        state.inv['coins'] = 101
         expect(dp.decide(state).items[0]['id']).to_be(drink.id)
         state.tile = dp.TILE.HAROLD
-        expect(dp.decide(state).name).to_be('gamble with Harold for the IOU')
+        expect(dp.decide(state).items[0]['id']).to_be(drink.id)
         state.tile = dp.TILE.DENULTH
     state = snapshot(40)
     state.inv = {}
@@ -48,7 +55,7 @@ def optional_drink_planning():
     expect(dp.decide(state).name).to_contain('Denulth')
 
 
-test('gamble planning uses affordable coins and optional stock without leaving Harold for a drink', optional_drink_planning)
+test('gamble planning obtains a cocktail from the bank or bar instead of an unbounded sober loop', optional_drink_planning)
 
 
 def ale_case(consumed, menu, expected):

@@ -196,11 +196,13 @@ def stage_step(snap, area, stage):
     # Why: The doll chest pocket's only exit is absent from the nav pack, so leave it explicitly.
     if inside_witch_house(snap.tile):
         return custom("let yourself out of Kardia's house", leave_witch_house)
-    # Why: Keep the bow equipped through the rope shot and reserve inventory space for the orb sweep; equip melee gear only after the robe-only door.
+    # Keep the bow through the rope shot; the later robe-only door has its own gear exception.
     underway = stage >= UP_STAGE.PASSED_BRIDGE and stage < UP_STAGE.DEFEATED_IBAN
     if underway and area == 'area1' and passage.east_of_chasm(snap.tile):
         return bridge_leg(snap, area)
-    bare = flag(snap, UP_FLAG.DOLL_COMPLETE) and stage < UP_STAGE.DEFEATED_IBAN
+    # Restore melee gear while hunting disciples; strip only once both robes are available.
+    robes = held(snap, UP_ITEM.ZAM_TOP) > 0 and held(snap, UP_ITEM.ZAM_BOTTOM) > 0
+    bare = flag(snap, UP_FLAG.DOLL_COMPLETE) and stage < UP_STAGE.DEFEATED_IBAN and (robes or inside_iban_temple(snap.tile))
     gear = (draw_gear(snap) if stage >= UP_STAGE.PASSED_BRIDGE and not bare else None)
     if gear:
         return gear

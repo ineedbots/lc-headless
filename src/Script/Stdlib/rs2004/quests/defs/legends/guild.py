@@ -2,6 +2,7 @@
 
 from rs2004 import execution
 from rs2004.dialogue import chat_dialog
+from rs2004.entities import locs
 from rs2004.quests.exec.steps import open_bank_leg
 from rs2004.catalogs.record import Record
 from rs2004.game import game
@@ -77,7 +78,15 @@ def enter_guild(log):
         _result2 = yield from walk_through_gate(log)
         return _result2
     # Why: the guard patrols, so the leash-limited `gotoNpc` loses him; `Reach` searches the scene and lets the server chase.
-    status = yield from reach.npc_dialog(LQ_NPC.GUARD, LQ_TILE.GUARD, log=log)
+    # Opening the gate starts the guard's conversation remotely. A Talk-to click during that
+    # conversation cancels it and tries to reach a guard behind the closed gate.
+    gate = locs.query().where(lambda loc: loc.id in [LQ_LOC_ID.GUILD_GATE_L, LQ_LOC_ID.GUILD_GATE_R]).nearest()
+    opened = False
+    if gate is not None and gate.interact('Open'):
+        opened = yield from execution.delay_until(lambda: chat_dialog.is_open() or chat_dialog.can_continue(), 6000)
+    status = 'done'
+    if not opened:
+        status = yield from reach.npc_dialog(LQ_NPC.GUARD, LQ_TILE.GUARD, log=log)
     if status != 'done':
         log('the Legends guard never opened a dialogue')
         return False

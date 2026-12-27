@@ -20,16 +20,23 @@ class LiveWoodcut(TickWoodcutter):
             self.sample = (now, xp)
         if self.sample is not None and not self.filled:
             elapsed = now - self.sample[0]
-            if elapsed >= (15000 if self.bank_mode else 180000):
+            # Harvests are random even with perfect batches. A longer fixed sample tests sustained
+            # throughput without letting a few failed rolls decide the 80,000 XP/hour benchmark.
+            if elapsed >= (15000 if self.bank_mode else 900000):
                 self.rate = int((xp - self.sample[1]) * 3600000 / elapsed)
                 assert 3 in self.cycle.gaps and self.rate > 0
                 if not self.bank_mode:
                     assert self.rate >= 80000, f'Drop rate below 80000 XP/hr: {self.rate}'
                 assert inventory.contains('Knife') and kit.carrier(self.active) is not None
-                if inventory.free():
+                # The last batch may still have a queued drop or fletch receipt.
+                # Stop issuing batches, settle those effects, then fill only free slots.
+                yield from execution.delay_ticks(3)
+                for attempt in range(3):
+                    if inventory.is_full():
+                        break
                     chat.command('give willow_logs ' + str(inventory.free()))
                     yield from execution.delay_until_ticks(inventory.is_full, 5)
-                assert inventory.is_full()
+                assert inventory.is_full(), 'full-pack setup did not settle after three attempts'
                 self.filled = True
                 self.before = self.cycle.batches
                 self.fill_xp = skills.xp('woodcutting')

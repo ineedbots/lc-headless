@@ -4,6 +4,7 @@ from rs2004.execution import event_signal
 from rs2004.messages import game_messages
 
 import math
+import _core
 from rs2004.catalogs.record import Record
 
 __all__ = ['Temple']
@@ -21,6 +22,7 @@ MIN_PRICE = {960: 1, 1941: 3, 3420: 2, 3424: 2}
 class Temple:
     resupply_reason = ''
     _cured = False
+    _temporary_until = 0
 
     def __init__(self, supply, ready=None):
         if ready is None:
@@ -93,6 +95,14 @@ class Temple:
         if not (_w9):
             return False
         afflicted = npcs.query().name(SM_NPC.RAZMIRE_AFFLICTED).within(12).nearest()
+        local_cure = self._cured or _core.step_time() < self._temporary_until
+        # His shared appearance cannot prove this character received access.
+        if not local_cure and perm_serum_vial_id() is not None:
+            result = yield from self._apply_permanent()
+            return result
+        if not local_cure and serum_vial_id() is not None:
+            result = yield from self._apply_temporary()
+            return result
         if afflicted:
             op = ([op for op in afflicted.actions() if ('talk' in op.lower())] or [None])[0]
             if not op or not (afflicted.interact(op)):
@@ -110,6 +120,26 @@ class Temple:
             return False
         _result12 = yield from talk_villager(SM_NPC.RAZMIRE, SM_NPC.RAZMIRE_AFFLICTED, SM_TILE.RAZMIRE, ['Ok'], s.log)
         return _result12
+
+    def _apply_temporary(self):
+        id = serum_vial_id()
+        vial = ([item for item in inventory.items() if item.id == id] or [None])[0]
+        npc = npcs.query().name(SM_NPC.RAZMIRE, SM_NPC.RAZMIRE_AFFLICTED).within(12).nearest()
+        if id is None or not vial or not npc:
+            return False
+        before = held(id)
+        if not vial.use_on(npc):
+            return False
+        received = yield from execution.delay_until(lambda: held(id) < before or event_signal.pending(), 8000)
+        if not received or event_signal.pending() or held(id) >= before:
+            return False
+        # Server access lasts 200 ticks; expire locally early without reading hidden flags.
+        self._temporary_until = _core.step_time() + 90000
+        yield from execution.delay_ticks(2)
+        if chat_dialog.is_open() or chat_dialog.can_continue():
+            result = yield from drive_once(['Ok'], self._supply.log)
+            return result
+        return True
 
     def _shop(self, order):
         _w13 = yield from self._wake()

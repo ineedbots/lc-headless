@@ -105,8 +105,9 @@ describe('witchshouse gets into the house before anything else', _fn8)
 def _fn15():
     def _fn16():
         step = decide(snap(Obj({'stage': WH_STAGE.STARTED, 'worn': [WH_OBJ.GLOVES], 'ids': [WH_OBJ.DOOR_KEY, WH_OBJ.MAGNET]})))
-        expect(named(step)).to_contain('drop the magnet')
-    test('a magnet carried into stage 1 is dropped so the cupboard will hand one out', _fn16)
+        expect(step.kind).to_be('buy')
+        expect(step.item).to_be('Cheese')
+    test('the shared stage-one journal preserves a held magnet and prepares the mouse', _fn16)
 
     def _fn17():
         _merged18 = {}

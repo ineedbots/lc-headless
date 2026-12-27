@@ -283,8 +283,9 @@ def _fn31():
     def _fn38():
         inv = {_k: _v for _k, _v in [['coins', 500]]}
         step = decide(snap(Record({'progress': progress(DP_STAGE.GIVEN_ALE)})).with_fields({'inv': inv}))
-        expect(custom_name(step)).to_be('gamble with Harold for the IOU')
-    test('given ale with coins needs no cocktail purchase', _fn38)
+        expect(step.kind).to_be('buy')
+        expect(step.item).to_be('Blurberry special')
+    test('given ale with coins buys the cocktail before gambling', _fn38)
 
     def _fn40():
         step = decide(snap(Record({'progress': progress(DP_STAGE.GIVEN_IOU), 'inv_ids': [DEATH_ITEM.IOU.id], 'inv': ['Iou']})))
@@ -499,7 +500,7 @@ test('startup deposit keeps a carried Blurberry special', _fn74)
 def _cases__fn75(coins):
     def _fn75():
         before = (snap(Record({'progress': progress(DP_STAGE.GIVEN_ALE)}))).with_fields({'bank': {}, 'bank_coins': 0, 'inv': {_k: _v for _k, _v in [['coins', coins]]}})
-        expect(custom_name(decide(before))).to_contain('gamble')
+        expect(decide(before).kind).to_be('buy')
         after = (before).with_fields({'inv': {'coins': coins - 30, 'blurberry special': 1}, 'inv_ids': {2028: 1}})
         expect(custom_name(decide(after))).to_contain('gamble')
     return [_fn75]
@@ -507,7 +508,7 @@ def _cases__fn75(coins):
 
 for coins in [131, 400]:
     _fn75, = _cases__fn75(coins)
-    test(f'{coins} coins can be gambled without buying a cocktail', _fn75)
+    test(f'{coins} coins cover the cocktail and a subsequent stake', _fn75)
 
 
 def _cases__fn78(id):
@@ -525,7 +526,8 @@ for id in [2028, 2064]:
 
 def _fn82():
     step = decide((snap(Record({'progress': progress(DP_STAGE.GIVEN_ALE)}))).with_fields({'bank': {}, 'bank_coins': 0, 'inv': {_k: _v for _k, _v in [['coins', 130]]}}))
-    expect(custom_name(step)).to_contain('gamble')
+    expect(step.kind).to_be('buy')
+    expect(step.est_gp).to_be(100)
 
 
-test('no cocktail purchase budget is required', _fn82)
+test('a cocktail purchase keeps a coin reserve for the first stake', _fn82)

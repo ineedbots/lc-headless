@@ -9,6 +9,7 @@ from rs2004.catalogs.record import Record
 __all__ = ['note_id', 'withdraw_noted', 'MorttonShop']
 
 from rs2004.quests.defs.mortton.areas import SM_NPC, SM_TILE
+from rs2004.quests.defs.mortton.town import drive_once
 from rs2004.market.catalog import live_catalog, noted_id, tradeable
 from bots.shades_of_mortton.supply import held
 COIN_RESERVE = 500
@@ -58,18 +59,37 @@ class MorttonShop:
             return False
         if shop.is_open():
             return True
-        _w2 = yield from self._supply.walk(SM_TILE.RAZMIRE)
-        _c1 = not (_w2)
-        if not _c1:
-            _w3 = yield from self._wake()
-            _c1 = not (_w3)
-        if _c1 or event_signal.pending():
+        arrived = yield from self._supply.walk(SM_TILE.RAZMIRE)
+        if not arrived:
             return False
-        keeper = npcs.query().name(SM_NPC.RAZMIRE).action('Trade-General-Store').within(12).nearest()
-        if not keeper or not (keeper.interact('Trade-General-Store')):
-            return False
-        yield from execution.delay_until(lambda: shop.is_open() or event_signal.pending(), 5000)
-        return shop.is_open() and not event_signal.pending()
+        # His appearance is shared, but cure access belongs to each player.
+        for attempt in range(3):
+            awake = yield from self._wake()
+            if event_signal.pending():
+                return False
+            if not awake:
+                self._supply.log('Razmire cure interaction did not settle; retrying shop access')
+                yield from execution.delay_ticks(2)
+                continue
+            keeper = npcs.query().name(SM_NPC.RAZMIRE).action('Trade-General-Store').within(12).nearest()
+            if not keeper or not keeper.interact('Trade-General-Store'):
+                self._supply.log('Razmire trade target changed; retrying shop access')
+                yield from execution.delay_ticks(2)
+                continue
+            yield from execution.delay_until(lambda: shop.is_open() or chat_dialog.is_open() or chat_dialog.can_continue() or event_signal.pending(), 5000)
+            if event_signal.pending():
+                return False
+            if shop.is_open():
+                return True
+            if not chat_dialog.is_open() and not chat_dialog.can_continue():
+                self._supply.log('Razmire trade opened no interface; retrying shop access')
+                yield from execution.delay_ticks(2)
+                continue
+            self._supply.log('Razmire answered with dialogue instead of a shop; rechecking cure access')
+            dismissed = yield from drive_once(['Ok'], self._supply.log)
+            if not dismissed:
+                return False
+        return False
 
     def budget(self, id):
         return purchase_budget(id)
@@ -119,10 +139,14 @@ class MorttonShop:
                 'purchased': 0,
                 'buying': None,
             })
+            loose_before = held(id)
             _core.inv_button(row, op + 1)
             _w9 = yield from self.resume()
             if not (_w9):
-                return False
+                # Shared stock can decay or be bought after our sale. A partial receipt
+                # still advances the target; use remaining notes within the same bound.
+                if event_signal.pending() or self.pending() or held(id) <= loose_before:
+                    return False
         return held(id) >= target
 
     def resume(self):

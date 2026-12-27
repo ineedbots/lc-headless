@@ -7,6 +7,16 @@ INTRO = '@str@A small boy has kicked his ball over the fence into the|@str@nearb
 MAGNET_DONE = '@str@I have found a magnet in a cupboard in the basement.|'
 
 
+def shared_revision_289_pages():
+    before_and_after_magnet = INTRO + '@dbl@I should find a way into the @dre@garden@dbl@ where the @dre@ball@dbl@ is'
+    unlocked = INTRO + '@dbl@I should avoid the @dre@witch@dbl@ to reach the shed with the @dre@ball'
+    expect(parse_witchs_house_journal(before_and_after_magnet).stage).to_be(WH_STAGE.STARTED)
+    expect(parse_witchs_house_journal(unlocked).stage).to_be(WH_STAGE.UNLOCKED_DOOR)
+
+
+test('revision 289 shares the magnet page but exposes the unlocked-door journal', shared_revision_289_pages)
+
+
 def _fn1():
     def _fn2():
         expect(parse_witchs_house_journal('')).to_be_undefined()

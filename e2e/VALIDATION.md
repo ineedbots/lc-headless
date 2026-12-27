@@ -1,5 +1,12 @@
 # Recorded live quest validation
 
+Latest: [clean 99-scenario pass, December 27](validation-2026-12-27.md).
+All 99 cases passed in one complete run on one unchanged functional revision.
+Both full F2P queues completed 18/18 quests with 39 QP and zero deaths.
+The report records per-case times, frozen source/binary provenance and the
+retained earlier failures. The [December 26 report](validation-2026-12-26.md)
+preserves the preceding combined evidence across fixes and fresh retests.
+
 These are measured acceptance results from November 23, 2026, on local revision
 289. Quest execution used nominal 600 ms ticks, per-character infinite run and
 the preparation disclosed by each suite. All cases below completed with zero
@@ -1807,3 +1814,14 @@ reproduced; the fresh diagnostic rerun completed normally.
 Raw run artifacts are local under ignored `build/e2e/` paths. This summary
 preserves the sanitized result and provenance for review without publishing raw
 client logs or account data.
+
+## Live regression fixes (2026-12-25)
+
+The original 95-case baseline had six failures. The complete regression
+passed 92/95; fresh retests of Legends Quest and both Shades profiles
+supply passing evidence for all 95 distinct scenarios. Both full F2P
+queues completed all 18 quests at 39 QP with zero deaths.
+
+See the [detailed validation record](validation-2026-12-25.md) for fixes,
+separate run provenance, benchmark sampling, automated checks and retained
+failed attempts. This is combined evidence, not a single 95/95 execution.

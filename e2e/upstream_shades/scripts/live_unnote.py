@@ -20,6 +20,16 @@ class Unnote(ShadesOfMortton):
             ok = yield from self._shop.refill(id, target)
             self.log('PROBE after ' + str(id) + ': ' + str([(item.id, item.count) for item in inventory.items()]))
             assert ok and inventory.count_by_id(id) == target, 'native buyback failed for ' + str(id)
+            if id == 379 and target == 12:
+                # These are generated probe outputs. Verify them first, then release
+                # their slots so spare notes do not consume the expedition reserve.
+                yield from shop.close()
+                for item in [row for row in inventory.items() if row.id == 379]:
+                    before = inventory.count_by_id(379)
+                    assert item.interact('Drop'), 'clear verified food output'
+                    cleared = yield from execution.delay_until(lambda: inventory.count_by_id(379) < before, 5000)
+                    assert cleared, 'verified food output did not clear'
+
         yield from shop.close()
         self.log('E2E_RESULT ' + json.dumps({'case': self.case, 'name': game.my_name(), 'passed': True, 'items': [379, 1513, 139]}))
         stop_account()

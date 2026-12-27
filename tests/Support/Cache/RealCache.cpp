@@ -58,7 +58,7 @@ namespace
     }
 }
 
-std::shared_ptr<const GameCache_s> RealCache::RequireShared(Revision_e revision)
+std::filesystem::path RealCache::RequireDirectory(Revision_e revision)
 {
     const auto variable = GetVariable(revision);
     const auto directory = GetCacheDirectory(variable);
@@ -67,11 +67,17 @@ std::shared_ptr<const GameCache_s> RealCache::RequireShared(Revision_e revision)
         SKIP(std::format("Set {} to a {} cache folder to run this test", variable, static_cast<u16>(revision)));
     }
 
+    return *directory;
+}
+
+std::shared_ptr<const GameCache_s> RealCache::RequireShared(Revision_e revision)
+{
+    const auto directory = RequireDirectory(revision);
     static auto caches = std::map<Revision_e, std::shared_ptr<const GameCache_s>>{};
     auto& cache = caches[revision];
     if (!cache)
     {
-        cache = Load(*directory, revision);
+        cache = Load(directory, revision);
     }
 
     return cache;

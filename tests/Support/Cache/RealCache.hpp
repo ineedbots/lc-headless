@@ -13,6 +13,7 @@ public:
     RealCache() = delete;
 
     // Skips the test when the revision's variable isn't set.
+    [[nodiscard]] static std::filesystem::path RequireDirectory(Revision_e revision);
     [[nodiscard]] static const GameCache_s& Require(Revision_e revision);
     [[nodiscard]] static std::shared_ptr<const GameCache_s> RequireShared(Revision_e revision);
 };

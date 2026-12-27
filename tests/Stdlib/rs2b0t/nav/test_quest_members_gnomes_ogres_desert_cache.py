@@ -117,3 +117,34 @@ def named_targets():
 
 
 test('every name a quest finds an NPC, loc or item by exists in the cache', named_targets)
+
+
+def tourist_trap_slip_pockets():
+    import _core
+    from rs2004.quests.defs.touristtrap import tourist_trap_area
+    steps = [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [1, -1], [-1, -1], [-1, 1]]
+    missing = []
+    # Forced-move failure endpoints themselves are blocked in the static map.
+    # Audit the walkable window-side pocket the player can move onto afterward.
+    pending, visited = [[3282, 3037], [3283, 3032]], []
+    while pending:
+        at = pending.pop(0)
+        if at in visited:
+            continue
+        visited.append(at)
+        assert len(visited) < 100, 'window-side escape pocket must be sealed from the camp'
+        status, exits = _core.walk_tile(at[0], at[1], 0)
+        assert status == 1, 'walkable escape-pocket tile: ' + str(at)
+        if tourist_trap_area(Tile(at[0], at[1], 0)) != 'surfaceJail':
+            missing.append(at)
+        for bit, delta in enumerate(steps):
+            if exits & (1 << bit):
+                other = [at[0] + delta[0], at[1] + delta[1]]
+                if other not in visited:
+                    pending.append(other)
+    assert not missing, 'escape pocket tiles misclassified as main camp: ' + str(missing)
+    for x, z in [[3282, 3038], [3280, 3039], [3278, 3040]]:
+        assert tourist_trap_area(Tile(x, z, 0)) == 'surfaceJail', 'forced slip landing: ' + str([x, z])
+
+
+test('jail slip landings and the sealed window-side pocket retain scripted recovery', tourist_trap_slip_pockets)

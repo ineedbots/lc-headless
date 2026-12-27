@@ -682,6 +682,8 @@ The shop closes for banking; the former `recheck_seconds` setting is removed.
 
 Active chopping allows three-tick batches even when the tree fails the local
 reach check. Approaching a tree alone does not start those batches.
+The controller polls on client frames and gates each action by the observed server
+tick, keeping generator completion from adding a fourth tick between batches.
 
 The ordinary Woodcutter also supports `tick_manip="3-tick knife and log"`.
 It obtains a carrier at camp when needed and preserves one usable carrier during
