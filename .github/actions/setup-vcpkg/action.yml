@@ -39,6 +39,12 @@ runs:
           "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
         fi
 
+    # The raw GitHub license endpoint can return 503 even when Boost's own mirror works.
+    # Derive the cache name/hash from the pinned registry and verify before publishing.
+    - name: Prime verified Boost license download
+      shell: bash
+      run: python tools/ci/prime_boost_license.py
+
     # The binary cache holds both configurations' packages, so Debug and Release of one preset share it. vcpkg rebuilds
     # any package whose ABI hash changed, such as after a compiler update, so a stale restore is only slower.
     - name: Restore vcpkg binary cache

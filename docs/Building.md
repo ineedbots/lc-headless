@@ -66,6 +66,12 @@ to keep those types and their ABI consistent.
 
 [vcpkg-configuration.json](../vcpkg-configuration.json) enables the [pocketpy overlay port](../ports/pocketpy), which supplies version 2.2.0 rather than the registry's older 1.x versions. Keep the overlay and manifest with the source tree. CPython is not needed for the normal build: CMake embeds the project's Python standard library using [EmbedStdlib.cmake](../cmake/EmbedStdlib.cmake).
 
+CI primes the pinned Boost license in vcpkg's download cache from the official
+Boost mirror, verifying the SHA512 recorded in the pinned registry before writing
+it. This avoids intermittent HTTP 503 responses from the raw GitHub endpoint.
+If the mirror is unavailable, normal vcpkg downloads still run; verification is
+never disabled and dependency versions are unchanged.
+
 ## Configure, build and test
 
 The first configure can take a while because it builds dependencies. Run one platform's sequence:
