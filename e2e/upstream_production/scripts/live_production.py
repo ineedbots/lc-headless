@@ -77,8 +77,14 @@ class Acceptance(LoopingBot):
             self.log('ACCEPTANCE intact row ' + str(selected.tile()))
             yield from arena.cross_edge(bot, edge, source, dest)
             if bot.in_pit_now():
-                yield from arena.ClimbOutOfPit(bot).execute()
-                assert not bot.in_pit_now(), 'plank fall recovery failed'
+                # The production task retries on later loops if the fall still owns
+                # movement or the rope approach outlasts its first bounded attempt.
+                for recovery in range(3):
+                    yield from execution.delay_ticks(2)
+                    yield from arena.ClimbOutOfPit(bot).execute()
+                    if not bot.in_pit_now():
+                        break
+                assert not bot.in_pit_now(), 'plank fall recovery exhausted three rope attempts'
                 return 600
             x, z = arena.PILLARS[dest]
             landing = Tile(x, z, 3)
