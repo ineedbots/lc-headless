@@ -23,9 +23,18 @@ Issues are the current backlog; design documents provide implementation context 
 4. Implement the work on a feature branch from `develop` and link the issue in the pull request into
    `develop`. Use `Refs: #123` for partial or related work and `Resolves: #123` when the change completes
    the issue, following the [issue reference convention](#bodies-and-issue-references) below.
-5. Close an issue when its acceptance criteria are met, relevant checks pass and the change is merged.
+5. Put one explicit `Resolves: #123` footer per completed issue in the PR description.
+   A merge into `develop` triggers [issue closure automation](../../.github/workflows/close-linked-issues.yml):
+   it finds the merged PRs in the push and closes their explicitly resolved same-repository issues with a
+   comment linking the fixing PR. `Refs: #123` is for partial or related work and never closes the issue.
+   Use plain standalone footers outside code blocks, quotes and HTML comments. `Fixes` and `Closes` are
+   accepted aliases; same-repository qualified references also work. Cross-repository closure is excluded.
+6. Close an issue when its acceptance criteria are met, relevant checks pass and the change is merged.
    Record the resolving pull request or commit, validation results and any remaining limitations in the
-   issue. Verify closure after a merge into `develop`; close it manually if it remains open. For work
+   issue. Verify the closure workflow after a merge into `develop`; investigate failures before a manual
+   fallback. GitHub's native closing keywords only auto-close on the default branch (`master`), so the
+   integration workflow provides closure on `develop`. It runs only integrated branch code, ignores
+   forced/deleted pushes and unmerged PRs, and leaves already-closed issues unchanged. For work
    completed without a code change, record the evidence and reason for closure. Link follow-up issues
    for remaining work, and explain duplicate, declined or superseded closures with a reference or reason.
 
