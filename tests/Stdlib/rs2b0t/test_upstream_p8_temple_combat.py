@@ -192,8 +192,8 @@ def shop_recovers_a_shared_cured_appearance_with_bounded_retries():
         spy_on(shop_module, 'drive_once').mock_implementation(dismiss)
         port = MorttonShop(Supplies(s.log), lambda: done(wakes.append(True) or True))
         outcome = yield from port.open()
-        assert outcome == available and len(wakes) == 2
-        assert attempts == ['Trade-General-Store', 'Trade-General-Store']
+        assert outcome == available and len(wakes) == (2 if available else 3)
+        assert attempts == ['Trade-General-Store'] * (2 if available else 3)
         assert not talking[0]
 
 
@@ -206,3 +206,31 @@ test('missing ashes source requests resupply before starting a tarromin hunt', u
 test('ready temporary and permanent serum bypass the preliminary afflicted conversation', ready_serum_does_not_require_a_gibberish_conversation)
 test('no serum still checks whether permanent access is already available', no_serum_checks_existing_cure_without_applying_any)
 test('shared Razmire appearance cannot turn gibberish dialogue into shop access or unbounded retries', shop_recovers_a_shared_cured_appearance_with_bounded_retries)
+
+
+def shop_retries_unsettled_wake_or_silent_trade():
+    from bots.shades_of_mortton.shop import MorttonShop
+    from rs2004.quests.defs.mortton.areas import SM_NPC
+    for mode in ['wake', 'silent', 'refused', 'never']:
+        s = world()
+        opened, wakes, trades = [False], [], []
+        spy_on(shop, 'is_open').mock_implementation(lambda: opened[0])
+        spy_on(chat_dialog, 'is_open').mock_return_value(False)
+        spy_on(chat_dialog, 'can_continue').mock_return_value(False)
+        def wake():
+            wakes.append(True)
+            return mode != 'never' and (mode != 'wake' or len(wakes) > 1)
+            yield
+        def trade(op):
+            trades.append(op)
+            opened[0] = mode == 'wake' or len(trades) > 1
+            return mode != 'refused' or len(trades) > 1
+        s.npc(SM_NPC.RAZMIRE, ['Trade-General-Store'], effect=trade)
+        port = MorttonShop(Supplies(s.log), wake)
+        result = yield from port.open()
+        assert result == (mode != 'never')
+        assert len(wakes) == (3 if mode == 'never' else 2)
+        assert len(trades) == (0 if mode == 'never' else (1 if mode == 'wake' else 2))
+
+
+test('shop recovery bounds unsettled cure and silent or refused trade attempts', shop_retries_unsettled_wake_or_silent_trade)

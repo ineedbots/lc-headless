@@ -63,20 +63,28 @@ class MorttonShop:
         if not arrived:
             return False
         # His appearance is shared, but cure access belongs to each player.
-        for attempt in range(2):
+        for attempt in range(3):
             awake = yield from self._wake()
-            if not awake or event_signal.pending():
+            if event_signal.pending():
                 return False
+            if not awake:
+                self._supply.log('Razmire cure interaction did not settle; retrying shop access')
+                yield from execution.delay_ticks(2)
+                continue
             keeper = npcs.query().name(SM_NPC.RAZMIRE).action('Trade-General-Store').within(12).nearest()
             if not keeper or not keeper.interact('Trade-General-Store'):
-                return False
+                self._supply.log('Razmire trade target changed; retrying shop access')
+                yield from execution.delay_ticks(2)
+                continue
             yield from execution.delay_until(lambda: shop.is_open() or chat_dialog.is_open() or chat_dialog.can_continue() or event_signal.pending(), 5000)
             if event_signal.pending():
                 return False
             if shop.is_open():
                 return True
             if not chat_dialog.is_open() and not chat_dialog.can_continue():
-                return False
+                self._supply.log('Razmire trade opened no interface; retrying shop access')
+                yield from execution.delay_ticks(2)
+                continue
             self._supply.log('Razmire answered with dialogue instead of a shop; rechecking cure access')
             dismissed = yield from drive_once(['Ok'], self._supply.log)
             if not dismissed:

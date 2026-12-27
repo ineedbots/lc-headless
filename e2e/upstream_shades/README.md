@@ -19,7 +19,9 @@ Prepared serum is applied directly to afflicted Razmire; the preliminary
 conversation checks existing permanent access only when no serum is available.
 If another player leaves Razmire looking cured, a trade may still open afflicted
 dialogue for this character. The shop opener dismisses it, rechecks cure access
-and retries once; it still requires the actual shop interface as success.
+and retries within three total attempts. Unsettled cure interactions, changed
+trade targets and silent trade attempts use the same bound; success still
+requires the actual shop interface.
 
 The wrapper runs the real controller. It must make its own serum/oil, hunt,
 cremate, collect an earned surplus key and open a silver chest. After a completed
