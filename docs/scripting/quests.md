@@ -304,6 +304,7 @@ The live run added more departures from rs2b0t:
 
 - **The Tourist Trap**
     - It searches the jail window by its exact tile, since the nearest window answers "I can't reach that!".
+    - Failed escape-rock landings and every tile in the sealed window-side pocket remain jail recovery areas, so a slip cannot resume the slave step from behind the camp wall.
     - Its `resume_at` covers the jails, the camp, the mine and the Bedabin tent, so a resumed queue gets out before generic banking.
     - A make-room deposit keeps the prototype's bar, feathers and hammer and the pass. Kebabs are kept only when no food is configured.
     - A pack holding only kept items banks food above the entry floor, one at a time, to make room for a quest item.

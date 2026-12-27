@@ -172,7 +172,10 @@ def tourist_trap_area(tile):
         return 'unknown'
     # The cells sit inside the camp/mine rectangles, so test them first.
     in_surface_cell = tile.level == 0 and tile.x >= 3284 and tile.x <= 3286 and tile.z >= 3032 and tile.z <= 3036
-    escape_tiles = set(['3283,3032', '3282,3037', '3279,3038', '3277,3039', '3275,3040'])
+    # Include failed forced-move landings and the sealed window-side walkable pocket.
+    escape_tiles = set(['3283,3032', '3283,3033', '3283,3034', '3283,3035', '3283,3036', '3283,3037',
+                        '3282,3036', '3282,3037', '3282,3038', '3280,3039', '3278,3040',
+                        '3279,3038', '3277,3039', '3275,3040'])
     on_surface_escape_rocks = tile.level == 0 and (f'{tile.x},{tile.z}' in escape_tiles)
     if in_surface_cell or on_surface_escape_rocks or on_jail_rock_tile(tile):
         return 'surfaceJail'

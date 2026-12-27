@@ -1299,3 +1299,15 @@ def _fn105():
 
 
 describe('Tourist Trap live fixes', _fn105)
+
+
+def slipped_escape_pockets():
+    for x, z in [[3282, 3038], [3280, 3039], [3278, 3040], [3283, 3037], [3282, 3036],
+                 [3283, 3036], [3283, 3033], [3283, 3035], [3283, 3034]]:
+        here = tile(x, z)
+        assert tourist_trap_area(here) == 'surfaceJail'
+        step = decide(snap(Record({'stage': 6, 'tile': here, 'worn': DESERT_WORN})))
+        assert custom_name(step) == 'escape the surface jail through the rocks'
+
+
+test('slip landings and adjacent sealed tiles retain jail recovery before the slave step', slipped_escape_pockets)

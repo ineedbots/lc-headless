@@ -1672,3 +1672,23 @@ def punishment_return_failures():
 
 
 test('the walk to capture fails at each of its steps', punishment_return_failures)
+
+
+def retry_slipped_rock():
+    scene = Scene(Tile(3283, 3032, 0))
+    attempts = []
+    def first(op):
+        attempts.append(op)
+        scene.chat.pages = [["Yes, I'll give it a try."]]
+        scene.at = Tile(3282, 3038, 0) if len(attempts) == 1 else Tile(3279, 3038, 0)
+        assert tt.tourist_trap_area(scene.at) == 'surfaceJail'
+    scene.loc('Rock', ['Climb-to'], tile=Tile(3280, 3038, 0), id=2694, effect=first)
+    scene.loc('Rock', ['Climb-to'], tile=Tile(3278, 3039, 0), id=2695, effect=moves_to(scene, Tile(3277, 3039, 0)))
+    scene.loc('Rock', ['Climb-to'], tile=Tile(3276, 3040, 0), id=2696, effect=moves_to(scene, Tile(3275, 3040, 0)))
+    scene.loc('Rock', ['Climb down'], tile=Tile(3274, 3039, 0), id=2697, effect=moves_to(scene, Tile(3270, 3039, 0)))
+    assert run(tt.escape_surface_jail(scene.log))
+    assert len(attempts) == 2
+    assert scene.at.x < 3274
+
+
+test('a slipped first escape rock retries westward and finishes the real four-rock leg', retry_slipped_rock)
