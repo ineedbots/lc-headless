@@ -21,6 +21,9 @@ random success rolls, so the fixed longer window reduces sampling noise while
 retaining the 80,000 XP/hour requirement. The bank case
 samples for 15 seconds before forcing a bank trip. Both must show three-tick
 intervals, clear a full backpack, keep a knife and carrier, and gain more XP.
+Before forcing that backpack, the probe settles the last batch's receipts and
+fills remaining slots with at most three commands; it still requires an observed
+full inventory before testing recovery.
 The drop case must meet rs2b0t's 80,000 XP/hour benchmark. The measured
 `xp_per_hour` in the session's `results.json` includes time spent changing trees.
 Use `--cases dp` or `--cases bk` on the run command to select one case.
