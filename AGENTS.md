@@ -21,7 +21,9 @@ guides for detailed rules and read the design documents relevant to the task.
 3. Follow [DevelopmentWorkflow.md](docs/design/DevelopmentWorkflow.md) for issue
    tracking, feature branches, pull requests, commit messages and release policy.
    Feature branches start from `develop` and target `develop`; authored commit
-   subjects use `type(scope): description`.
+   subjects use `type(scope): description`. Put `Resolves: #123` in the PR body for every
+   completed issue (one per line); use `Refs: #123` for partial work. Verify automatic
+   issue closure after merge into `develop`.
 4. Read [Building.md](docs/Building.md) before configuring, testing, collecting
    coverage or packaging. It documents toolchains, vcpkg, presets, test data and
    stdlib runtime specs.

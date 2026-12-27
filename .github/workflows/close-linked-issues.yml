@@ -1,0 +1,30 @@
+name: Close resolved issues
+
+on:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: write
+
+concurrency:
+  group: close-resolved-issues-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  close-issues:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # Only integrated develop code runs with write permission, never a PR head.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Close issues explicitly resolved by merged PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/workflow/close_linked_issues.py
