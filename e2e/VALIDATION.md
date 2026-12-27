@@ -1,10 +1,11 @@
 # Recorded live quest validation
 
-Latest: [complete 99-scenario rerun, December 26](validation-2026-12-26.md).
-The original run passed 97 cases; its two failures passed fresh retests after
-fixes. Both full F2P queues completed all 18 quests with 39 QP and zero deaths.
-The report preserves the failed aggregate and records each passing case's time
-and source, including the four Entrana checks.
+Latest: [clean 99-scenario pass, December 27](validation-2026-12-27.md).
+All 99 cases passed in one complete run on one unchanged functional revision.
+Both full F2P queues completed 18/18 quests with 39 QP and zero deaths.
+The report records per-case times, frozen source/binary provenance and the
+retained earlier failures. The [December 26 report](validation-2026-12-26.md)
+preserves the preceding combined evidence across fixes and fresh retests.
 
 These are measured acceptance results from November 23, 2026, on local revision
 289. Quest execution used nominal 600 ms ticks, per-character infinite run and
