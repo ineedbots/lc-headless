@@ -77,6 +77,8 @@ class Acceptance(LoopingBot):
             yield from bank.deposit_inventory()
             ready = yield from bank.wait_ready()
             assert ready, 'buyer returned bank'
+            ready = yield from execution.delay_until(lambda: all([bank.count_by_id(id) == 2 for id in [1163, 1127, 1093]]) and bank.count_by_id(995) == 934, 5000)
+            assert ready, 'buyer exact bank receipt'
             for id in [1163, 1127, 1093]:
                 assert bank.count_by_id(id) == 2, 'buyer banked set'
             assert bank.count_by_id(995) == 934, 'buyer remaining coins'
@@ -102,6 +104,8 @@ class Acceptance(LoopingBot):
             ready = yield from bank.wait_ready()
             assert ready, 'result bank contents'
             if self.case == 'mk':
+                ready = yield from execution.delay_until(lambda: all([bank.count_by_id(id) == 3 for id in IDS]), 5000)
+                assert ready, 'maker bank receipt did not settle'
                 assert all([inventory.count_by_id(id) == 0 for id in IDS]), 'maker goods deposited by Settle'
                 for id in IDS:
                     assert bank.count_by_id(id) == 3, 'maker exact receipt ' + str(id)
@@ -109,6 +113,8 @@ class Acceptance(LoopingBot):
                 evidence = {'items': 21, 'kinds': 7, 'paid': child.gp_out, 'float': 790}
                 assert child.gp_out == 210, 'maker payment'
             elif self.case == 'sm':
+                ready = yield from execution.delay_until(lambda: bank.count_by_id(995) == 866 and bank.count_by_id(1163) == 1 and bank.count_by_id(1127) == 0 and bank.count_by_id(1093) == 1, 5000)
+                assert ready, 'set maker bank receipt did not settle'
                 assert child.gp_in == 66, 'set maker received coins'
                 assert inventory.count_by_id(995) == 200, 'set maker retained float'
                 assert bank.count_by_id(995) == 866, 'set maker excess banked'
@@ -117,6 +123,8 @@ class Acceptance(LoopingBot):
             else:
                 assert child.gp == 210, 'dumper exact payment'
                 yield from bank.deposit_inventory()
+                ready = yield from execution.delay_until(lambda: bank.count_by_id(995) == 210, 5000)
+                assert ready, 'dumper bank receipt did not settle'
                 assert bank.count_by_id(995) == 210, 'dumper banked payment'
                 for id in IDS:
                     assert bank.count_by_id(id) == 0, 'dumper remaining goods'
