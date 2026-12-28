@@ -1,6 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/eadgar/supplies.ts (MIT, see thirdparty/rs2b0t)."""
 
 from rs2004 import execution
+from rs2004.quests.exec.chop import axe_held, chop_stopped, chop_tree, tree_stands
 from rs2004.catalogs.record import Record
 from rs2004.catalogs.tables import item_db
 from rs2004.entities import ground_items, locs, npcs
@@ -270,18 +271,19 @@ def chop_logs(qty, log):
     for attempt in range(40):
         if inventory.count(ER_ITEM.LOGS.name) >= qty:
             return True
+        if chop_stopped(log):
+            return False
         here = game.tile()
         if not here or trees.distance_to(here) > 12:
             _w9 = yield from traversal.walk_resilient(trees, radius=6, attempts=3, timeout_ms=180000, log=log)
             if not (_w9):
                 return False
-        tree = locs.query().name('Tree').action('Chop down').within(10).nearest()
+        tree = locs.query().name('Tree').action('Chop down').where(tree_stands).within(10).nearest()
         if not tree:
             yield from execution.delay_ticks(2)
             continue
         before = inventory.count(ER_ITEM.LOGS.name)
-        if tree.interact('Chop down'):
-            yield from execution.delay_until(lambda: inventory.count(ER_ITEM.LOGS.name) > before, 30000)
+        yield from chop_tree(tree, lambda: inventory.count(ER_ITEM.LOGS.name) > before, 30000)
     log(f'could not cut {qty} logs')
     return False
 

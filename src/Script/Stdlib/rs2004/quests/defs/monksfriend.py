@@ -2,6 +2,7 @@
 
 import _core
 from rs2004 import execution
+from rs2004.quests.exec.chop import axe_held, chop_stopped, chop_tree, tree_stands
 from rs2004.catalogs.record import Record
 from rs2004.entities import ground_items, locs
 from rs2004.game import game, reader
@@ -177,13 +178,13 @@ def chop_logs(log):
     if not (_w12):
         return False
     for attempt in range(3):
-        tree = locs.query().name('Tree').action('Chop down').within(8).nearest()
+        if chop_stopped(log):
+            return False
+        tree = locs.query().name('Tree').action('Chop down').where(tree_stands).within(8).nearest()
         if not tree:
             log(f'monksfriend: no standing tree near ({TREE.x},{TREE.z})')
             return False
-        if not (tree.interact('Chop down')):
-            return False
-        _w13 = yield from execution.delay_until(lambda: inventory.contains(LOGS), 30000)
+        _w13 = yield from chop_tree(tree, lambda: inventory.contains(LOGS), 30000)
         if _w13:
             return True
     log('monksfriend: three trees chopped without a log landing')

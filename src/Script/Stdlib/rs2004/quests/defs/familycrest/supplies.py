@@ -3,7 +3,9 @@
 import math
 from rs2004.catalogs.record import Record
 from rs2004.game import skills
-from rs2004.quests.food import QUEST_RATIONS
+from rs2004.quests.food import QUEST_RATIONS, QUEST_FOOD_ITEMS
+from rs2004.quests.fight.escape import ESCAPE_JEWELLERY
+from rs2004.quests.engine.room import room_deposit_frees, pack_holders
 from rs2004.quests.pickaxe import quest_pickaxe
 from rs2004.quests.defs.familycrest.areas import ANTIPOISON_IDS, DUEL_RING_IDS, FC_BANK, FC_ID, FC_ITEM, FC_SHOP, PICKAXES
 from rs2004.quests.weapons import best_banked, best_held, pack_weapon, wielded_weapon
@@ -247,6 +249,32 @@ def food_top_up(snap, want=None, bank=None):
         return None
     take = min(want - held_food(snap), banked_name(snap, food))
     return (withdraw([{'name': food, 'qty': take}], bank) if take > 0 else None)
+
+
+MINE_FOOD_IDS = [food.id for food in QUEST_FOOD_ITEMS if food.name in FC_FOODS]
+TELEPORT_RUNES = [FC_ID.LAW_RUNE, FC_ID.AIR_RUNE, FC_ID.WATER_RUNE, FC_ID.EARTH_RUNE, FC_ID.FIRE_RUNE]
+MINE_STACKS = TELEPORT_RUNES + [FC_ID.DEATH_RUNE, FC_ID.COINS]
+MINE_KEEP = CREST_KEEP_IDS + TELEPORT_RUNES + [jewel.id for jewel in ESCAPE_JEWELLERY] + MINE_FOOD_IDS + [
+    FC_ID.COINS, FC_ID.PERFECT_GOLD_ORE, FC_ID.PERFECT_GOLD_BAR, FC_ID.PERFECT_RUBY_RING,
+    FC_ID.PERFECT_RUBY_NECKLACE, FC_ID.RING_MOULD, FC_ID.NECKLACE_MOULD, FC_ID.RUBY, FC_ID.UNCUT_RUBY, FC_ID.CHISEL]
+
+
+def gold_mine_room(snap, ore):
+    food = held_food(snap)
+    draws = (0 if has_pickaxe(snap) else 1) + (0 if has_weapon(snap) else 1) + (10 - food if food < 5 else 0)
+    if snap.free_slots is None or snap.free_slots >= ore + draws:
+        return None
+    pick = quest_pickaxe(snap, carried_only=True)
+    weapon = best_held(snap)
+    tools = [tool.id for tool in [pick, weapon] if tool is not None]
+    keep_ids = MINE_KEEP + tools
+    room_keep = Record({'foods': MINE_FOOD_IDS, 'food_floor': 10})
+    if room_deposit_frees(snap, keep_ids, room_keep, lambda id: id in MINE_STACKS) > 0:
+        return Record({'kind': 'deposit', 'keep': [], 'keep_ids': keep_ids, 'room': ore + draws,
+                       'room_keep': room_keep, 'bank': LEG_BANK.mine, 'reason': 'room for the perfect gold ore'})
+    if snap.free_slots == 0 and food == 0:
+        return Record({'kind': 'wait', 'reason': 'no slot for the perfect gold ore and no food to eat for one: ' + pack_holders(snap.inv)})
+    return None
 
 
 LEG_BANK = Record({

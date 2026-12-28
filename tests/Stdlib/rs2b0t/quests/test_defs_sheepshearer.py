@@ -28,8 +28,8 @@ def _fn1():
 
     def _fn4():
         s = gather_balls(snap('in_progress', [['shears', 1], ['wool', 20]]), 20)
-        expect(s.kind == 'custom' and s.name).to_be('spin wool at Falador')
-    test('enough wool -> spin the batch (custom, Falador wheel)', _fn4)
+        expect(s.kind == 'custom' and s.name).to_be('spin wool at Lumbridge Castle')
+    test('enough wool -> spin the batch (custom, Lumbridge Castle wheel)', _fn4)
 
 
 describe('sheepshearer gatherBalls', _fn1)

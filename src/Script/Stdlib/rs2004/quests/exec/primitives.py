@@ -85,7 +85,7 @@ class NpcStop:
     """Where to find an NPC: its anchor tile and how far it wanders (leash), the options to prefer when talking,
     tiles to walk through on the way (approach), and how long a lull in its dialogue may last (gap_ms)."""
 
-    def __init__(self, npc, anchor, leash, prefer, approach=None, gap_ms=None):
+    def __init__(self, npc, anchor, leash, prefer, approach=None, gap_ms=None, away_ms=None):
         self.npc = npc
         self.anchor = anchor
         self.leash = leash
@@ -93,6 +93,7 @@ class NpcStop:
         self.approach = approach
         # Why: a scene that walks an npc somewhere and animates it goes quiet for longer than a page turn, and the default tolerance ends the drive mid-scene.
         self.gap_ms = gap_ms
+        self.away_ms = away_ms
 
 
 def _hop_ladder(hop, log):
@@ -203,6 +204,10 @@ def goto_npc(stop, hops, log):
         return False
     if approach_failed:
         return False
+    away_ms = getattr(stop, 'away_ms', None)
+    if not npc_near() and away_ms is not None and stop.anchor.distance_to(here) <= stop.leash:
+        log(f'{stop.npc} is away; waiting up to {round(away_ms / 1000)}s at the stop')
+        yield from execution.delay_until(lambda: event_signal.pending() or npc_near(), away_ms)
     return npc_near()
 
 

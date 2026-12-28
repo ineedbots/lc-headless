@@ -1,6 +1,6 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/fremenniktrials/bard.ts (MIT, see thirdparty/rs2b0t)."""
 
-from rs2004.quests.engine.types import quest_step
+from rs2004.quests.engine.types import quest_step, banked_id
 from rs2004.reach import find_scene_target
 from rs2004 import execution
 from rs2004.catalogs.record import Record
@@ -36,6 +36,9 @@ def bard_step(snap):
         return None
     if not has_flag(snap.progress, 'bard-started'):
         return Record({'kind': 'talk', 'stop': OLAF(['Yes'])})
+    banked = banked_part_step(snap)
+    if banked is not None:
+        return banked
     if held_id(snap, FT_ID.ENCHANTED_LYRE) > 0:
         return Record({'kind': 'custom', 'name': 'play the lyre on the longhall stage', 'run': perform})
     if held_id(snap, FT_ID.LYRE) > 0:
@@ -61,6 +64,28 @@ def bard_step(snap):
 
 
 # Why: Lalli only trades the fleece for a bowl of stone soup, and the stone is Askeladden's pet rock.
+LYRE_PARTS = [(FT_ID.ENCHANTED_LYRE, 'Enchanted lyre'), (FT_ID.LYRE, 'Lyre'),
+              (FT_ID.GOLDEN_WOOL, 'Golden wool'), (FT_ID.GOLDEN_FLEECE, 'Golden fleece')]
+STEW_IDS = [FT_ID.PET_ROCK, FT_ID.CABBAGE, FT_ID.POTATO, FT_ID.ONION]
+
+
+def banked_part_step(snap):
+    if any([held_id(snap, id) > 0 for id, name in LYRE_PARTS]):
+        return None
+    part = ([part for part in LYRE_PARTS if banked_id(snap, part[0]) > 0] or [None])[0]
+    if part is None and held_id(snap, FT_ID.PET_ROCK) == 0 and banked_id(snap, FT_ID.PET_ROCK) > 0:
+        part = (FT_ID.PET_ROCK, 'Pet rock')
+    if part is None:
+        return None
+    items = [{'id': part[0], 'name': part[1], 'qty': 1}]
+    if part[0] not in [FT_ID.ENCHANTED_LYRE, FT_ID.LYRE] and held_id(snap, FT_ID.UNSTRUNG_LYRE) == 0 and banked_id(snap, FT_ID.UNSTRUNG_LYRE) > 0:
+        items.append({'id': FT_ID.UNSTRUNG_LYRE, 'name': 'Unstrung lyre', 'qty': 1})
+    if snap.free_slots is not None and snap.free_slots < len(items) and any([id not in STEW_KEEP_IDS for id in (snap.inv_ids or {})]):
+        return quest_step('deposit', keep=[], keep_ids=STEW_KEEP_IDS, bank=FT_TILE.SEERS_BANK)
+    room = None if part[0] == FT_ID.PET_ROCK else Record({'caps': [Record({'id': id, 'qty': 0}) for id in STEW_IDS]})
+    return quest_step('withdraw', items=items, bank=FT_TILE.SEERS_BANK, room=room)
+
+
 def fleece_step(snap):
     room = stew_room_step(snap)
     if room:

@@ -3,6 +3,8 @@
 from rs2004.reach import find_scene_target
 import _core
 from rs2004 import execution
+from rs2004.quests.exec.food_room import eat_for_slots
+from rs2004.quests.defs.familycrest.supplies import FC_FOODS
 from rs2004.catalogs.record import Record
 from rs2004.catalogs.tasks import sustain
 from rs2004.dialogue import chat_dialog
@@ -294,6 +296,9 @@ def mine_perfect_gold(log):
         if not rock:
             yield from execution.delay_ticks(3)
             continue
+        room = yield from eat_for_slots(1, log, FC_FOODS)
+        if not room:
+            return False
         before = held_id(FC_ID.PERFECT_GOLD_ORE)
         if not (rock.interact('Mine')):
             continue

@@ -2,6 +2,7 @@
 
 import _core
 from rs2004 import execution
+from rs2004.quests.exec.chop import axe_held, chop_stopped, chop_tree, tree_stands
 from rs2004.catalogs.record import Record
 from rs2004.catalogs.tasks import sustain
 from rs2004.dialogue import chat_dialog, modals
@@ -56,11 +57,11 @@ def kit_candle_ready(snap):
 
 
 def chop_yew(log):
-    if not inventory.contains(IKOV_NAME.IRON_AXE) and not any([((i.name if i.name is not None else '').lower().endswith('axe')) for i in inventory.items()]):
+    if not axe_held():
         log('ikov: no axe in the pack for the yew')
         return False
     before = inventory.count(IKOV_NAME.YEW_LOGS)
-    tree = locs.query().where(lambda l: l.id == IKOV_LOC.YEW_TREE).action('Chop down').within(10).nearest()
+    tree = locs.query().where(lambda l: l.id == IKOV_LOC.YEW_TREE).action('Chop down').where(tree_stands).within(10).nearest()
     if not tree:
         _result3 = yield from traversal.walk_resilient(IKOV_TILE.YEW_TREES, radius=3, attempts=3, timeout_ms=300000, log=log)
         return _result3
@@ -71,7 +72,7 @@ def chop_yew(log):
     while _core.step_time() < deadline:
         if inventory.count(IKOV_NAME.YEW_LOGS) > before:
             return True
-        if event_signal.pending():
+        if chop_stopped(log):
             return False
         yield from sustain.run()
         yield from execution.delay_ticks(2)

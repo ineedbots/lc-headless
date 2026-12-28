@@ -3,6 +3,8 @@
 from rs2004.quests.exec.primitives import after_dialogue_action
 import _core
 from rs2004 import execution
+from rs2004.execution import event_signal
+from rs2004.quests.food import QUEST_FOOD_ITEMS
 from rs2004.catalogs.record import Record
 from rs2004.catalogs.tasks import sustain
 from rs2004.dialogue import chat_dialog
@@ -104,6 +106,27 @@ def climb_trap_ladder(log):
 
 
 # Why: the crossing is a zone timer with no loc, so stepping onto the bridge is the action and the far side is the only oracle.
+def eat_for_the_bridge(log):
+    for bite in range(84):
+        if game.weight() < 0 or event_signal.pending():
+            return
+        pack = inventory.items()
+        food = None
+        for choice in reversed(QUEST_FOOD_ITEMS):
+            food = ([item for item in pack if item.id == choice.id] or [None])[0]
+            if food is not None:
+                break
+        if food is None:
+            return
+        log(f'ikov: {game.weight()}kg is too heavy for the lava bridge, eating the {food.name}')
+        if not food.interact('Eat'):
+            return
+        changed = yield from execution.delay_until(lambda: all([item.slot != food.slot or item.id != food.id for item in inventory.items()]), 3000)
+        if not changed:
+            return
+        yield from execution.delay_ticks(3)
+
+
 def cross_bridge(go_west, log):
     start = (IKOV_TILE.BRIDGE_EAST if go_west else IKOV_TILE.BRIDGE_WEST)
     step = (IKOV_TILE.BRIDGE_ZONE_EAST if go_west else IKOV_TILE.BRIDGE_ZONE_WEST)
@@ -118,6 +141,8 @@ def cross_bridge(go_west, log):
         log('ikov: refusing the lava bridge without the boots of lightness')
         return False
     # Why: the server tests `weight >= 0` in grams and the client gets truncated kilograms, so 0 could still be 100 grams over.
+    if game.weight() >= 0:
+        yield from eat_for_the_bridge(log)
     if game.weight() >= 0:
         log(f'ikov: the pack reads {game.weight()}kg — the bridge gives way at anything but negative weight')
         return False

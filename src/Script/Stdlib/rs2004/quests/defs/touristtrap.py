@@ -3,6 +3,7 @@
 import _core
 import math
 from rs2004 import execution
+from rs2004.quests.engine.rest import rest_until
 from rs2004.bank import bank, banking
 from rs2004.catalogs.combat import food_forms
 from rs2004.catalogs.record import Record
@@ -1128,7 +1129,7 @@ def steady_for_fall(damage, log):
     if ready():
         return True
     log(f'resting to {floor()} hitpoints before a try that can fall for {damage}')
-    yield from execution.delay_until(lambda: ready() or event_signal.pending(), FALL_REST_MS)
+    yield from rest_until(lambda: ready() or event_signal.pending(), FALL_REST_MS)
     if not ready():
         log(f"still at {skills.effective('hitpoints')} hitpoints, below the {floor()} a fall for {damage} wants")
     return ready()
@@ -1475,44 +1476,59 @@ def forge_prototype_tip(log):
     _w128 = yield from walk(EXPERIMENTAL_ANVIL, 3, log)
     if not (_w128):
         return False
+    for attempt in range(28):
+        before = inventory.count(ITEM.BAR)
+        outcome = yield from forge_one_bar(log)
+        if outcome != 'wasted':
+            return outcome == 'made'
+        left = inventory.count(ITEM.BAR)
+        log(f'forge failed: bronze bar wasted without a dart tip, {left} left')
+        if left == 0 or left >= before or event_signal.pending():
+            return False
+    return False
+
+
+def forge_one_bar(log):
     bar = inventory.first(ITEM.BAR)
     anvil = locs.query().where(lambda loc: loc.id == LOC.ANVIL).within(8).nearest()
     if not bar or not anvil:
-        return False
-    # An earlier unlucky line is still in the chatbox; only a message after this bar goes in counts as wasted.
+        return 'stopped'
     forge_mark = game_messages.mark()
-    if not (bar.use_on(anvil)):
-        return False
-    _w129 = yield from execution.delay_until(lambda: chat_dialog.is_open() or chat_dialog.can_continue() or inventory.contains(ITEM.DART_TIP), 8000)
-    if not (_w129):
-        return False
-    # The source consumes the bar before the success roll, so keep driving the anvil dialogue until the tip exists or the waste line fires.
-    forged = yield from drive_strict_dialog(ANVIL_DIALOG, log, lambda: inventory.contains(ITEM.DART_TIP) or forge_bar_wasted_since(forge_mark))
+    if not bar.use_on(anvil):
+        return 'stopped'
+    answered = yield from execution.delay_until(lambda: chat_dialog.is_open() or chat_dialog.can_continue() or inventory.contains(ITEM.DART_TIP), 8000)
+    if not answered:
+        return 'stopped'
+    yield from drive_strict_dialog(ANVIL_DIALOG, log, lambda: inventory.contains(ITEM.DART_TIP) or forge_bar_wasted_since(forge_mark))
     if inventory.contains(ITEM.DART_TIP):
-        return True
-    if forge_bar_wasted_since(forge_mark):
-        log('forge failed: bronze bar wasted without a dart tip')
-        return False
-    return forged
+        return 'made'
+    return 'wasted' if forge_bar_wasted_since(forge_mark) else 'stopped'
 
 
 def fletch_prototype_dart(log):
-    # The journal close lands at tick end and cancels an immediately opened feather dialogue.
     yield from execution.delay_ticks(2)
-    if event_signal.pending():
-        return False
-    feathers = inventory.first(ITEM.FEATHER)
-    tip = inventory.first(ITEM.DART_TIP)
-    if not feathers or not tip or inventory.count(ITEM.FEATHER) < 10:
-        return False
-    if not (feathers.use_on(tip)):
-        return False
-    _w130 = yield from drain_interaction_dialog([], log)
-    if not (_w130):
-        return False
-    # A failed attempt eats the feathers with no dart, so only the dart proves success; the next pass can buy 10 more.
-    _result137 = yield from execution.delay_until(lambda: inventory.contains(ITEM.DART), 12000)
-    return _result137
+    for attempt in range(100):
+        if event_signal.pending():
+            return False
+        feathers = inventory.first(ITEM.FEATHER)
+        tip = inventory.first(ITEM.DART_TIP)
+        before = inventory.count(ITEM.FEATHER)
+        if not feathers or not tip or before < DART_FEATHERS:
+            return False
+        if not feathers.use_on(tip):
+            return False
+        result = yield from drain_interaction_dialog([], log)
+        if not result:
+            return False
+        yield from execution.delay_until(lambda: inventory.contains(ITEM.DART) or inventory.count(ITEM.FEATHER) < before, 12000)
+        if inventory.contains(ITEM.DART):
+            return True
+        left = inventory.count(ITEM.FEATHER)
+        if left >= before or not inventory.contains(ITEM.DART_TIP):
+            return False
+        log(f'the feathers were wasted without a dart, {left} left')
+    return False
+
 
 
 def give_prototype_to_al(log):
@@ -1676,8 +1692,26 @@ def recover_critical(snap, name, reacquire):
     return reacquire
 
 
-def source_consumable(snap, name, target):
-    if held_count(snap, name) >= target:
+DART_FEATHERS = 10
+FORGE_BARS = 4
+FORGE_FEATHERS = 60
+
+
+def forge_stock(snap, name, need, stock):
+    carried = held_count(snap, name)
+    food = configured_food_count(snap) if configured_food_name() else held_count(snap, ITEM.KEBAB)
+    reserve = len([item for item in [ITEM.HAMMER, ITEM.FEATHER] if not held(snap, item)]) + max(0, FOOD_ENTRY_TARGET - food) + 1
+    room = stock if name == ITEM.FEATHER or snap.free_slots is None else carried + snap.free_slots - reserve
+    target = ([item for item in SHANTAY_TARGETS if item.name == name] or [None])[0]
+    price = target.est_gp if target else 0
+    purse = held_count(snap, ITEM.COINS) + banked(snap, ITEM.COINS)
+    paid = carried + banked(snap, name) + int(purse / price) if price > 0 else stock
+    return max(need, min(stock, room, paid))
+
+
+def source_consumable(snap, name, need, stock=None):
+    target = forge_stock(snap, name, need, need if stock is None else stock)
+    if held_count(snap, name) >= need:
         return None
     route = safe_recovery_route(tourist_trap_area(snap.tile))
     if route:
@@ -2433,7 +2467,7 @@ def remake_prototype_step(snap, need_dart):
             space = make_critical_item_space(snap)
             return (space if space is not None else bank_step([{'name': banked_product, 'qty': 1}]))
     if held(snap, ITEM.DART_TIP):
-        feathers = source_consumable(snap, ITEM.FEATHER, 10)
+        feathers = source_consumable(snap, ITEM.FEATHER, DART_FEATHERS, FORGE_FEATHERS)
         return (feathers if feathers is not None else custom('attach feathers to the prototype dart tip', fletch_prototype_dart))
     plans = plans_recovery_step(snap)
     if plans:
@@ -2441,15 +2475,21 @@ def remake_prototype_step(snap, need_dart):
     hammer = source_consumable(snap, ITEM.HAMMER, 1)
     if hammer:
         return hammer
-    bars = source_consumable(snap, ITEM.BAR, 1)
+    bars = source_consumable(snap, ITEM.BAR, 1, FORGE_BARS)
     if bars:
         return bars
-    route = safe_recovery_route(tourist_trap_area(snap.tile))
-    if route:
-        return route
-    south = route_south(snap)
-    if south:
-        return south
+    area = tourist_trap_area(snap.tile)
+    if area in ['mainland', 'shantayNorth']:
+        feathers = source_consumable(snap, ITEM.FEATHER, DART_FEATHERS, FORGE_FEATHERS)
+        if feathers is not None:
+            return feathers
+    if area != 'bedabinTent':
+        route = safe_recovery_route(area)
+        if route is not None:
+            return route
+        south = route_south(snap)
+        if south is not None:
+            return south
     return custom('forge the prototype dart tip', forge_prototype_tip)
 
 
@@ -2604,10 +2644,10 @@ def decide(snap):
         plans = plans_recovery_step(snap)
         if plans:
             return plans
-        bar = source_consumable(snap, ITEM.BAR, 1)
+        bar = source_consumable(snap, ITEM.BAR, 1, FORGE_BARS)
         if bar:
             return bar
-        feathers = source_consumable(snap, ITEM.FEATHER, 10)
+        feathers = source_consumable(snap, ITEM.FEATHER, DART_FEATHERS, FORGE_FEATHERS)
         if feathers:
             return feathers
         hammer = source_consumable(snap, ITEM.HAMMER, 1)

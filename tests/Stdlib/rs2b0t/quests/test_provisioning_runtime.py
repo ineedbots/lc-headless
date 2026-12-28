@@ -205,6 +205,7 @@ test('Horror sources steel before smithing and bounds weapon refusals before usi
 
 def tree_supplies():
     scene = Scene(tree.TG_TILE.TREES)
+    scene.item(1349, 'Iron axe')
     stub(quest_food, name='Lobster')
     snap = QuestSnapshot(bank_known=False, inv_ids={}, bank_ids={}, inv={}, bank={}, worn=set(), worn_ids=set())
     expect(tree.top_up_food(snap).kind).to_be('scan_bank')

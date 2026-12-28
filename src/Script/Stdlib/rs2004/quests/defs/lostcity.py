@@ -3,6 +3,7 @@
 import _core
 from rs2004.quests.engine.drop_guard import drop_protected
 from rs2004 import execution
+from rs2004.bank_teleport import bank_teleport_spec, bank_teleport_supplies, cast as cast_teleport
 from rs2004.catalogs.record import Record
 from rs2004.catalogs.tasks import sustain
 from rs2004.entities import ground_items, locs, npcs
@@ -74,7 +75,7 @@ STAFF = 'Dramen staff'
 LOST_CITY_FOOD_TARGET = FOOD_FLOAT
 LOST_CITY_STAFF_TARGET = 5
 LOST_CITY_CAST_TARGET = STRIKE_CASTS
-STRIKE_RUNES = ['air rune', 'mind rune', 'water rune', 'earth rune', 'fire rune']
+STRIKE_RUNES = ['air rune', 'mind rune', 'water rune', 'earth rune', 'fire rune', 'law rune']
 AXES = ['Rune axe', 'Adamant axe', 'Mithril axe', 'Black axe', 'Steel axe', 'Iron axe', 'Bronze axe']
 DUNGEON_AXES = ['Iron axe', 'Bronze axe']
 SHAMUS_TREE_ID = 2409
@@ -396,7 +397,40 @@ def chop_branch(log):
     return _result23
 
 
+def teleport_out(log):
+    if not traversal.teleports_enabled():
+        return False
+    for name in ['Lumbridge', 'Varrock']:
+        result = yield from cast_teleport(name, log)
+        if result:
+            return True
+    return False
+
+
+def source_teleport_runes(snap):
+    if not snap.bank_known or not traversal.teleports_enabled():
+        return None
+    for name in ['Lumbridge', 'Varrock']:
+        spec = bank_teleport_spec(name)
+        if spec is None:
+            continue
+        level = max([skill['level'] for skill in spec.get('requires', {}).get('skills', []) if skill['name'] == 'magic'] or [1])
+        if (snap.magic or 1) < level:
+            continue
+        missing = [{'name': rune['item'], 'qty': rune['count'] - held_count(snap, rune['item'])}
+                   for rune in bank_teleport_supplies(name) if rune['count'] > held_count(snap, rune['item'])]
+        if not missing:
+            return None
+        stacks = len([rune for rune in missing if not held(snap, rune['name'])])
+        if (snap.free_slots is None or stacks <= snap.free_slots) and all([banked(snap, rune['name']) >= rune['qty'] for rune in missing]):
+            return withdraw(missing)
+    return None
+
+
 def leave_dungeon(log):
+    result = yield from teleport_out(log)
+    if result:
+        return True
     if game.in_combat():
         yield from execution.delay_until(lambda: not game.in_combat(), 120000)
         return False
@@ -477,6 +511,9 @@ def travel_to_dungeon(snap):
             runes = source_strike_runes(snap)
             if runes:
                 return runes
+        teleport = source_teleport_runes(snap)
+        if teleport is not None:
+            return teleport
         return Record({'kind': 'custom', 'name': 'sail from Port Sarim to Entrana', 'run': sail_to_entrana})
     return Record({'kind': 'wait', 'reason': 'locating the Entrana route'})
 
@@ -543,7 +580,7 @@ def finish_five_staves(snap, stage, area):
             return dungeon_work(snap, stage)
         if held(snap, BRANCH):
             return craft_held_branch(snap, area)
-        return Record({'kind': 'custom', 'name': 'exit through the Wilderness portal', 'run': leave_dungeon})
+        return Record({'kind': 'custom', 'name': 'leave the Entrana dungeon', 'run': leave_dungeon})
     if area != 'mainland':
         return travel_to_dungeon(snap)
     # A normal run leaves the dungeon with all 5 local, so skip the bank detour that would only confirm nothing is needed.

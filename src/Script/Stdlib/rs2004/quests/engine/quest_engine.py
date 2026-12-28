@@ -31,7 +31,8 @@ from rs2004.quests.defs import QUEST_DEFS, def_by_id
 from rs2004.quests.eligibility import evaluate
 from rs2004.quests.engine.provisioning import COIN_FLOAT, coin_float_plan, spillover_step, float_draw_plan, plan_provisioning
 from rs2004.quests.engine.provisioning import food_redraw_plan, should_freshen_pack
-from rs2004.quests.engine.queue import QueueRow, next_quest, queue_rows
+from rs2004.quests.engine.rest import take_rest
+from rs2004.quests.engine.queue import QueueRow, next_quest, next_to_prepare, queue_rows
 from rs2004.quests.engine.trace import FAIL_WARN, StepTracker, format_duration, format_tile, inv_delta
 from rs2004.quests.engine.preparation_policy import quest_preparation_request
 from rs2004.quests.engine.recovery import QuestBankReset
@@ -314,11 +315,14 @@ class QuestEngine(Task):
                 if self.running_id is None:
                     self.running_id = next_quest(self._order, selectable, elig, self._parked)
                 if self.running_id is None and callable(getattr(self.host, 'prepare', None)):
-                    for candidate in self._records:
+                    records = {r.id: r for r in self._records}
+
+                    def can_prepare(id):
+                        candidate = records[id]
                         req = candidate.requirements
-                        if candidate.id in selectable and elig[candidate.id].status != 'DONE' and quests.status(candidate.name) != 'unknown' and player.quest_points >= (req.min_quest_points or 0) and all([q in player.completed_quests for q in (req.quests or [])]):
-                            self.running_id = candidate.id
-                            break
+                        return id in selectable and elig[id].status != 'DONE' and quests.status(candidate.name) != 'unknown' and player.quest_points >= (req.min_quest_points or 0) and all([q in player.completed_quests for q in (req.quests or [])])
+
+                    self.running_id = next_to_prepare(self._order, lambda id: records.get(id), player, can_prepare)
         rows = self._apply_blocked(queue_rows(self._order, picked, elig, self._parked, self.running_id))
 
         if self.running_id is None:
@@ -1344,7 +1348,9 @@ class QuestEngine(Task):
             self._no_progress_count = 0
         else:
             self._partner_progress = ''
+        rest = take_rest()
         if self._automatic_recovery():
+            self._progress_at += rest
             if key != self._progress_key:
                 self._visited_travel_areas.clear()
             module = def_by_id(id)

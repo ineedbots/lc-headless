@@ -106,6 +106,7 @@ test('a ground take waits for the count to rise, not for the pack to hold one al
 
 def gathers_the_scarecrow():
     ruse = Ruse(ER_TILE.TREES)
+    ruse.hold(ER_ITEM.AXE)
     expect(supplies.nearest_trees()).to_equal(ER_TILE.TREES)
     ruse.at = FALADOR
     expect(supplies.nearest_trees()).to_equal(ER_TILE.TREES_FALADOR)
@@ -118,9 +119,10 @@ def gathers_the_scarecrow():
     expect(run_wait(supplies.chop_logs(1, ruse.log))).to_be(False)
     ruse.walk_ok = True
     ruse.at = ER_TILE.TREES
-    ruse.locs = [Fake(name='Tree', actions=lambda: ['Chop down'], distance=lambda: 1, interact=ruse.gives(ER_ITEM.LOGS))]
+    ruse.locs = [Fake(name='Tree', tile=lambda: ruse.at, actions=lambda: ['Chop down'], distance=lambda: 1, interact=ruse.gives(ER_ITEM.LOGS))]
     expect(run_wait(supplies.chop_logs(2, ruse.log))).to_be(True)
     ruse.pack = []
+    ruse.hold(ER_ITEM.AXE)
     ruse.locs = []
     expect(run_wait(supplies.chop_logs(1, ruse.log))).to_be(False)
     expect(ruse.logged('could not cut 1 logs')).to_be(True)
