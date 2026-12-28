@@ -1,6 +1,6 @@
 # Revision 291 support plan
 
-Status: implemented; final regression, coverage and live validation are in progress.
+Status: implemented and validated on Windows; Linux checks run in PR CI.
 This feature belongs on
 `feature/revision-291`, branched from `develop`, with its own PR into `develop`.
 Tracking issue: [#212](https://github.com/ineedbots/lc-headless/issues/212).
@@ -184,3 +184,6 @@ modal, so it needs no hard-coded override. Obj, loc, varp and varbit numeric
 identities retained their existing names in the compared content packs. Shared
 navigation/catalog exports remain unchanged. This does not certify every bot
 against new 291 content.
+
+Final results, limitations and retained run artifacts are recorded in
+[Revision 291 validation](../../e2e/revision291/VALIDATION.md).

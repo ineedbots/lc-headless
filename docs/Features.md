@@ -26,6 +26,7 @@ Revision differences still matter:
 
 | Revision | Script considerations |
 |---|---|
+| 291 | Shares 289's wire protocol; matching 291 cache adds NPC/scenery transformations and Slayer. New-content automation is outside the bundled 289 catalogs. |
 | 289 | The bundled catalogs and walker data are based on this revision. |
 | 274 | Content introduced after 274 is absent. Map differences can affect routes from the bundled walker data. |
 | 225 | Later content is absent. The protocol does not report membership, so traversal plans as on a free world. The player menu is fixed. |
