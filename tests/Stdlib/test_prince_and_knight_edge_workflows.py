@@ -78,7 +78,7 @@ def test_keli_tying_requires_rope_a_live_target_and_disappearance():
             w.respond = mode != 'silent'
             if mode == 'lost':
                 w.on_walk = lambda: setattr(w, 'scene', [])
-            assert w.run(jail.tie_keli(w.logs.append)) == (mode in ['absent', 'done'])
+            assert w.run(jail.tie_keli(w.logs.append, jail.PRINCE_STAGE.TIED_KELI)) == (mode in ['absent', 'done'])
 
 
 def test_prison_unlock_proves_crossing_and_prince_receives_disguise():
@@ -101,10 +101,10 @@ def test_prison_unlock_proves_crossing_and_prince_receives_disguise():
         w.position = jail.PA_TILE.CELL
         w.pack = [QuestObject(w, 'Wig', jail.PA_ITEM.BLOND_WIG.id)]
         w.patch(jail, 'talk_strict', lambda *a: w.reply(False, lambda: None))
-        assert not w.run(jail.break_out(w.logs.append))
+        assert not w.run(jail.break_out(w.logs.append, jail.PRINCE_STAGE.TIED_KELI))
         handed = lambda: setattr(w, 'pack', [])
         w.patch(jail, 'talk_strict', lambda *a: w.reply(True, handed))
-        assert w.run(jail.break_out(w.logs.append))
+        assert w.run(jail.break_out(w.logs.append, jail.PRINCE_STAGE.TIED_KELI))
 
 
 def test_forged_key_collects_from_leela_even_when_osman_keeps_the_print():

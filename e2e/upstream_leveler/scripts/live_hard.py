@@ -7,6 +7,7 @@ from bots.account_leveler.manifests import manifest_for
 from bots.account_leveler.supplies import game_supply_port, provision
 from bots.account_leveler.planner import empty_memory
 from rs2004.activity import ScriptActivity
+from rs2004.traversal import traversal
 
 
 class HardAcceptance(Acceptance):
@@ -64,9 +65,15 @@ class HardAcceptance(Acceptance):
         assert self.activity.outcome is None, 'hard trail activity interrupted'
         if child is not None and child.clues_solved >= 1 and not child.solve_clue.restoring:
             self.completed_trails = child.clues_solved
+            self.reward_bank_started_at = _core.step_time()
             self.activity.stop()
         if self.completed_trails >= 1:
+            assert _core.step_time() - self.reward_bank_started_at < 600000, 'reward bank deadline'
+            traversal.last_outcome = ''
             opened = yield from game_supply_port(self.log).bank()
+            if not opened and traversal.last_outcome == 'interrupted':
+                self.log('ACCEPTANCE reward bank interrupted; retrying within its deadline')
+                return 600
             assert opened, 'reward bank'
             ready = yield from bank.wait_ready()
             assert ready, 'reward bank ready'

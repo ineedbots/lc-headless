@@ -18,6 +18,9 @@ have a separate thirty-minute budget. Completed restoration is checked before th
 deadline so the next controller poll cannot reject an already completed trail.
 The wrapper saves the completed-trail count before stopping its child, so a
 random event during the reward bank walk can resume banking on the next loop.
+This also covers navigation returning an explicit interrupted outcome. Reward
+banking has a separate ten-minute budget that survives loop generator cancellation;
+other bank failures still fail immediately.
 Each preparation creates fresh scratch accounts and copies the scripts; changing the
 source requires a new preparation for final acceptance. A deliberately resumed
 run may preserve the earned skill and prepared trail: set the nested

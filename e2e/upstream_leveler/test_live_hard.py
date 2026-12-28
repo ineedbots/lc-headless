@@ -45,6 +45,7 @@ class HardDeadlineTests(unittest.TestCase):
             'Acceptance': Base,
             '_core': SimpleNamespace(step_time=lambda: now),
             'skills': SimpleNamespace(level=lambda name: 15),
+            'traversal': SimpleNamespace(last_outcome=''),
             'game_supply_port': lambda log: SimpleNamespace(bank=lambda: done(True)),
             'bank': SimpleNamespace(wait_ready=lambda: done(True),
                                     deposit_inventory=lambda: self.action('deposit'),
@@ -118,6 +119,46 @@ class HardDeadlineTests(unittest.TestCase):
         self.assertEqual(run(bot.loop()), 600)
         self.assertEqual(self.actions, ['stop', 'deposit', 'close'])
         self.assertEqual(bot.reports[0]['completed_trails'], 1)
+
+    def test_interrupted_false_bank_return_retries_completed_trail(self):
+        bot = self.controller(2_000_000, solved=1)
+        namespace = bot.loop.__globals__
+
+        def interrupted_bank():
+            namespace['traversal'].last_outcome = 'interrupted'
+            yield from done(False)
+
+        bot.activity.stop = lambda: setattr(bot.activity, 'child', None)
+        namespace['game_supply_port'] = lambda log: SimpleNamespace(bank=interrupted_bank)
+        self.assertEqual(run(bot.loop()), 600)
+        self.assertEqual(bot.completed_trails, 1)
+        self.assertEqual(bot.reports, [])
+        namespace['game_supply_port'] = lambda log: SimpleNamespace(bank=lambda: done(True))
+        run(bot.loop())
+        self.assertEqual(len(bot.reports), 1)
+
+    def test_interrupted_bank_retry_has_a_persistent_deadline(self):
+        bot = self.controller(2_000_000, solved=1)
+        namespace = bot.loop.__globals__
+
+        def interrupted_bank():
+            namespace['traversal'].last_outcome = 'interrupted'
+            yield from done(False)
+
+        bot.activity.stop = lambda: setattr(bot.activity, 'child', None)
+        namespace['game_supply_port'] = lambda log: SimpleNamespace(bank=interrupted_bank)
+        run(bot.loop())
+        namespace['_core'].step_time = lambda: 2_600_000
+        with self.assertRaisesRegex(AssertionError, 'reward bank deadline'):
+            run(bot.loop())
+
+    def test_unrelated_bank_failure_is_not_hidden_by_an_old_interruption(self):
+        bot = self.controller(2_000_000, solved=1)
+        namespace = bot.loop.__globals__
+        namespace['traversal'].last_outcome = 'interrupted'
+        namespace['game_supply_port'] = lambda log: SimpleNamespace(bank=lambda: done(False))
+        with self.assertRaisesRegex(AssertionError, 'reward bank'):
+            run(bot.loop())
 
 
 if __name__ == '__main__':

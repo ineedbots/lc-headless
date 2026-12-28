@@ -20,6 +20,7 @@ __all__ = ['enter_jungle', 'leave_jungle', 'map_jungle', 'get_bullroarer', 'summ
 
 CHOP_ATTEMPTS = 14
 CHOP_MS = 180000
+REGROW_MS = 6000
 
 
 # Why: every plant felled through the band leaves its logs in a pack with no slot to spare, and the reed at the pool fails for want of one.
@@ -52,6 +53,8 @@ def pick_plant(dz):
         t = l.tile()
         return t.level == me.level and (1 if t.z - me.z > 0 else (-1 if t.z - me.z < 0 else 0)) == dz and abs(t.z - me.z) <= 2 and abs(t.x - me.x) <= 1
     candidates = locs.query().name(LQ_LOC.JUNGLE_BUSH, LQ_LOC.JUNGLE_TREE).action('Chop-down').where(_fn1).results()
+    if not candidates:
+        return side_plant(me)
     # Why: Diagonal chops move onto blocked ground, so approach jungle plants cardinally.
     ordered = sorted(candidates, key=lambda l: abs(l.tile().x - me.x) * 100 + abs(l.tile().z - me.z))
     return ordered[0] if len(ordered) > 0 else None
@@ -60,24 +63,77 @@ def pick_plant(dz):
 def moved_off(before):
     """Whether a chop has teleported the chopper off the row it swung from."""
     now = game.tile()
-    return now is not None and before is not None and now.z != before.z
+    return now is not None and before is not None and (now.x != before.x or now.z != before.z)
+
+
+def side_plant(me):
+    dx = 1 if LQ_TILE.JUNGLE_MOUTH.x > me.x else (-1 if LQ_TILE.JUNGLE_MOUTH.x < me.x else 0)
+    if dx == 0:
+        return None
+    def beside(plant):
+        at = plant.tile()
+        return at.level == me.level and at.z == me.z and 0 < (at.x - me.x) * dx <= 2
+    plants = locs.query().name(LQ_LOC.JUNGLE_BUSH, LQ_LOC.JUNGLE_TREE).action('Chop-down').where(beside).results()
+    return (sorted(plants, key=lambda plant: abs(plant.tile().x - me.x)) or [None])[0]
+
+
+def felled_ahead(dz):
+    me = game.tile()
+    return me is not None and locs.query().name('Slashed bush', 'Tree stump').where(
+        lambda plant: plant.tile() == me.translate(0, dz)).exists()
+
+
+def plant_stands(at):
+    return locs.query().name(LQ_LOC.JUNGLE_BUSH, LQ_LOC.JUNGLE_TREE).action('Chop-down').where(lambda plant: plant.tile() == at).exists()
+
+
+def walk_to_crossing(dz, log):
+    me = game.tile()
+    if me is None or not in_jungle_band(me):
+        return False
+    sides = [LQ_TILE.JUNGLE_INSIDE, LQ_TILE.JUNGLE_MOUTH] if dz > 0 else [LQ_TILE.JUNGLE_MOUTH, LQ_TILE.JUNGLE_INSIDE]
+    for side in sides:
+        if me.distance_to(side) <= 1:
+            continue
+        log(f'no jungle plant to cut from {me}; walking to {side} to cross at the mouth')
+        walked = yield from traversal.walk_resilient(side, radius=1, attempts=2, timeout_ms=120000, log=log)
+        if walked:
+            yield from settle_scene()
+            return True
+    return False
 
 
 def chop_through_band(dz, done, log):
     deadline = _core.step_time() + CHOP_MS
-    # Why: the crossing that succeeds leaves through this condition, so the drop below has to be on its way out too.
-    for i in range(CHOP_ATTEMPTS):
-        if _core.step_time() >= deadline or done():
+    attempts = 0
+    while attempts < CHOP_ATTEMPTS and _core.step_time() < deadline and not done():
+        if execution.event_signal.pending():
             break
+        if felled_ahead(dz):
+            yield from execution.delay_until(lambda: done() or not felled_ahead(dz), REGROW_MS)
         plant = pick_plant(dz)
-        if not plant:
-            log(f"no choppable jungle plant {('north' if dz > 0 else 'south')} of ({(game.tile().x if game.tile() is not None else None)},{(game.tile().z if game.tile() is not None else None)}) — waiting for a respawn")
-            yield from execution.delay_ticks(6)
+        if plant is None:
+            result = yield from walk_to_crossing(dz, log)
+            if not result:
+                yield from execution.delay_ticks(6)
+            attempts += 1
             continue
         before = game.tile()
-        if not (plant.interact('Chop-down', False)):
+        at = plant.tile()
+        if not plant.interact('Chop-down', False):
+            attempts += 1
             continue
-        yield from execution.delay_until(lambda: done() or moved_off(before), 20000)
+        def moved():
+            return done() or moved_off(before)
+        yield from execution.delay_until(lambda: moved() or not plant_stands(at), 20000)
+        if not moved() and not plant_stands(at):
+            yield from execution.delay_until(moved, 700)
+            if not moved():
+                yield from execution.delay_until(lambda: moved() or plant_stands(at), REGROW_MS)
+                continue
+        if not moved():
+            yield from walk_to_crossing(dz, log)
+        attempts += 1
     yield from drop_logs()
     return done()
 

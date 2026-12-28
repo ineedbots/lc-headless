@@ -41,7 +41,7 @@ ok = yield from talk_choosing_by('Mad skavid', SKAVID, [], self.log)
 
 | Class | Fields |
 |---|---|
-| `NpcStop(npc, anchor, leash, prefer, approach=None, gap_ms=None)` | The NPC's name; the tile it's found near and how far it wanders; the options to prefer when talking; tiles to walk through on the way; how long a lull in its dialogue may last, for a scene that walks it about |
+| `NpcStop(npc, anchor, leash, prefer, approach=None, gap_ms=None, away_ms=None)` | The NPC's name; the tile it's found near and how far it wanders; the options to prefer when talking; tiles to walk through on the way; how long a lull in its dialogue may last; an optional bounded absence wait at the anchor |
 | `LadderHop(stand, loc_name, op, arrive, open=None, walk=None)` | A ladder between the surface and underground: stand by it, use `op` on the `loc_name` loc within 3 tiles, and arrive. `open` is the option that opens it first, as a trapdoor's; `walk` a tile to walk to first when `stand` is behind a door the route can't pin |
 
 ```python
@@ -107,6 +107,9 @@ A quest declares the protection prayer it fights under as `{'protect': 'melee', 
 
 AIOQuester expands selected prerequisites and quest-point requirements, respecting `-quest_id` exclusions.
 Before a quest it can train missing skills and source supported food and supplies through child activities.
+When no selected quest is ready, preparation chooses the eligible quest with the
+smallest remaining skill XP requirement, using level thresholds and preserving
+queue order for ties. Quest prerequisites and quest-point gates still apply.
 Preparation never starts another quest recursively: finish Druidic Ritual or Rune Mysteries first when their
 skills are locked. Unavailable suppliers produce a blocked reason.
 
@@ -122,6 +125,31 @@ confirms the setting before executing a step. A deposit step can set `caps` to r
 bank excess copies. Cooperative wait/custom steps set `cooperative=True`; a host's `waiting_for_partner(id)`
 and `partner_progress_key(id)` keep active handoffs out of the ordinary stall counter while retaining a
 ten-minute partnership deadline.
+
+Named Shield of Arrav partners that advertise completion through the same-process
+message bus are released, allowing certificate delivery or another pairing. The
+completion remains known after that peer's heartbeat expires. Heroes partners
+retain their configured names.
+
+`NpcStop` also accepts `away_ms=None`: a bounded wait at the anchor for an absent
+NPC, used when another player has tied Lady Keli. Golrie's dialogue tolerates his
+search pause. Regicide re-enters the voyage cave after a silent scout ambush.
+Intentional Tourist Trap healing rests do not consume the engine's automatic
+recovery idle deadline; failed steps still use the ordinary watchdog.
+
+Quest chopping accepts working woodcutting axes and hands control back for Ents
+or pending events. Inventory room checks precede Scorpion Catcher cages, Holy
+Grail whistles and Family Crest ore. Legends can bank spent book supplies to make
+room for fight food; Olaf's trial withdraws banked lyre parts before repeating
+their acquisition. Ikov eats excess food before retrying its negative-weight
+bridge, and refuses the crossing while the pack remains too heavy. Tourist Trap
+carries up to four bronze bars and sixty feathers when room and coin allow,
+retrying consumed materials locally. Existing food and quest-item reserves apply.
+
+Lost City stocks banked runes for an available Lumbridge or Varrock teleport and
+tries it before the Wilderness door, when navigation teleports are enabled.
+Sheep Shearer buys wool at Aemad when closer than the sheep, falling back after
+an unproductive purchase; otherwise it spins at Lumbridge Castle.
 
 Temple of Ikov accepts strung yew shortbows/longbows (Ranged 40) and magic
 shortbows/longbows (Ranged 50), identified by item ID. It prefers a usable worn
@@ -147,7 +175,7 @@ A quest that makes no progress for 8 steps (`NO_PROGRESS_PARK`), or that waits o
 |---|---|
 | `quest_engine` | `QuestEngine`, `PROVISION_BANK`, `describe_step(step)` |
 | `types` | `QuestSnapshot`, `QuestModule`, `QuestProgress`, `QuestPrayer`, `QuestSustain`, `quest_step(kind, ...)`, `held_id`, `banked_id`, `has_flag`, `flag_value` |
-| `queue` | `next_quest`, `queue_rows`, `QueueRow` |
+| `queue` | `next_quest`, `next_to_prepare`, `training_short`, `queue_rows`, `QueueRow` |
 | `provisioning` | `plan_provisioning`, `deposit_plan`, `float_draw_plan`, `coin_float_plan`, `buy_purse_top_up`, `should_freshen_pack`, `gp_short`, `COIN_FLOAT` |
 | `watchdog` | `progress_signature`, `ProgressWatchdog`, `NO_PROGRESS_WARN`, `NO_PROGRESS_PARK` |
 | `trace` | `StepTracker`, `format_duration`, `format_tile`, `inv_delta` |

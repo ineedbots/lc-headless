@@ -4,11 +4,11 @@ from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.entities import locs, npcs
 from rs2004.game import game
-from rs2004.quests.defs.princeali.areas import BARTENDER, JOE_BEER, NED_ROPE, PA_ITEM, PA_LOC, PA_NPC, PA_TILE
+from rs2004.quests.defs.princeali.areas import BARTENDER, JOE_BEER, KELI_PRINT, NED_ROPE, PA_ITEM, PA_LOC, PA_NPC, PA_TILE
 from rs2004.quests.defs.princeali.journal import PRINCE_STAGE
 from rs2004.quests.defs.princeali.supplies import ned_step, from_bank, held_item
 from rs2004.quests.defs.princeali.supplies import held
-from rs2004.quests.exec.primitives import talk_strict
+from rs2004.quests.exec.primitives import goto_npc, talk_strict
 from rs2004.quests.exec.prompts import drive_until, settle_scene
 from rs2004.traversal import traversal
 
@@ -63,11 +63,20 @@ def decide_jailbreak(snap):
         _v3 = source_beers(snap)
         return (_v3 if _v3 is not None else Record({'kind': 'talk', 'stop': JOE_BEER}))
     _v4 = missing_kit(snap)
-    return ((_v4 if _v4 is not None else Record({'kind': 'custom', 'name': 'tie Lady Keli, unlock the cell and free the prince', 'run': break_out})))
+    return ((_v4 if _v4 is not None else Record({'kind': 'custom', 'name': 'tie Lady Keli, unlock the cell and free the prince', 'run': lambda log: break_out(log, stage_of(snap))})))
 
 
-def tie_keli(log):
-    keli = npcs.query().name(PA_NPC.KELI).within(KELI_BLOCK_RADIUS).nearest()
+def tie_keli(log, stage=0):
+    def find():
+        return npcs.query().name(PA_NPC.KELI).within(KELI_BLOCK_RADIUS).nearest()
+
+    keli = find()
+    if not keli and stage < PRINCE_STAGE.TIED_KELI:
+        yield from goto_npc(KELI_PRINT, [], log)
+        keli = find()
+        if not keli:
+            log('Lady Keli did not come back to her hall')
+            return False
     if not keli:
         return True
     rope = held_item(PA_ITEM.ROPE.id)
@@ -110,8 +119,8 @@ def unlock_cell(log):
     return _result8
 
 
-def break_out(log):
-    _w9 = yield from tie_keli(log)
+def break_out(log, stage=0):
+    _w9 = yield from tie_keli(log, stage)
     if not (_w9):
         return False
     _w10 = yield from unlock_cell(log)

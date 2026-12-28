@@ -15,6 +15,8 @@ def chicken_preset(overrides):
     """ChickenKiller's schema with the overrides' defaults."""
     schema = {}
     for key, definition in CHICKEN_SETTINGS.items():
+        if key == 'location':
+            continue
         if key in overrides:
             definition = SettingDef(definition.type, overrides[key], definition.label, definition.min, definition.max, help=definition.help,
                                     options=definition.options, option_labels=definition.option_labels, group=definition.group,

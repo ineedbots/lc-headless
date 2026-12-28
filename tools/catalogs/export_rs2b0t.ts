@@ -142,6 +142,12 @@ const reviewedWoodcutting = woodcutting.WOODCUTTING_LOCATIONS.map((row: any) =>
 const reviewedMining = mining.MINING_LOCATIONS.map((row: any) =>
     row.name === 'Heroes Guild' ? { ...row, resources: ['coal', 'runite'], notes: "Requires Hero's Quest; basement rocks east of ladder" } : row);
 const reviewedArdougneTargets = [...new Set(['Man', 'Farmer', 'Warrior woman', ...pickpocket.ARDOUGNE_PICKPOCKET_TARGETS])];
+// #1506: neither the telescope craft nor Tai Bwo Wannai reads the advertised extra skill.
+const reviewedQuests = quests.QUESTS.map((row: any) => {
+    const excluded = row.id === 'itgronigen' ? 'crafting' : row.id === 'tbwt' ? 'agility' : null;
+    return excluded ? { ...row, requirements: { ...row.requirements,
+        skills: (row.requirements.skills ?? []).filter((req: any) => req.skill !== excluded) } } : row;
+});
 
 const tables: [string, string][] = [
     ['FISHING_LOCATIONS', py(fishing.FISHING_LOCATIONS)],
@@ -212,7 +218,7 @@ const clueTables: [string, string][] = [
 fs.writeFileSync(cluesFile, header + clueTables.map(([name, value]) => `\n${name} = ${value}\n`).join(''));
 // And the quest records, which the quest engine reads requirements and items from.
 const questsFile = path.join(path.dirname(outFile), '_quests.py');
-fs.writeFileSync(questsFile, plainHeader + `\nQUESTS = ${py(quests.QUESTS)}\n`);
+fs.writeFileSync(questsFile, plainHeader + `\nQUESTS = ${py(reviewedQuests)}\n`);
 console.log(`wrote ${tables.length} tables to ${outFile}, and the shop, item, drop, clue and quest databases beside it`);
 
 const marketFile = path.join(path.dirname(outFile), '..', 'market', '_data.py');

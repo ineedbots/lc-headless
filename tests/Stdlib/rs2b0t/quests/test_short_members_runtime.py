@@ -169,6 +169,7 @@ test('the hidden monk ladder must appear and the blanket is carried back to the 
 
 def monk_logs_and_party():
     scene = Scene(monk.TREE)
+    scene.item(1349, 'Iron axe')
     hops = spy_on(monk, 'walk_with_hops', impl=answer(False))
     expect(run_wait(monk.chop_logs(scene.log))).to_be(False)
     hops.mock_implementation(answer(True))

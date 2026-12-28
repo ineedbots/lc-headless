@@ -4,6 +4,7 @@
 
 import time
 
+from rs2004.catalogs.chickens import CHICKEN_LOCATION_OPTIONS, nearest_chicken_location, resolve_chicken_location
 from rs2004.combat_tasks import ArmAutocast as SharedArmAutocast
 from rs2004.catalogs import SPELL_DB, ContinueDialog, DeathRecovery, casts_available, rune_withdraw_list
 
@@ -20,12 +21,26 @@ LOOT_SKIP_MS = 30000
 STYLE_RETRY_MS = 60000
 FIGHT_MS = 90000
 
+DEFAULT_CHICKEN_TARGET = 'Chicken'
+DEFAULT_CHICKEN_LOOT = 'bones|feather'
+
+
+def parse_loot_terms(raw):
+    return [term.strip() for term in raw.lower().split('|') if term.strip()]
+
+
+def matches_loot_terms(name, terms):
+    return any([term in (name or '').lower() for term in terms])
+
+
 SETTINGS = {
+    'location': SettingDef('string', 'Auto', 'Chicken hotspot', options=CHICKEN_LOCATION_OPTIONS,
+                           help='Auto picks the nearest supported chicken hotspot; Start tile keeps the anchor where you stand'),
     'leash_radius': SettingDef('number', 12, 'Leash radius (tiles)', 3, 30),
     'fight_hp_gate': SettingDef('number', 45, 'Stop fighting below HP%', 0, 100),
     'rest_until_hp': SettingDef('number', 70, 'Rest until HP%', 0, 100),
-    'target_name': SettingDef('string', 'Chicken', 'Target NPC name'),
-    'loot_match': SettingDef('string', 'bones', 'Loot name match (| = OR)', help='e.g. "cow hide|bones"'),
+    'target_name': SettingDef('string', DEFAULT_CHICKEN_TARGET, 'Target NPC name'),
+    'loot_match': SettingDef('string', DEFAULT_CHICKEN_LOOT, 'Loot name match (| = OR)', help='e.g. "bones|feather|cowhide"'),
     'bury_bones': SettingDef('boolean', True, 'Bury bones?'),
     'combat_style': SettingDef('string', 'melee', 'Combat style', options=['melee', 'mage', 'range'],
                                help='melee / mage / range — same shape as AutoFighter. Older saves that stored attack/strength/controlled/defence still work as melee.'),
@@ -359,8 +374,8 @@ class ChickenKiller(TaskBot):
         self.leash = s.num('leash_radius', 12)
         self.hp_gate = s.num('fight_hp_gate', 45) / 100
         self.rest_hp = s.num('rest_until_hp', 70) / 100
-        self.target = s.str('target_name', 'Chicken')
-        self.loot = [t.strip() for t in s.str('loot_match', 'bones').lower().split('|') if t.strip()]
+        self.target = s.str('target_name', DEFAULT_CHICKEN_TARGET)
+        self.loot = parse_loot_terms(s.str('loot_match', DEFAULT_CHICKEN_LOOT))
         self.bury_enabled = s.bool('bury_bones', True)
         self.parse_combat_settings()
         self.tracked_gear = [i.name for i in equipment.items() if i.name]
@@ -441,6 +456,17 @@ class ChickenKiller(TaskBot):
     # Hooks a preset such as CowKiller overrides.
 
     def select_anchor(self, here, hinted):
+        setting = self.settings.str('location', 'Auto')
+        selected = resolve_chicken_location(setting, here)
+        if setting.strip().lower() == 'auto' and hinted is not None:
+            self.chicken_location = nearest_chicken_location(hinted)
+            self.log(f'recovery restart — resuming chicken hotspot {self.chicken_location.name}')
+            return hinted
+        self.chicken_location = selected
+        if selected is not None:
+            self.log(f'chicken hotspot: {selected.name} at {selected.anchor}')
+            return selected.anchor
+        self.log('chicken hotspot: custom start tile')
         return hinted if hinted is not None else here
 
     def prepare_for_travel(self, start):
@@ -453,7 +479,10 @@ class ChickenKiller(TaskBot):
         yield from self.restock_style_supplies()
 
     def bank_destination(self):
-        return None
+        location = getattr(self, 'chicken_location', None)
+        if location is None or location.bank_name is None:
+            return None
+        return ([known for known in bank_locations() if known['name'] == location.bank_name] or [None])[0]
 
     def accepts_loot_at(self, tile):
         return True
@@ -473,8 +502,7 @@ class ChickenKiller(TaskBot):
         return keep
 
     def wants_loot(self, name):
-        n = (name or '').lower()
-        return len([t for t in self.loot if t in n]) > 0
+        return matches_loot_terms(name, self.loot)
 
     def depositables(self):
         keep = [k.lower() for k in self.keep_list()]
@@ -535,7 +563,7 @@ class ChickenKiller(TaskBot):
 BOT = define_bot(
     name='ChickenKiller',
     create=ChickenKiller,
-    description='Kills chickens, loots and buries bones (anchor = start tile)',
+    description='Kills chickens at a selected hotspot, loots feathers by default and buries bones; Auto chooses the nearest camp',
     category='Combat',
     tags=['lumbridge', 'bones', 'feathers', 'afk'],
     settings_schema=SETTINGS,

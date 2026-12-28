@@ -81,14 +81,21 @@ class Acceptance(LoopingBot):
     def loop(self):
         if self.accepted is not None and not self.done:
             child = self.finish_child
-            if self.case == 'fg':
-                sustain.set(child.eat_once)
-                safe = yield from child.leave_dungeon()
-                if safe:
-                    safe = yield from traversal.walk_resilient(child.bank_tile, radius=3, attempts=4, timeout_ms=240000, log=self.log)
-                sustain.set(None)
-            else:
-                safe = yield from traversal.walk_resilient(Tile(3183, 3436, 0), radius=3, attempts=4, timeout_ms=120000, log=self.log)
+            deadline = self.started + self.accepted['cycle_ms'] + (480000 if self.case == 'fg' else 300000)
+            safe = False
+            traversal.last_outcome = ''
+            if _core.step_time() < deadline:
+                if self.case == 'fg':
+                    sustain.set(child.eat_once)
+                    safe = yield from child.leave_dungeon()
+                    if safe:
+                        safe = yield from traversal.walk_resilient(child.bank_tile, radius=3, attempts=4, timeout_ms=240000, log=self.log)
+                    sustain.set(None)
+                else:
+                    safe = yield from traversal.walk_resilient(Tile(3183, 3436, 0), radius=3, attempts=4, timeout_ms=120000, log=self.log)
+            if not safe and traversal.last_outcome == 'interrupted' and _core.step_time() < deadline and self.deaths == 0:
+                self.log('ACCEPTANCE final bank return interrupted; retrying within its deadline')
+                return 600
             calm = yield from execution.delay_until(lambda: not game.in_combat(), 15000)
             self.accepted['passed'] = bool(safe and calm and self.deaths == 0)
             self.accepted['deaths'] = self.deaths

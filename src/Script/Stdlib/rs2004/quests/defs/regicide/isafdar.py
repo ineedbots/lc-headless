@@ -13,6 +13,7 @@ from rs2004.execution import event_signal
 from rs2004.quests.food import QUEST_RATIONS
 from rs2004.quests.defs.regicide.areas import RG_ITEM, RG_LOC, RG_NPC, RG_TILE
 from rs2004.quests.defs.regicide.journal import RG_STAGE
+from rs2004.quests.defs.regicide.pass_ import enter_voyage_temple, leave_voyage_temple
 from rs2004.quests.defs.regicide.pockets import pocket_at, travel_tirannwn
 from rs2004.quests.exec.primitives import talk_strict
 from rs2004.quests.exec.prompts import drive_until, held_id, settle_scene
@@ -103,9 +104,14 @@ def meet_scouts(log):
 
     if not chat_dialog.is_open() and not chat_dialog.can_continue() and not elf_near():
         log('waiting in the forest for the elf scouts')
-        _w10 = yield from execution.delay_until(lambda: chat_dialog.is_open() or chat_dialog.can_continue() or elf_near(), 90000)
+        _w10 = yield from execution.delay_until(lambda: chat_dialog.is_open() or chat_dialog.can_continue() or elf_near(), 45000)
         if not (_w10):
-            return False
+            log('no scouts came; entering the voyage cave and returning to arm their ambush again')
+            entered = yield from enter_voyage_temple(RG_STAGE.SPOKEN_LATHAS, log)
+            if not entered:
+                return False
+            result = yield from leave_voyage_temple(log)
+            return result
     # Why: the ambush is one scripted chain: Idris hails, is shot, and the pair who shot him speak, with `p_delay`s between the beats that outlast a dialogue driver's idle gap. The last line queues the elves leaving, so that's the goal.
     _result11 = yield from drive_until(lambda: not elf_near() and not chat_dialog.is_open(), [], log, 120000)
     return _result11

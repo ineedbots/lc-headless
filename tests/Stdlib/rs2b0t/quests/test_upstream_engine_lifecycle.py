@@ -268,6 +268,32 @@ def retaliation_and_progress():
 test('quest retaliation is confirmed and movement during an ordinary wait still permits recovery', retaliation_and_progress)
 
 
+def rest_preserves_idle_deadline():
+    from rs2004.quests.engine import rest
+    scene, host, runner, module, reset = world()
+    clock = [100]
+    spy_on(engine, '_now_ms', impl=lambda: clock[0])
+    spy_on(rest.time, 'time', impl=lambda: clock[0] / 1000)
+    snap = QuestSnapshot(journal='in_progress', stage=1, tile=Tile(3200, 3200, 0))
+    step = quest_step('wait', reason='blocked')
+    rest.take_rest()
+    runner._monitor_progress('cook', step, snap, False)
+    def rested(cond, ms):
+        clock[0] += ms
+        return False
+        yield
+    spy_on(rest.execution, 'delay_until', impl=rested)
+    run_wait(rest.rest_until(lambda: False, 300000))
+    expect(runner._monitor_progress('cook', step, snap, False)).to_be(False)
+    expect(runner._recovery).to_be_null()
+    clock[0] += 300001
+    expect(runner._monitor_progress('cook', step, snap, False)).to_be_null()
+    expect(runner._recovery.mode).to_be('refresh')
+
+
+test('intentional rest extends the elapsed deadline once, then an ordinary stall still recovers', rest_preserves_idle_deadline)
+
+
 def travel_progress_keeps_the_elapsed_watchdog_armed():
     scene, host, runner, module, reset = world()
     clock = [100]

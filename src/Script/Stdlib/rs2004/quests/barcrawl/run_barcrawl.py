@@ -1,6 +1,8 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/barcrawl/RunBarcrawl.ts (MIT, see thirdparty/rs2b0t)."""
 
 from rs2004 import execution
+from rs2004.execution import event_signal
+from rs2004.quests.exec.primitives import drive_dialog
 from rs2004.quests.barcrawl.barcrawl_logic import BARS, COINS
 from rs2004.catalogs.record import Record
 from rs2004.quests.exec.prompts import drive_until
@@ -77,6 +79,42 @@ def by_id(id):
 
 # Why: `[opnpcu,<bartender>]` takes the card straight to the barcrawl branch, skipping the 4-option menu the talk op puts up.
 # Why: that branch behaves the same at all 10 bars.
+class _CardTaker:
+    def __init__(self, npc):
+        self.npc = npc
+
+    def tile(self):
+        return self.npc.tile()
+
+    def actions(self):
+        return self.npc.actions()
+
+    def interact(self, op):
+        card = inventory.first(BARCRAWL_CARD)
+        return card is not None and card.use_on(self.npc)
+
+
+def hand_card(bar, paid, log):
+    def answered():
+        return paid() or chat_dialog.is_open() or chat_dialog.can_continue()
+    def find():
+        npc = by_id(bar.id)
+        return _CardTaker(npc) if npc is not None else None
+    if answered():
+        yield from drive_dialog([], log)
+    for attempt in range(4):
+        if event_signal.pending():
+            break
+        status = yield from reach.entity_op(find, 'Use', answered, open_when_unreachable=True,
+                                             what=f'card on the {bar.line} bartender', log=log)
+        if status == 'done':
+            return True
+        npc = by_id(bar.id)
+        if npc is not None:
+            yield from traversal.walk_resilient(npc.tile(), radius=1, attempts=2, timeout_ms=30000, log=log)
+    return answered()
+
+
 def drink_at(bar, log):
     _w2 = yield from traversal.walk_resilient(bar.tile, radius=3, attempts=3, timeout_ms=300000, log=log)
     if not (_w2):
@@ -88,12 +126,17 @@ def drink_at(bar, log):
         log(f'no bartender {bar.id} or no card at the {bar.line}')
         return False
     before_coins = inventory.count(COINS)
-    if not (card.use_on(npc)):
+    result = yield from hand_card(bar, lambda: inventory.count(COINS) < before_coins, log)
+    if not result:
+        log(f'the {bar.line} bartender did not answer the card')
         return False
     # Why: 9 of the 10 go straight into the drink, but the Rising Sun's barmaid offers her ale list first.
     # Why: so the barcrawl line has to be in the preference list, or her menu sits unanswered and the card never signs.
     # Why: the coin deduction says the drink was bought; the card only turns green several `p_delay`s later, so the read is retried.
-    yield from drive_until(lambda: inventory.count(COINS) < before_coins, BAR_PREFER, log, 20000)
+    result = yield from drive_until(lambda: inventory.count(COINS) < before_coins, BAR_PREFER, log, 20000)
+    if not result:
+        log(f'the {bar.line} sold no drink')
+        return False
     for attempt in range(3):
         yield from execution.delay_ticks(5)
         after = yield from read_card(lambda m: log(f'  read {attempt + 1}/3: {m}'))

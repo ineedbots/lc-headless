@@ -2,6 +2,7 @@
 
 from rs2004.quests.exec.primitives import after_dialogue_action
 from rs2004 import execution
+from rs2004.quests.exec.food_room import eat_for_slots
 from rs2004.catalogs.tasks import sustain
 from rs2004.dialogue import chat_dialog, modals
 from rs2004.entities import ground_items, locs, npcs
@@ -128,6 +129,9 @@ def draynor_whistles(want, log):
         return False
     _w12 = yield from walk_to(GRAIL_TILE.WHISTLE_STAND, 0, log)
     if not (_w12):
+        return False
+    room = yield from eat_for_slots(want - inventory.count(ITEM.WHISTLE), log)
+    if not room:
         return False
     for _attempt in range(3):
         if not (inventory.count(ITEM.WHISTLE) < want):

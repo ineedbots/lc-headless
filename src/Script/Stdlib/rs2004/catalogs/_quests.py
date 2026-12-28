@@ -480,11 +480,7 @@ QUESTS = [
         "id": "itgronigen",
         "name": "Observatory Quest",
         "quest_points": 2,
-        "requirements": {
-            "skills": [
-                {"skill": "crafting", "level": 10},
-            ],
-        },
+        "requirements": {"skills": []},
         "items": [],
     },
     {
@@ -622,7 +618,6 @@ QUESTS = [
         "requirements": {
             "skills": [
                 {"skill": "cooking", "level": 30},
-                {"skill": "agility", "level": 15},
                 {"skill": "fishing", "level": 5},
             ],
             "quests": ["junglepotion"],

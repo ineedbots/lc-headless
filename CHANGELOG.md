@@ -5,6 +5,12 @@
 - Retain validated server CRC responses in application memory for fallback after
   later fetch failures, shared by accounts using the same endpoint and revision.
   Disabled CRC fetching continues to use only local cache CRCs.
+  
+- Adapt rs2b0t's December quest recovery fixes through `2ced1337`: choose the
+  least training for quest preparation, recover interrupted encounters, reserve
+  quest-item slots, resume banked lyre parts and retry Tourist Trap materials.
+  Add chicken hotspots and default feather loot, plus Hill Giant name aliases
+  and XP rates in progress reports.
 
 - Port rs2b0t `8210032` quest recovery and supply handling, stronger hunt-food
   selection, tool and item-label catalogs, and navigation transport corrections.
