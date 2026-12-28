@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Cache/Type/GameCache_s.hpp"
+#include "../Cache/ServerCrcCache.hpp"
 #include "../Config/Type/AccountConfig_s.hpp"
 #include "../Config/Type/Config_s.hpp"
 #include "../Console/Type/ConsoleCommand_s.hpp"
@@ -55,6 +56,8 @@ private:
     // Every account's login attempts take turns on it, so reconnects and relogins are spaced out as the first
     // logins are.
     std::shared_ptr<LoginQueue> m_loginQueue;
+    // Retains successful endpoint responses across account lifetimes and reconnects.
+    std::shared_ptr<ServerCrcCache> m_serverCrcCache;
     // Shared by accounts that use the same normalized database path; destroyed after the accounts.
     std::map<std::filesystem::path, std::shared_ptr<FleetDatabase>> m_fleetDatabases;
     // Declared before the accounts, which unregister from it as they go.

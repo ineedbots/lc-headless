@@ -21,6 +21,7 @@
 #include "Protocol/ServerProt.hpp"
 #include "State/Type/GameState_s.hpp"
 #include "Type/Tile_s.hpp"
+#include "Type/GameClientOptions_s.hpp"
 
 enum class ClientStatus_e : u8
 {
@@ -32,32 +33,13 @@ enum class ClientStatus_e : u8
     LoggedOut,
 };
 
-struct GameClientOptions_s
-{
-    bool autoReconnect = true;
-    // Attempts at a login or a reconnect, enough with the doubling delay to ride out a server restart
-    // of a couple of minutes. Only failures that trying again can fix are retried.
-    // 0 allows one initial login attempt and disables reconnects; ScriptingSettings_s::MAX_CONNECT_ATTEMPTS retries forever.
-    u32 connectAttempts = 10;
-    // The wait after the first failed attempt, doubling after each one up to maxRetryDelay.
-    std::chrono::milliseconds retryDelay = 2s;
-    std::chrono::milliseconds maxRetryDelay = 30s;
-    std::chrono::milliseconds loginTimeout = 15s;
-    std::chrono::milliseconds keepaliveInterval = 1s;
-    std::chrono::milliseconds serverSilenceTimeout = 15s;
-    // Shared by clients that take turns at every login attempt; without one, each attempt starts when it's due.
-    std::shared_ptr<LoginQueue> loginQueue;
-    // Shared by application accounts; a standalone client retains its own successful responses.
-    std::shared_ptr<ServerCrcCache> serverCrcCache;
-};
-
 // Single-threaded, and only waits when told to: Pump() does the work, waiting for data at most maxWait.
 // Login() and Logout() are blocking conveniences over BeginLogin() and RequestLogout().
 class GameClient
 {
 public:
     // A client made alone gets a loop of its own; AccountRunner gives every account the same one.
-    GameClient(std::shared_ptr<const Config_s> config, std::shared_ptr<const GameCache_s> cache, AccountSettings_s account, std::shared_ptr<Logger> logger = Logger::GetDefault(), GameClientOptions_s options = {}, std::shared_ptr<NetLoop> net = NetLoop::Create());
+    GameClient(std::shared_ptr<const Config_s> config, std::shared_ptr<const GameCache_s> cache, AccountSettings_s account, std::shared_ptr<Logger> logger = Logger::GetDefault(), GameClientOptions_s options = {}, std::shared_ptr<NetLoop> net = NetLoop::Create(), std::shared_ptr<LoginQueue> loginQueue = {}, std::shared_ptr<ServerCrcCache> serverCrcCache = {});
 
     GameClient(const GameClient&) = delete;
     GameClient& operator=(const GameClient&) = delete;
@@ -123,6 +105,10 @@ private:
 
     // Declared before the connection, which needs it to outlive it.
     std::shared_ptr<NetLoop> m_net;
+    // Shared clients take turns at every login attempt; without a queue, each starts when due.
+    std::shared_ptr<LoginQueue> m_loginQueue;
+    // Shared by application accounts; a standalone client retains its own successful responses.
+    std::shared_ptr<ServerCrcCache> m_serverCrcCache;
     // Resetting it closes the connection, and the close finishes on the loop without waiting.
     std::optional<Connection> m_connection;
     std::optional<ServerPacketReader> m_reader;

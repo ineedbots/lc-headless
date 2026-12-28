@@ -12,6 +12,7 @@
 #include "Config/Type/Transport_e.hpp"
 #include "Game/GameClient.hpp"
 #include "Io/Packet.hpp"
+#include "Io/NetLoop.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -157,14 +158,14 @@ TEST_CASE("Accounts share endpoint CRC fallback but disabled fetching uses local
     auto web = WebServer(mode);
     auto capture = LogCapture{};
     auto options = Options();
-    options.serverCrcCache = std::make_shared<ServerCrcCache>();
+    const auto serverCrcCache = std::make_shared<ServerCrcCache>();
 
     {
         auto firstServer = FakeGameServer{};
         auto config = firstServer.MakeConfig();
         config.server.crcPort = web.GetPort();
 
-        auto first = GameClient{std::make_shared<const Config_s>(config), FakeGameServer::MakeCache(), FakeGameServer::MakeAccount(), capture.GetLogger(), options};
+        auto first = GameClient{std::make_shared<const Config_s>(config), FakeGameServer::MakeCache(), FakeGameServer::MakeAccount(), capture.GetLogger(), options, NetLoop::Create(), nullptr, serverCrcCache};
         first.Login();
         REQUIRE(firstServer.GetLoginCrcs() == Crcs(100));
     }
@@ -176,7 +177,7 @@ TEST_CASE("Accounts share endpoint CRC fallback but disabled fetching uses local
     config.server.crcPort = disabled ? 0 : web.GetPort();
 
     const auto cache = FakeGameServer::MakeCache();
-    auto second = GameClient{std::make_shared<const Config_s>(config), cache, FakeGameServer::MakeAccount(), capture.GetLogger(), options};
+    auto second = GameClient{std::make_shared<const Config_s>(config), cache, FakeGameServer::MakeAccount(), capture.GetLogger(), options, NetLoop::Create(), nullptr, serverCrcCache};
     second.Login();
     CHECK(secondServer.GetLoginCrcs() == (disabled ? cache->crcs : Crcs(100)));
     CHECK(web.GetRecord().accepted == (disabled ? 1 : 2));

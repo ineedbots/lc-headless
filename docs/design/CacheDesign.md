@@ -264,7 +264,8 @@ Revisions 274 and 289 append a 32-bit rolling checksum starting at 1234 (`hash =
 wrapping at 32 bits). Only a complete, valid table replaces the per-client
 login CRCs; the shared cache retains its local values. Differing archives warn
 with both values. `ServerCrcCache` retains validated tables in application memory,
-shared through `GameClientOptions_s` by `AccountRunner`. Keys contain the HTTP(S)
+owned by `AccountRunner` and passed explicitly to each `Account` and `GameClient`
+as a runtime dependency, separately from configuration options. Keys contain the HTTP(S)
 scheme, host, web port, endpoint path and protocol revision, excluding the
 cache-busting timestamp and account proxy. HTTP failures, malformed tables and
 timeouts warn and use the retained table, or local CRCs if none exists. Every

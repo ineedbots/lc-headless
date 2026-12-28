@@ -34,16 +34,10 @@ AccountRunner::AccountRunner(std::shared_ptr<const Config_s> config, std::shared
     , m_logger{std::move(logger)}
     , m_net{std::move(net)}
     , m_loginQueue{std::make_shared<LoginQueue>(m_config->scripting.loginIntervalSeconds)}
+    , m_serverCrcCache{std::make_shared<ServerCrcCache>()}
     , m_commands{m_accounts, *m_logger}
 {
     assert(m_cache && "AccountRunner needs a cache");
-
-    options.client.loginQueue = m_loginQueue;
-
-    if (!options.client.serverCrcCache)
-    {
-        options.client.serverCrcCache = std::make_shared<ServerCrcCache>();
-    }
 
     options.fleetDatabaseProvider = [this](const std::filesystem::path& path)
     {
@@ -52,7 +46,7 @@ AccountRunner::AccountRunner(std::shared_ptr<const Config_s> config, std::shared
 
     for (auto& account : accounts)
     {
-        m_accounts.push_back(std::make_unique<Account>(m_config, m_cache, std::move(account), runtime, m_logger, options, &m_messenger, m_net));
+        m_accounts.push_back(std::make_unique<Account>(m_config, m_cache, std::move(account), runtime, m_logger, options, &m_messenger, m_net, m_loginQueue, m_serverCrcCache));
     }
 }
 
