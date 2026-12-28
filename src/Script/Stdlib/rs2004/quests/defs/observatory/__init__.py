@@ -92,8 +92,8 @@ def decide(snap):
     return talk_professor
 
 
-# Why: the server gates nothing here, `craft_telescope_disc` has no level check, but the quest is listed at Crafting 10 and an account short of it is short of the rest of the trip too.
-OBS_PROVEN_SKILLS = {'crafting': 10, 'mining': 1, 'smithing': 1, 'cooking': 1}
+# The telescope craft has no Crafting level check.
+OBS_PROVEN_SKILLS = {'crafting': 1, 'mining': 1, 'smithing': 1, 'cooking': 1}
 
 
 def warn_observatory_readiness():

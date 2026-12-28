@@ -68,6 +68,8 @@ def valid_member(value):
                 return False
             if progress.get('has_key') is not None and not isinstance(progress['has_key'], bool):
                 return False
+            if progress.get('complete') is not None and not isinstance(progress['complete'], bool):
+                return False
             if progress.get('queued') is not None and not isinstance(progress['queued'], bool):
                 return False
         for key in ['claims', 'overrides']:
@@ -84,10 +86,19 @@ class PartnerCoordinator:
         self.peers = {}
         self.current = None
         self.partners = {}
+        self.arrav_done = set()
 
     def receive(self, value, now):
         if valid_member(value) and value['session'] != self.session:
             self.peers[value['session']] = (json.loads(json.dumps(value)), now)
+            if value['quests'].get('blackarmgang', {}).get('complete', False):
+                self.arrav_done.add(normalize(value['name']))
+
+    def named_partner_done(self, quest):
+        return quest == 'blackarmgang' and normalize(self.overrides.get(quest, '')) in self.arrav_done
+
+    def named(self, quest):
+        return '' if self.named_partner_done(quest) else self.overrides.get(quest, '')
 
     def roster(self, now):
         if self.current is None:
@@ -125,7 +136,7 @@ class PartnerCoordinator:
     def update(self, snapshot, now):
         previous = self.current
         self.current = json.loads(json.dumps(snapshot))
-        self.current.update({'session': self.session, 'started_at': self.started_at, 'claims': {key: value for key, value in previous['claims'].items()} if previous else {}, 'overrides': self.overrides})
+        self.current.update({'session': self.session, 'started_at': self.started_at, 'claims': {key: value for key, value in previous['claims'].items()} if previous else {}, 'overrides': {quest: self.named(quest) for quest in PARTNER_QUESTS}})
         roster = self.roster(now)
         for quest in PARTNER_QUESTS:
             if self.current['trade_active'] and self.current['active_quest'] == quest and previous is not None and previous['world'] == self.current['world'] and self.partners.get(quest):
@@ -137,11 +148,11 @@ class PartnerCoordinator:
             else:
                 self.current['claims'].pop(quest, None)
             peer = self.peer(quest, now)
-            self.partners[quest] = self.overrides.get(quest) or (peer['name'] if peer else '')
+            self.partners[quest] = self.named(quest) or (peer['name'] if peer else '')
         return json.loads(json.dumps(self.current))
 
     def partner(self, quest):
-        return self.overrides.get(quest) or self.partners.get(quest, '')
+        return self.named(quest) or self.partners.get(quest, '')
 
     def peer(self, quest, now):
         if self.current is None:
@@ -159,7 +170,7 @@ class PartnerCoordinator:
         matched = self.peer(quest, now)
         if matched is not None:
             return matched
-        name = self.overrides.get(quest)
+        name = self.named(quest)
         current = self.current
         if not name or current is None or not current['available'] or current['active_quest'] != quest or not eligible(current, quest):
             return None

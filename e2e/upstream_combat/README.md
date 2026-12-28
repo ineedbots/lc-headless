@@ -40,3 +40,7 @@ follow-up after retaining a valid AutoFighter result. The final monitor first
 records the completed fight/restock/return cycle, then leaves combat through the
 bot's normal exit and walks to a bank before emitting its result and requesting
 logout. `cycle_ms` and total `elapsed_ms` distinguish these durations.
+An explicitly interrupted final bank walk retries on the next controller loop,
+preserving the completed cycle. The return budget is five minutes for AutoFighter
+and eight for FireGiant, measured from cycle completion across runtime restarts
+of the loop generator. Other navigation failures and deaths still fail the case.

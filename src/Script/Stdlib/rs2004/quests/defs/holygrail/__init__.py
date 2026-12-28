@@ -93,17 +93,23 @@ TOOLS = [ITEM.EXCALIBUR.lower(), ITEM.NAPKIN.lower(), ITEM.WHISTLE.lower(), ITEM
 
 
 # Why: Galahad's napkin is an `inv_add` after his mesbox with no room check, so a full pack heard the line and got nothing.
+def mainland_keep(food):
+    return TOOLS + ([food.lower()] if food else [])
+
+
 def napkin_step(snap, food):
     if held(snap, ITEM.NAPKIN) > 0:
         return None
     if banked(snap, ITEM.NAPKIN) > 0:
         return Record({'kind': 'withdraw', 'items': [{'name': ITEM.NAPKIN, 'qty': 1}]})
+    if snap.free_slots == 0:
+        return Record({'kind': 'deposit', 'keep': mainland_keep(food)})
     return Record({'kind': 'talk', 'stop': GALAHAD})
 
 
 # Why: the whistles are the way in and the way home, and the door only drops them for a character carrying the napkin, so every leg that needs one has to check the cloth first.
 # Why: Galahad only replaces a lost napkin at stages 4 and 7, so past that a missing one parks with a reason.
-def whistle_step(snap, want):
+def whistle_step(snap, want, food=None):
     """Withdraw the napkin if needed, then fetch whistles; null once `want` are in the pack."""
     if held(snap, ITEM.WHISTLE) >= want:
         return None
@@ -114,6 +120,10 @@ def whistle_step(snap, want):
             'kind': 'wait',
             'reason': 'no Holy table napkin, and Galahad replaces one only before Sir Percival is the errand',
         })
+    keep = mainland_keep(food)
+    spare = any([not any([kept in name for kept in keep]) for name in snap.inv])
+    if spare and snap.free_slots is not None and snap.free_slots < 2 - held(snap, ITEM.WHISTLE):
+        return Record({'kind': 'deposit', 'keep': keep})
     return custom('collect Magic whistles from Draynor Manor', lambda log: draynor_whistles(2, log))
 
 
@@ -135,25 +145,25 @@ def crossing_leg(snap, food):
     if arm:
         return arm
     # Why: 2, one for Sir Percival's ride home and one for the only way out of the realm.
-    _v3 = whistle_step(snap, 2)
+    _v3 = whistle_step(snap, 2, food)
     return (_v3 if _v3 is not None else custom("blow the whistle at Karamja's six heads", whistle_in))
 
 
-def percival_leg(snap):
+def percival_leg(snap, food=None):
     if in_fisher_realm(snap.tile):
         return custom('leave the realm to find Sir Percival', whistle_out)
-    _v4 = whistle_step(snap, 1)
+    _v4 = whistle_step(snap, 1, food)
     return (_v4 if _v4 is not None else custom('free Sir Percival from the Goblin Village sacks', free_percival))
 
 
-def grail_leg(snap):
+def grail_leg(snap, food=None):
     if held(snap, ITEM.GRAIL) > 0:
         return (custom('carry the Grail out of the realm', whistle_out) if in_fisher_realm(snap.tile) else Record({'kind': 'talk', 'stop': KING_ARTHUR_FINISH}))
     if in_renewed_realm(snap.tile):
         return custom('take the Holy Grail from the round table', take_grail)
     if in_blighted_realm(snap.tile):
         return custom('leave the blighted realm', whistle_out)
-    _v5 = whistle_step(snap, 1)
+    _v5 = whistle_step(snap, 1, food)
     return (_v5 if _v5 is not None else custom("blow the whistle at Karamja's six heads", whistle_in))
 
 
@@ -185,9 +195,9 @@ def decide(snap, food=None):
     elif stage in [GRAIL_STAGE.SPOKEN_CRONE, GRAIL_STAGE.FAILED_TITAN]:
         return crossing_leg(snap, food)
     elif stage == GRAIL_STAGE.FINDING_PERCIVAL:
-        return percival_leg(snap)
+        return percival_leg(snap, food)
     elif stage == GRAIL_STAGE.GIVEN_WHISTLE:
-        return grail_leg(snap)
+        return grail_leg(snap, food)
     else:
         return Record({'kind': 'wait', 'reason': f'unmapped Holy Grail stage {stage}'})
 

@@ -793,7 +793,7 @@ def pebble_leg(log):
     _w50 = yield from traversal.walk_resilient(GOLRIE_STAND, radius=2, attempts=3, timeout_ms=60000, log=log)
     if not (_w50):
         return False
-    _w51 = yield from talk_through('Golrie', [], log)
+    _w51 = yield from talk_through('Golrie', [], log, 6000)
     if not (_w51):
         return False
     return live_count(ITEM.PEBBLE) > 0

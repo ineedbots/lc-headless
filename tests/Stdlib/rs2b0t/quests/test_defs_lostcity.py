@@ -199,7 +199,7 @@ def _fn20():
             inventory = [name for index, name in enumerate(inventory) if name != 'Dramen branch' or index != (inventory.index('Dramen branch') if 'Dramen branch' in inventory else -1)]
             inventory.append('Dramen staff')
             stage = LOST_CITY_STAGE.STAFF_MADE
-        expect(custom_name(decide(snap(Record({'stage': stage, 'inv': inventory, 'worn': ['Iron axe'], 'tile': DUNGEON}))))).to_be('exit through the Wilderness portal')
+        expect(custom_name(decide(snap(Record({'stage': stage, 'inv': inventory, 'worn': ['Iron axe'], 'tile': DUNGEON}))))).to_be('leave the Entrana dungeon')
     test('collects five branches before crafting all five staves', _fn21)
 
     def _fn22():
@@ -249,7 +249,7 @@ def _fn25():
 
     def _fn29():
         step = decide(snap(Record({'stage': 5, 'inv': ['Dramen staff'] * LOST_CITY_STAFF_TARGET, 'worn': ['Iron axe'], 'tile': DUNGEON})))
-        expect(custom_name(step)).to_be('exit through the Wilderness portal')
+        expect(custom_name(step)).to_be('leave the Entrana dungeon')
     test('stage 5 exits the dungeon after all five staves are made', _fn29)
 
     def _fn30():

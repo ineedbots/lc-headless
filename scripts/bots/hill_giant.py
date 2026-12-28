@@ -9,6 +9,12 @@ from rs2004.bank import configured_loot_names
 from rs2004.catalogs import LOADOUT_SETTING, ContinueDialog, DeathRecovery, drop_db, food_count, food_forms, food_heal_amount, script_food, should_eat_to_use_food
 
 TARGET = 'Giant'
+HILL_GIANT_TARGETS = ['Giant', 'Hill Giant']
+DROPS = []
+for _target in HILL_GIANT_TARGETS:
+    for _drop in drop_db().get(_target, []):
+        if _drop not in DROPS:
+            DROPS.append(_drop)
 # Why: the nav graph takes the Brass-key hut's ladder and keyed door when the key is held, and the public trapdoor
 # otherwise, so there's no hard-coded route.
 WEST_BANK = Tile(3185, 3440, 0)
@@ -32,7 +38,7 @@ SETTINGS = {
                          help='kept wielded, withdrawn from the bank when missing and re-worn after a death. Leave blank to fight with whatever you are already wearing.'),
     'loadout': LOADOUT_SETTING,
     'food_withdraw': SettingDef('number', 12, 'Food per trip', 1, 27, group='Food & healing'),
-    'loot': SettingDef('string[]', DEFAULT_LOOT, 'Loot to pick up', options=drop_db().get(TARGET) or [], group='Banking & loot',
+    'loot': SettingDef('string[]', DEFAULT_LOOT, 'Loot to pick up', options=DROPS, group='Banking & loot',
                        help='limpwurt roots and big bones by default; everything picked up is banked'),
     'bank_common_junk': SettingDef('boolean', True, 'Also grab shared gems/junk', group='Banking & loot'),
     'bury_bones': SettingDef('boolean', False, 'Bury big bones', group='Banking & loot', help='bury Big bones for Prayer xp instead of banking them'),
@@ -41,6 +47,14 @@ SETTINGS = {
 
 
 # The pure decisions, kept apart from the game so they can be tested without a client.
+
+def is_hill_giant_name(name):
+    return name is not None and name.strip().lower() in [target.lower() for target in HILL_GIANT_TARGETS]
+
+
+def melee_xp_total(xp):
+    return sum([xp(skill) for skill in ['attack', 'strength', 'defence']])
+
 
 def pick_spot(rand, spots=None):
     """A pit spot from rand in [0, 1); rand is passed in so tests are exact."""
@@ -308,12 +322,12 @@ class Fight(Task):
 
     def living_target(self):
         spot = self.bot.spot
-        return npcs.query().name(TARGET).action('Attack').where(
+        return npcs.query().name(*HILL_GIANT_TARGETS).action('Attack').where(
             lambda n: spot.distance_to(Tile(n.tile().x, n.tile().z, 0)) <= PIT_RADIUS and not n.targets_another_player() and not n.in_combat).nearest()
 
     def by_index(self, idx):
         for n in npcs.all():
-            if n.index == idx and matches_entity_name(n.name, TARGET):
+            if n.index == idx and is_hill_giant_name(n.name):
                 return n
         return None
 
@@ -336,7 +350,7 @@ class Fight(Task):
             giant = self.living_target()
             if giant is None:
                 return
-            bot.status = f'attacking {TARGET}'
+            bot.status = f'attacking {giant.name or TARGET}'
             if not giant.interact('Attack'):
                 return
             # Tracking starts only once the click lands, and never counts a kill here.
@@ -392,6 +406,9 @@ class HillGiant(TaskBot):
             self.loot_set.append(BIG_BONES.lower())
         self.reroll_spot()
         self.started_at = time.time()
+        self.hp_xp_at_start = skills.xp('hitpoints')
+        self.melee_xp_at_start = melee_xp_total(skills.xp)
+        self.prayer_xp_at_start = skills.xp('prayer')
         self.log(f"HillGiant — {self.melee_style}, food '{self.food_name}' x{self.food_per_trip} (smart-eat), {bones_action(self.bury_bones)}ing big bones, spot {self.spot}")
         self.add(ContinueDialog(), DeathRecovery(self, self.spot, PIT_RADIUS, on_death=self.died_now, on_recovered=self.recovered, walk_back=self.travel_to_pit),
                  Eat(self), GearEquip(self), SetAttackStyle(self), BuryBones(self), GetKey(self), BankRun(self), EnterPit(self), LootCorpse(self), Fight(self))
@@ -408,7 +425,7 @@ class HillGiant(TaskBot):
         return self.spot
 
     def grind_targets(self):
-        return [TARGET.lower()]
+        return [target.lower() for target in HILL_GIANT_TARGETS]
 
     def count_kill(self):
         self.kills += 1
@@ -481,8 +498,16 @@ class HillGiant(TaskBot):
         return False
 
     def on_progress_report(self):
-        return {'Status': self.status, 'Kills': self.kills, 'Looted': self.looted, 'Buried': self.buried, 'Trips': self.trips,
-                'Food': self.food_in_pack(), 'Loot slots': self.loot_used(), 'Spot': str(self.spot)}
+        minutes = (time.time() - self.started_at) / 60
+        def rate(gained):
+            return f'{gained / minutes * 60 / 1000:.1f}k' if minutes > 0.5 else '—'
+        report = {'Status': self.status, 'Kills': self.kills, 'Looted': self.looted, 'Buried': self.buried, 'Trips': self.trips,
+                  'Food': self.food_in_pack(), 'Loot slots': self.loot_used(), 'Spot': str(self.spot),
+                  'HP XP/hr': rate(skills.xp('hitpoints') - self.hp_xp_at_start),
+                  'Melee XP/hr': rate(melee_xp_total(skills.xp) - self.melee_xp_at_start)}
+        if self.bury_bones:
+            report['Prayer XP/hr'] = rate(skills.xp('prayer') - self.prayer_xp_at_start)
+        return report
 
 
 BOT = define_bot(
