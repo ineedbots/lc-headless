@@ -263,8 +263,15 @@ login attempts. The response contains nine big-endian signed CRCs (36 bytes for 
 Revisions 274 and 289 append a 32-bit rolling checksum starting at 1234 (`hash = (hash << 1) + crc`,
 wrapping at 32 bits). Only a complete, valid table replaces the per-client
 login CRCs; the shared cache retains its local values. Differing archives warn
-with both values. HTTP failures, malformed tables and timeouts warn and fall
-back to local CRCs. Requests run on the shared network loop with the game
+with both values. `ServerCrcCache` retains validated tables in application memory,
+shared through `GameClientOptions_s` by `AccountRunner`. Keys contain the HTTP(S)
+scheme, host, web port, endpoint path and protocol revision, excluding the
+cache-busting timestamp and account proxy. HTTP failures, malformed tables and
+timeouts warn and use the retained table, or local CRCs if none exists. Every
+enabled attempt still fetches first, and valid responses replace retained values.
+Disabled fetching always uses local CRCs. Nothing is persisted to disk or written
+into `GameCache_s`; standalone clients retain their own table unless callers
+supply a shared `ServerCrcCache`. Requests run on the shared network loop with the game
 connection's SOCKS5 and TLS settings; the web port is configured separately
 from the game port. See [Configuration](../Configuration.md).
 

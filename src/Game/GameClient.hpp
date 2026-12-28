@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Cache/Type/GameCache_s.hpp"
+#include "../Cache/ServerCrcCache.hpp"
 #include "../Config/Type/AccountConfig_s.hpp"
 #include "../Config/Type/Config_s.hpp"
 #include "../Console/Logger.hpp"
@@ -46,6 +47,8 @@ struct GameClientOptions_s
     std::chrono::milliseconds serverSilenceTimeout = 15s;
     // Shared by clients that take turns at every login attempt; without one, each attempt starts when it's due.
     std::shared_ptr<LoginQueue> loginQueue;
+    // Shared by application accounts; a standalone client retains its own successful responses.
+    std::shared_ptr<ServerCrcCache> serverCrcCache;
 };
 
 // Single-threaded, and only waits when told to: Pump() does the work, waiting for data at most maxWait.

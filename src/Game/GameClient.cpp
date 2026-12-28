@@ -2,6 +2,7 @@
 #include "GameClient.hpp"
 
 #include "../Cache/Type/GameCache_s.hpp"
+#include "../Cache/ServerCrcCache.hpp"
 #include "../Cache/MapDecoder.hpp"
 #include "../Cache/MapSquare.hpp"
 #include "../Config/Type/AccountConfig_s.hpp"
@@ -135,6 +136,11 @@ GameClient::GameClient(std::shared_ptr<const Config_s> config, std::shared_ptr<c
     assert(m_cache->revision == m_protocol.GetRevision() && "The cache must be read in the protocol's revision");
     assert(m_logger && "GameClient needs a logger");
     assert(m_net && "GameClient needs a loop");
+
+    if (!m_options.serverCrcCache)
+    {
+        m_options.serverCrcCache = std::make_shared<ServerCrcCache>();
+    }
 }
 
 void GameClient::BeginLogin()
@@ -536,6 +542,7 @@ bool GameClient::AdvanceCrcRequest(std::chrono::milliseconds maxWait)
         auto bytes = std::vector<u8>(m_crcConnection->Available());
         m_crcConnection->Read(bytes);
         m_loginCrcs = CacheCrcs::Decode(bytes, m_protocol.GetRevision());
+        m_options.serverCrcCache->Store(m_config->server, m_protocol.GetRevision(), m_loginCrcs);
 
         for (auto index = std::size_t{0}; index < m_loginCrcs.size(); ++index)
         {
@@ -547,7 +554,16 @@ bool GameClient::AdvanceCrcRequest(std::chrono::milliseconds maxWait)
     }
     catch (const std::runtime_error& error)
     {
-        m_logger->Warning("Could not fetch server cache CRCs: {}; using local cache CRCs", error.what());
+        const auto saved = m_options.serverCrcCache->Find(m_config->server, m_protocol.GetRevision());
+        if (saved)
+        {
+            m_loginCrcs = *saved;
+            m_logger->Warning("Could not fetch server cache CRCs: {}; using previously fetched server cache CRCs", error.what());
+        }
+        else
+        {
+            m_logger->Warning("Could not fetch server cache CRCs: {}; using local cache CRCs", error.what());
+        }
     }
 
     m_crcConnection.reset();

@@ -3,6 +3,7 @@
 
 #include "Type/AccountStatus_s.hpp"
 #include "../Cache/Type/GameCache_s.hpp"
+#include "../Cache/ServerCrcCache.hpp"
 #include "../Config/Type/AccountConfig_s.hpp"
 #include "../Config/Type/Config_s.hpp"
 #include "../Console/ConsoleCommandParser.hpp"
@@ -38,6 +39,12 @@ AccountRunner::AccountRunner(std::shared_ptr<const Config_s> config, std::shared
     assert(m_cache && "AccountRunner needs a cache");
 
     options.client.loginQueue = m_loginQueue;
+
+    if (!options.client.serverCrcCache)
+    {
+        options.client.serverCrcCache = std::make_shared<ServerCrcCache>();
+    }
+
     options.fleetDatabaseProvider = [this](const std::filesystem::path& path)
     {
         return GetFleetDatabase(path);
