@@ -3,6 +3,7 @@
 
 #include "../Cache/Type/ClientCode_e.hpp"
 #include "../Cache/Type/GameCache_s.hpp"
+#include "../Cache/NpcTypeResolver.hpp"
 #include "../Cache/Type/IfComponent_s.hpp"
 #include "../Game/GameActions.hpp"
 #include "../Game/Interface/DialogueTracker.hpp"
@@ -13,6 +14,7 @@
 #include "../Game/Query/Type/InventoryItem_s.hpp"
 #include "../Game/Query/InventoryQuery.hpp"
 #include "../Game/State/Type/GameState_s.hpp"
+#include "../Game/State/Type/Npc_s.hpp"
 #include "../Game/State/Type/Interfaces_s.hpp"
 #include "../Game/Type/Tile_s.hpp"
 
@@ -36,6 +38,12 @@ void ScriptActions::WalkPath(std::span<const Tile_s> points, bool run)
 bool ScriptActions::InteractNpc(u16 index, u8 op, bool walk)
 {
     if (walk && m_state.FindNpc(index) == nullptr)
+    {
+        return false;
+    }
+
+    const auto* const npc = m_state.FindNpc(index);
+    if (npc != nullptr && NpcTypeResolver::ResolveId(m_map.GetCache(), m_state.varps, npc->type) < 0)
     {
         return false;
     }
@@ -106,7 +114,7 @@ void ScriptActions::MoveItem(u16 com, u16 fromSlot, u16 toSlot, DragMode_e mode)
 
 bool ScriptActions::UseItemOnNpc(const InventoryItem_s& item, u16 npcIndex)
 {
-    if (!HasItem(item) || m_state.FindNpc(npcIndex) == nullptr)
+    if (!HasItem(item) || !EntityQuery{m_state, m_map}.GetNpc(npcIndex))
     {
         return false;
     }
@@ -162,7 +170,7 @@ bool ScriptActions::UseItemOnItem(const InventoryItem_s& item, const InventoryIt
 
 bool ScriptActions::CastOnNpc(u16 spellCom, u16 npcIndex)
 {
-    if (m_state.FindNpc(npcIndex) == nullptr)
+    if (!EntityQuery{m_state, m_map}.GetNpc(npcIndex))
     {
         return false;
     }

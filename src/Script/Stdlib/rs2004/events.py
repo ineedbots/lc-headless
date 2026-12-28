@@ -2,6 +2,8 @@
 hook named on_<name>. The events rs2b0t has (api/events/EventBus.ts, MIT, see thirdparty/rs2b0t) pass one
 payload object with its fields; the rest pass their values as arguments."""
 
+import _core
+
 __all__ = ['events', 'Event']
 
 SKILL_NAMES = {
@@ -9,6 +11,9 @@ SKILL_NAMES = {
     7: 'cooking', 8: 'woodcutting', 9: 'fletching', 10: 'fishing', 11: 'firemaking', 12: 'crafting',
     13: 'smithing', 14: 'mining', 15: 'herblore', 16: 'agility', 17: 'thieving', 20: 'runecraft',
 }
+
+if _core.get_revision() >= 291:
+    SKILL_NAMES[18] = 'slayer'
 
 
 class Event:

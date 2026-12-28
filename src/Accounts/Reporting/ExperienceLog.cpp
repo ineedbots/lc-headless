@@ -1,6 +1,9 @@
 #include "pch.hpp"
 #include "ExperienceLog.hpp"
 
+#include "Config/Type/Revision_e.hpp"
+#include "Game/State/Type/Stat_e.hpp"
+
 #include "ReportWriteCompletion.hpp"
 #include "ReportingStatus.hpp"
 
@@ -26,8 +29,9 @@ namespace
     }
 }
 
-ExperienceLog::ExperienceLog(std::string accountName, std::chrono::minutes interval, std::shared_ptr<Logger> logger, std::shared_ptr<FleetDatabase> database, std::shared_ptr<ApplicationEventPublisher> events)
-    : m_accountName{std::move(accountName)}
+ExperienceLog::ExperienceLog(std::string accountName, std::chrono::minutes interval, std::shared_ptr<Logger> logger, std::shared_ptr<FleetDatabase> database, std::shared_ptr<ApplicationEventPublisher> events, Revision_e revision)
+    : m_revision{revision}
+    , m_accountName{std::move(accountName)}
     , m_interval{interval}
     , m_logger{std::move(logger)}
     , m_database{std::move(database)}
@@ -114,6 +118,11 @@ ExperienceLog::Sample_s ExperienceLog::MakeSample(Clock::time_point now, std::ch
 
     for (std::size_t i = 0; i < SKILL_NAMES.size() && i < GameState_s::STAT_COUNT; ++i)
     {
+        if (SKILL_NAMES[i].empty() || (i == static_cast<std::size_t>(Stat_e::Slayer) && m_revision < Revision_e::Rev291))
+        {
+            continue;
+        }
+
         const auto& stat = state.stats[i];
         sample.record.skills.emplace_back(std::string{SKILL_NAMES[i]}, FleetSkill_s{.level = stat.level, .base = stat.baseLevel, .xp = stat.xp});
     }
@@ -250,6 +259,11 @@ void ExperienceLog::LogGains(const std::array<s32, GameState_s::STAT_COUNT>& xp,
     auto parts = std::vector<std::string>{};
     for (std::size_t i = 0; i < SKILL_NAMES.size() && i < GameState_s::STAT_COUNT; ++i)
     {
+        if (SKILL_NAMES[i].empty() || (i == static_cast<std::size_t>(Stat_e::Slayer) && m_revision < Revision_e::Rev291))
+        {
+            continue;
+        }
+
         const auto gained = xp[i] - m_lastXp[i];
         if (gained <= 0)
         {

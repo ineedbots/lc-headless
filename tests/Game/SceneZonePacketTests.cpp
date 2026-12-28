@@ -148,7 +148,7 @@ TEST_CASE("Zone resets preserve neighboring zones and other floors", "[SceneZone
 
 TEST_CASE("Scene animation resets affect every entity and preserve their other state", "[SceneZonePackets]")
 {
-    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     auto fixture = SceneFixture{revision};
     auto& state = fixture.state;
     state.localPlayer.animation.id = 879;
@@ -225,7 +225,7 @@ TEST_CASE("Scene sound packets retain the newest effects with tick and playback 
 
 TEST_CASE("Scene music can be stopped without changing the current jingle", "[SceneZonePackets]")
 {
-    const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     auto fixture = SceneFixture{revision};
     const auto song = std::to_array<u8>({0, 62});
     const auto jingle = std::to_array<u8>({0, 9, 0, 80});
@@ -238,7 +238,7 @@ TEST_CASE("Scene music can be stopped without changing the current jingle", "[Sc
 
 TEST_CASE("Zone loc merges normalise signed bounds and preserve placement parameters", "[SceneZonePackets]")
 {
-    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     auto fixture = SceneFixture{revision};
     fixture.state.localPlayer.tile.level = 2;
     auto packet = Packet{};
@@ -481,7 +481,7 @@ TEST_CASE("Zone counts select the matching stack and ignore stale counts", "[Sce
 
 TEST_CASE("Enclosed zone updates reject unknown and non zone opcodes in every revision", "[SceneZonePackets]")
 {
-    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     auto fixture = SceneFixture{revision};
     const auto protocol = Protocol{revision};
     auto unknown = std::optional<u8>{};

@@ -12,7 +12,7 @@ A headless game client for LostCity private servers (2004scape, **NOT THE OFFICI
 
 ## Features
 
-- Protocol revisions **289, 274 and 225**.
+- Protocol revisions **291, 289, 274 and 225**.
 - **WebSocket, secure WebSocket and raw TCP**, with optional SOCKS5 proxies.
 - **Cache-backed game state and navigation**, including names, scenery and collision.
 - **Python scripting** with embedded [pocketpy](https://github.com/pocketpy/pocketpy) and [rs2b0t](https://github.com/rs2b2t/rs2b0t)'s API in Python's style.

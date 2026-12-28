@@ -16,6 +16,7 @@
 #include "Cache/VarpTypeDecoder.hpp"
 #include "Cache/Type/VarpType_s.hpp"
 #include "Cache/VarbitTypeDecoder.hpp"
+#include "Cache/NpcTypeResolver.hpp"
 #include "Config/Type/Revision_e.hpp"
 #include "Io/Packet.hpp"
 
@@ -716,4 +717,73 @@ TEST_CASE("Multiloc resolution handles absent selectors and full-width signed va
     CHECK(LocTypeResolver::ResolveId(cache, {{7, 1}}, 1) == 3);
     CHECK(LocTypeResolver::ResolveId(cache, {{7, 2}}, 1) == -1);
     CHECK(LocTypeResolver::ResolveId(cache, {{7, -1}}, 1) == -1);
+}
+
+TEST_CASE("Revision 291 transformation definitions preserve both selectors and record boundaries", "[Cache][TypeDecoder][Revision291]")
+{
+    auto text = TextPool{};
+    const auto loc = std::vector<u8>{77, 255, 255, 0, 7, 2, 0, 1, 0, 2, 255, 255, 2, 'B', 10, 0};
+    const auto npc = std::vector<u8>{106, 0, 3, 0, 7, 2, 0, 1, 0, 2, 255, 255, 12, 2, 0};
+    const auto locs = DecodeLocs({loc, {0}}, text, Revision_e::Rev291);
+    const auto npcs = DecodeNpcs({npc, {0}}, text, Revision_e::Rev291);
+    REQUIRE(locs.size() == 2);
+    REQUIRE(npcs.size() == 2);
+    CHECK(locs[0].multivarbit == 65535);
+    CHECK(locs[0].multivarp == 7);
+    CHECK(locs[0].multiloc == std::vector<s32>{1, 2, -1});
+    CHECK(locs[0].name == "B");
+    CHECK(npcs[0].multivarbit == 3);
+    CHECK(npcs[0].multivarp == 7);
+    CHECK(npcs[0].multinpc == std::vector<s32>{1, 2, -1});
+    CHECK(npcs[0].size == 2);
+
+    for (const auto revision : {Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289})
+    {
+        CHECK_THROWS_AS(DecodeNpcs({npc}, text, revision), CacheError);
+    }
+
+    for (auto size = std::size_t{1}; size < 12; ++size)
+    {
+        CHECK_THROWS_AS(DecodeNpcs({std::vector<u8>(npc.begin(), npc.begin() + size)}, text, Revision_e::Rev291), CacheError);
+        CHECK_THROWS_AS(DecodeLocs({std::vector<u8>(loc.begin(), loc.begin() + size)}, text, Revision_e::Rev291), CacheError);
+    }
+}
+
+TEST_CASE("Revision 291 selectors resolve per account and prefer varbits", "[Cache][TypeDecoder][Revision291]")
+{
+    auto cache = GameCache_s{};
+    cache.npcs.resize(4);
+    cache.locs.resize(4);
+    cache.npcs[0].multinpc = {1, 2, -1, 99};
+    cache.locs[0].multiloc = {1, 2, -1, 99};
+    cache.npcs[0].multivarp = 7;
+    cache.locs[0].multivarp = 7;
+
+    const auto check = [&cache](const std::unordered_map<u16, s32>& varps, s32 expected)
+    {
+        CHECK(NpcTypeResolver::ResolveId(cache, varps, 0) == expected);
+        CHECK(LocTypeResolver::ResolveId(cache, varps, 0) == expected);
+    };
+    check({}, 1);
+    check({{7, 1}}, 2);
+    check({{7, 2}}, -1);
+    check({{7, 3}}, -1);
+    check({{7, 4}}, -1);
+    check({{7, -1}}, -1);
+    CHECK(NpcTypeResolver::ResolveId(cache, {}, 1) == 1);
+    CHECK(NpcTypeResolver::ResolveId(cache, {}, 99) == 99);
+    cache.npcs[0].multivarbit = 0;
+    cache.locs[0].multivarbit = 0;
+    check({{7, 1}}, -1);
+    cache.varbits.push_back({.baseVar = 8, .startBit = 31, .endBit = 31});
+    check({{7, 1}}, 1);
+    check({{8, INT32_MIN}}, 2);
+    cache.varbits[0] = {.baseVar = 8, .startBit = 0, .endBit = 31};
+    check({{8, 1}}, 2);
+    check({{8, -1}}, -1);
+    cache.npcs[0].multivarbit = 65535;
+    cache.locs[0].multivarbit = 65535;
+    cache.npcs[0].multivarp = 65535;
+    cache.locs[0].multivarp = 65535;
+    check({}, -1);
 }

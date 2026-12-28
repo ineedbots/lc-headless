@@ -82,7 +82,7 @@ namespace
 
 TEST_CASE("LoginHandshake waits for complete seed and login details without consuming game bytes", "[LoginHandshakeCoverage]")
 {
-    const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     auto fixture = HandshakeFixture{revision, [](ServerSession& session) -> boost::asio::awaitable<void>
     {
         co_await session.Receive(); // seed request
@@ -156,7 +156,7 @@ TEST_CASE("LoginHandshake reads revision 225 success without later revision deta
 
 TEST_CASE("LoginHandshake reconnect success leaves the following game bytes unread", "[LoginHandshakeCoverage]")
 {
-    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     auto fixture = HandshakeFixture{revision, ReplyScript(revision, {15, 0xAB}), true};
     fixture.Begin(revision);
     REQUIRE(fixture.connection.WaitAvailable(2, WAIT));
@@ -190,7 +190,7 @@ TEST_CASE("LoginHandshake rejects a seed response before sending credentials", "
 
 TEST_CASE("LoginHandshake waits for a hop timer and includes its seconds in the error", "[LoginHandshakeCoverage]")
 {
-    const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     auto fixture = HandshakeFixture{revision, [](ServerSession& session) -> boost::asio::awaitable<void>
     {
         co_await session.Receive();
@@ -246,7 +246,7 @@ TEST_CASE("LoginHandshake offsets inbound cipher seeds with unsigned wraparound"
 
 TEST_CASE("LoginHandshake builds revision-specific login bodies with credentials and cache CRCs", "[LoginHandshakeCoverage]")
 {
-    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     const auto reconnect = GENERATE(false, true);
     const auto lowMemory = GENERATE(false, true);
     const auto protocol = Protocol{revision};
@@ -290,7 +290,7 @@ TEST_CASE("LoginHandshake builds revision-specific login bodies with credentials
 
 TEST_CASE("LoginHandshake rejects bodies beyond the one-byte length boundary", "[LoginHandshakeCoverage]")
 {
-    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     const auto protocol = Protocol{revision};
     auto account = AccountSettings_s{.username = "bot", .password = "secret"};
     const auto login = LoginSettings();

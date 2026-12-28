@@ -2,6 +2,7 @@
 #include "EntityQuery.hpp"
 
 #include "../../Cache/Type/GameCache_s.hpp"
+#include "../../Cache/NpcTypeResolver.hpp"
 #include "../Map/InteractionRoutes.hpp"
 #include "../Map/WorldMap.hpp"
 #include "../State/EntityStatus.hpp"
@@ -52,9 +53,12 @@ std::vector<Npc_s> EntityQuery::GetNpcs(const SearchFilter_s& filter) const
     auto found = std::vector<Npc_s>{};
     for (const auto& npc : m_state.npcs)
     {
-        if (filter.Matches(GetPosition(), npc.tile, npc.type, cache.FindNpcName(npc.type)))
+        const auto visibleId = NpcTypeResolver::ResolveId(cache, m_state.varps, npc.type);
+        if (visibleId >= 0 && filter.Matches(GetPosition(), npc.tile, npc.type, cache.FindNpcName(visibleId)))
         {
-            found.push_back(npc);
+            auto visible = npc;
+            visible.visibleId = visibleId;
+            found.push_back(std::move(visible));
         }
     }
 
@@ -92,7 +96,15 @@ std::optional<Npc_s> EntityQuery::GetNpc(u16 index) const
         return std::nullopt;
     }
 
-    return *npc;
+    const auto visibleId = NpcTypeResolver::ResolveId(m_map.GetCache(), m_state.varps, npc->type);
+    if (visibleId < 0)
+    {
+        return std::nullopt;
+    }
+
+    auto visible = *npc;
+    visible.visibleId = visibleId;
+    return visible;
 }
 
 std::vector<Player_s> EntityQuery::GetPlayers(std::optional<s32> radius) const

@@ -38,7 +38,7 @@ Omitted settings use the defaults below. A missing process config is an error. A
 | `server.world` | `0` | Nonnegative world identifier exposed by `game.world()`. Zero means unknown. Account server overrides take precedence; no hostname inference. |
 | `server.origin` | empty | WebSocket `Origin` header; empty sends no header. Must be printable ASCII when set. |
 | `server.tlsCaFile` | `SYSTEM` | `SYSTEM`, `NONE` or a PEM CA bundle path; used for `wss`. Must not be empty. |
-| `login.revision` | `289` | `289`, `274` or `225`, shared by all accounts. |
+| `login.revision` | `289` | `291`, `289`, `274` or `225`, shared by all accounts. |
 | `login.rsaModulus` | invalid until set | Decimal or `0x` hex string representing an integer greater than 1. |
 | `login.rsaExponent` | invalid until set | Decimal or `0x` hex string representing an integer greater than 0. |
 | `login.lowMemory` | `false` | Low-memory flag sent in the login packet. |
@@ -304,3 +304,8 @@ This API assumes a trusted operator network. It provides console command authori
 authentication, TLS, or CORS. Use loopback or deploy behind appropriately configured access controls.
 Explicitly binding a non-loopback address exposes that authority to the network.
 See [Running](Running.md#http-api) for requests and [the design](design/HttpRestDesign.md) for lifecycle details.
+
+Revision 291 reuses the 289 wire protocol and requires its own matching cache
+with NPC transformations and extended scenery transformation selectors. Choose
+`login.revision: 291` explicitly; the default remains 289. See the
+[291 design and validation](design/Revision291Design.md).

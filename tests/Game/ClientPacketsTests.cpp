@@ -34,7 +34,7 @@ namespace
 
 TEST_CASE("ClientPackets encodes idle notifications and plain chat for every revision", "[ClientPackets][NativeBoundaryCoverage]")
 {
-    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     const auto protocol = Protocol{revision};
     const auto packets = ClientPackets{protocol};
     const auto idle = packets.IdleTimer();

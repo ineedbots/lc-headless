@@ -158,6 +158,7 @@ Tests needing real cache data skip when their environment variable is absent. Se
 | Environment variable | Cache directory |
 |---|---|
 | `RS2004_CACHE_DIR` | Revision 289, typically `<289 server>/engine/data/pack`. |
+| `RS2004_CACHE_DIR_291` | Revision 291, typically `<291 server>/engine/data/pack`. |
 | `RS2004_CACHE_DIR_274` | Revision 274, typically `<274 server>/engine/data/pack`. |
 | `RS2004_CACHE_DIR_225` | Revision 225, typically `<225 server>/engine/data/pack/client`. |
 
@@ -442,3 +443,16 @@ The [phase 17a end-to-end guide](../e2e/phase17a/README.md) runs the twelve
 introductory members quests on separate scratch accounts.
 The [phase 17b end-to-end guide](../e2e/phase17b/README.md) covers nine more
 members quests, each on its own account, including Scorpion Catcher's barcrawl.
+
+### Revision 291 cache checks
+
+Set `RS2004_CACHE_DIR_291` to the matching engine `data/pack` folder, containing
+`main_file_cache.dat` and its index files. For example, in PowerShell:
+
+```powershell
+$env:RS2004_CACHE_DIR_291 = "C:/servers/291/engine/data/pack"
+ctest --preset windows-debug -L Revision291 --output-on-failure
+```
+
+The existing `RS2004_CACHE_DIR`, `RS2004_CACHE_DIR_274` and
+`RS2004_CACHE_DIR_225` variables continue selecting their respective revisions.

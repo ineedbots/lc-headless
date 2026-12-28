@@ -18,6 +18,7 @@ __all__ = [
 ]
 
 _SKILL_INDEXES = {name: index for index, name in SKILL_NAMES.items()}
+_SKILL_INDEXES['slayer'] = 18
 HITPOINTS_INDEX = 3
 
 # The engine encodes a player face target as slot + 32768, and an NPC's as its index.
@@ -133,7 +134,7 @@ class _Game:
         return _core.get_tick()
 
     def revision(self):
-        """The server revision this client speaks: 225, 274 or 289."""
+        """The server revision this client speaks: 225, 274, 289 or 291."""
         return _core.get_revision()
 
     def my_name(self):
@@ -250,6 +251,8 @@ def _skill_index(name):
     index = _SKILL_INDEXES.get(name.strip().lower())
     if index is None:
         raise ValueError(f'{repr(name)} is not a skill; the skills are {", ".join(_SKILL_INDEXES.keys())}')
+    if index == 18 and _core.get_revision() < 291:
+        raise ValueError('Slayer requires revision 291 or later')
     return index
 
 
@@ -258,7 +261,8 @@ class _Skills:
 
     def index(self, name):
         """The skill's index, or -1 for a name that isn't one."""
-        return _SKILL_INDEXES.get(name.strip().lower(), -1)
+        index = _SKILL_INDEXES.get(name.strip().lower(), -1)
+        return -1 if index == 18 and _core.get_revision() < 291 else index
 
     def level(self, name):
         """The base level, unboosted."""

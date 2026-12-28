@@ -23,7 +23,7 @@ def audit_supplies(s):
         for _k, _v in {'skipped': ['Bank contents have not loaded']}.items():
             _merged2[_k] = _v
         return Record(_merged2)
-    unfinished = set([skill for skill in SKILL_NAMES.values() if s.levels.get(skill, 0) > 0 and s.levels.get(skill) < s.target])
+    unfinished = set([skill for skill in SKILL_NAMES.values() if skill != 'slayer' and s.levels.get(skill, 0) > 0 and s.levels.get(skill) < s.target])
 
     def any_(*skills):
         return any([(skill in unfinished) for skill in skills])

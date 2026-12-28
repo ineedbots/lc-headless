@@ -6,6 +6,7 @@
 #include "Cache/Type/GameCache_s.hpp"
 #include "Config/Type/AccountConfig_s.hpp"
 #include "Config/Type/Config_s.hpp"
+#include "Config/Type/Revision_e.hpp"
 #include "Console/Logger.hpp"
 #include "Game/GameClient.hpp"
 #include "Game/State/Type/GameState_s.hpp"
@@ -33,7 +34,7 @@ AccountReporting::AccountReporting(const Config_s& config, const AccountConfig_s
 
     if (m_fleetDatabase && scripting.experienceLogEnabled)
     {
-        m_experience.emplace(account.name, scripting.experienceIntervalMinutes, logger, m_fleetDatabase, events);
+        m_experience.emplace(account.name, scripting.experienceIntervalMinutes, logger, m_fleetDatabase, events, config.login.revision);
     }
 
     if (m_fleetDatabase && scripting.bankLogEnabled)

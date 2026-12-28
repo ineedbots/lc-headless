@@ -809,6 +809,7 @@ TEST_CASE("ConfigFile accepts valid values", "[ConfigFile]")
         CHECK(ParseAccepted(SetKey({"login", "lowMemory"}, true)).login.lowMemory);
         CHECK_FALSE(ParseAccepted(SetKey({"login", "lowMemory"}, false)).login.lowMemory);
         CHECK(ParseAccepted(SetKey({"login", "revision"}, 289)).login.revision == Revision_e::Rev289);
+        CHECK(ParseAccepted(SetKey({"login", "revision"}, 291)).login.revision == Revision_e::Rev291);
         CHECK(ParseAccepted(SetKey({"login", "revision"}, 225)).login.revision == Revision_e::Rev225);
         CHECK(ParseAccepted(SetKey({"login", "revision"}, 274)).login.revision == Revision_e::Rev274);
     }
@@ -843,7 +844,7 @@ TEST_CASE("ConfigFile validates the retry backoff range", "[ConfigFile]")
 TEST_CASE("ConfigFile names the revisions it supports", "[ConfigFile]")
 {
     auto capture = LogCapture{};
-    CHECK_THROWS_WITH(ConfigFile::Parse(SetKey({"login", "revision"}, 226), *capture.GetLogger()), "login.revision: must be 225, 274 or 289");
+    CHECK_THROWS_WITH(ConfigFile::Parse(SetKey({"login", "revision"}, 226), *capture.GetLogger()), "login.revision: must be 225, 274, 289 or 291");
 }
 
 TEST_CASE("ConfigFile rejects invalid values", "[ConfigFile]")

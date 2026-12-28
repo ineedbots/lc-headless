@@ -2,6 +2,9 @@
 
 ## 1.0.0
 
+- Add revision 291 support, NPC and scenery transformations, and Slayer skill access.
+- Correct Runecraft experience reporting to use wire stat slot 20.
+
 - Port rs2b0t `8210032` quest recovery and supply handling, stronger hunt-food
   selection, tool and item-label catalogs, and navigation transport corrections.
   Extend AccountLeveler production and training, add AutoGatherer and caged

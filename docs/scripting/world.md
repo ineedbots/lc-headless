@@ -102,6 +102,7 @@ Filters return the query, so they chain. Nothing is searched until a terminal ru
 | Field | Meaning |
 |---|---|
 | `index` | Its slot in the server's NPC list; stable while it's in view |
+| `type_id` | Its visible transformed definition, resolved using this account's varps |
 | `id` | Its type id |
 | `name` | Its name, or `None` when the cache has no type for it |
 | `level` | Its combat level, 0 for none |
@@ -238,3 +239,8 @@ The cache's definitions, from [`reader`](game.md#reader). Each returns `None` fo
 `reader.item_ids(name)`, `reader.npc_ids(name)` and `reader.loc_ids(name)` look a name up the other way, giving every id with that name, without regard to case.
 
 Names and options are exactly as the server's cache has them, loaded at startup from `client.cacheDirectory`.
+
+On revision 291 an NPC's `id` stays its wire type, while `type_id`, name, size,
+combat level and actions describe its selected form. Queries omit NPCs whose
+selected child is absent. ID filters use wire IDs and name filters use visible
+names. Static `reader.npc_type(id)` reads the requested definition unchanged.

@@ -1,6 +1,7 @@
 # Revision 291 support plan
 
-Status: proposed; implementation has not started. This feature belongs on
+Status: implemented; final regression, coverage and live validation are in progress.
+This feature belongs on
 `feature/revision-291`, branched from `develop`, with its own PR into `develop`.
 Tracking issue: [#212](https://github.com/ineedbots/lc-headless/issues/212).
 The default revision remains 289. Existing 225, 274 and 289 behavior must remain
@@ -160,3 +161,26 @@ tracking issue and validation artifacts in the separate feature PR into
 - Existing-ID incompatibilities have targeted coverage and documented outcomes.
 - Older revision regressions, real-cache checks and isolated live acceptance pass,
   with any broader bot-content limitations stated precisely in the PR.
+
+## Implementation notes
+
+The implementation reuses the verified 289 opcode tables and adds revision-aware
+cache decoding, shared selector extraction, per-account visible NPC query copies,
+menu/action guards and Slayer skill/reporting support. Wire NPC IDs remain stable;
+`Npc.type_id` reports the selected form. Skill-name maps follow the VM's configured
+revision. Account Leveler continues its existing supported training skills and
+excludes Slayer until a training adapter exists.
+
+The supplied 291 content leaves placeholder varps 399 and 400 non-transmitting.
+An isolated acceptance fixture explicitly enables their transmission; it changes
+neither the packed cache nor client logic. Ordinary login, tutorial and bank
+preparation also ran against the unmodified reference engine copy. See the
+[acceptance harness](../../e2e/revision291/README.md) for reproducible setup.
+
+Existing identity audit: NPC 70 resolves to Turael in 291, and component 2832
+belongs to the stats root (3917), rather than the lamp root (2808). The existing
+lamp solver discovers buttons by their selector values and uses the actual open
+modal, so it needs no hard-coded override. Obj, loc, varp and varbit numeric
+identities retained their existing names in the compared content packs. Shared
+navigation/catalog exports remain unchanged. This does not certify every bot
+against new 291 content.

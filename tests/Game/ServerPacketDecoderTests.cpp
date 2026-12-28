@@ -293,7 +293,7 @@ TEST_CASE("ServerPacketDecoder records component changes", "[ServerPacketDecoder
 
 TEST_CASE("Interface packets replace models without retaining object zoom", "[ServerPacketDecoder][InterfacePackets]")
 {
-    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     CAPTURE(static_cast<u16>(revision));
     auto fixture = DecoderFixture{revision};
     fixture.state.tick = 42;
@@ -388,7 +388,7 @@ TEST_CASE("Interface visibility and colour updates preserve other component fiel
 
 TEST_CASE("Interface packets keep tutorial and overlay state separate from modals", "[ServerPacketDecoder][InterfacePackets]")
 {
-    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     auto fixture = DecoderFixture{revision};
     fixture.Decode(ServerProt_e::IfOpenMain, std::vector<u8>{0, 90});
     const auto events = fixture.state.eventCount;
@@ -807,7 +807,7 @@ TEST_CASE("ServerPacketDecoder reads UPDATE_PID and LAST_LOGIN_INFO in each revi
 
     SECTION("274 and 289 send them")
     {
-        const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289);
+        const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
         CAPTURE(static_cast<u16>(revision));
 
         auto fixture = DecoderFixture{revision};
@@ -870,7 +870,7 @@ TEST_CASE("ServerPacketDecoder keeps the map squares a 225 rebuild lists", "[Ser
 
     SECTION("a later rebuild lists none")
     {
-        const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289);
+        const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
         CAPTURE(static_cast<u16>(revision));
 
         auto later = DecoderFixture{revision};
@@ -903,7 +903,7 @@ TEST_CASE("ServerPacketDecoder reads music in each revision", "[ServerPacketDeco
 
     SECTION("274 and 289 send their ids")
     {
-        const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289);
+        const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
         CAPTURE(static_cast<u16>(revision));
 
         auto fixture = DecoderFixture{revision};
@@ -924,7 +924,7 @@ TEST_CASE("ServerPacketDecoder gives a private message's staff level the same me
     CHECK(fixture225.state.messages[0].rights == 0);
     CHECK(fixture225.state.messages[1].rights == 2);
 
-    const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     CAPTURE(static_cast<u16>(revision));
 
     auto later = DecoderFixture{revision};

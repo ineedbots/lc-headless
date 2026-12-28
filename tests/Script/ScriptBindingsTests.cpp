@@ -12,6 +12,7 @@
 #include "Game/GameActions.hpp"
 #include "Game/GameClient.hpp"
 #include "Game/Map/WorldMap.hpp"
+#include "Game/Menu/Menus.hpp"
 #include "Game/Protocol/Base37.hpp"
 #include "Game/State/Type/GameState_s.hpp"
 #include "Game/State/Type/Npc_s.hpp"
@@ -46,6 +47,15 @@ namespace
         TestCache::SetComponents(cache);
         TestCache::AddNpc(cache, 41, "Chicken", {"", "Attack"}).combatLevel = 1;
         TestCache::AddNpc(cache, 81, "Cow", {"", "Attack"});
+
+        if (revision >= Revision_e::Rev291)
+        {
+            TestCache::AddNpc(cache, 42, "Chicken", {"", "Attack"}).combatLevel = 1;
+            TestCache::AddNpc(cache, 43, "Transformed", {"Talk-to"}).size = 2;
+            cache.npcs[41].multivarp = 7;
+            cache.npcs[41].multinpc = {42, 43, -1};
+        }
+
         TestCache::AddObj(cache, 526, "Bones", {}, {"Bury"});
         TestCache::AddObj(cache, 995, "Coins").stackable = true;
         TestCache::AddLoc(cache, 1530, "Door", {"Open"});
@@ -93,7 +103,7 @@ namespace
             , client{config ? std::move(config) : MakeConfig(revision), cache, FakeGameServer::MakeAccount(), capture.GetLogger()}
             , actions{client}
             , api{state, map, actions}
-            , vm{ScriptTestRuntime::Get(), {}, capture.GetLogger()}
+            , vm{ScriptTestRuntime::Get(), {.scriptsDirectory = std::filesystem::path{RS2004_SOURCE_DIR} / "scripts"}, capture.GetLogger()}
         {
             BuildState();
             map.Update(state);
@@ -227,7 +237,7 @@ assert player.tile() == game.tile().translate(1, -1)
 
 TEST_CASE("Script bindings report the configured revision", "[ScriptBindings]")
 {
-    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     auto fixture = BindingFixture{revision};
     fixture.Run(std::format("assert game.revision() == {}\n", static_cast<u16>(revision)));
 }
@@ -975,7 +985,7 @@ assert _core.get_inventories(9999) == []
 
 TEST_CASE("Native player menu bindings preserve absent options and server text", "[ScriptBindings][InterfaceBindingCoverage]")
 {
-    const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     auto fixture = BindingFixture{revision};
     fixture.state.playerOps[0] = PlayerOp_s{.text = "Trade with"};
     fixture.state.playerOps[4] = PlayerOp_s{.text = "Follow", .deprioritised = true};
@@ -1203,4 +1213,57 @@ TEST_CASE("Player snapshots retain animation start ticks when the sequence repea
     REQUIRE_NOTHROW(fixture.Run("p = players.local(); assert p.animation_id == 623 and p.animation_tick == 49"));
     fixture.state.localPlayer.animation.tick = 50;
     REQUIRE_NOTHROW(fixture.Run("p = players.local(); assert p.animation_id == 623 and p.animation_tick == 50"));
+}
+
+TEST_CASE("Revision 291 NPC queries expose visible forms without replacing wire IDs", "[ScriptBindings][Revision291]")
+{
+    auto fixture = BindingFixture{Revision_e::Rev291};
+    fixture.Run(R"python(
+npc = npcs.query().id(41).nearest()
+assert npc.id == 41 and npc.type_id == 42 and npc.name == 'Chicken'
+assert npc.index == 7 and npc.level == 1
+assert npc.actions() == ['Attack']
+)python");
+    fixture.state.varps[7] = 1;
+    CHECK(Menus::FindNpcOp(fixture.state, *fixture.cache, 7, "Talk-to") == 1);
+    fixture.Run(R"python(
+npc = npcs.query().id(41).nearest()
+assert npc.id == 41 and npc.type_id == 43 and npc.name == 'Transformed'
+assert npc.index == 7 and npc.size == 2 and npc.actions() == ['Talk-to']
+assert npcs.query().name('Chicken').nearest() is None
+assert npcs.query().name('Transformed').nearest().index == 7
+assert reader.npc_type(41).id == 41
+)python");
+    fixture.state.varps[7] = 2;
+    CHECK_FALSE(Menus::FindNpcOp(fixture.state, *fixture.cache, 7, "Talk-to"));
+    fixture.Run("assert npcs.query().id(41).nearest() is None\n");
+    fixture.state.varps.clear();
+    fixture.Run("assert npcs.query().id(41).nearest().type_id == 42\n");
+    CHECK(fixture.state.npcs[0].type == 41);
+    CHECK(fixture.state.npcs[0].visibleId == -2);
+}
+
+TEST_CASE("Slayer skill access follows the configured revision", "[ScriptBindings][Revision291]")
+{
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
+    auto fixture = BindingFixture{revision};
+    if (revision >= Revision_e::Rev291)
+    {
+        fixture.state.stats[18] = {.xp = 1154, .level = 8, .baseLevel = 10};
+        fixture.Run(R"python(
+assert SLAYER == 18 and skills.index('slayer') == 18
+assert skills.level('slayer') == 10 and skills.effective('slayer') == 8 and skills.xp('slayer') == 1154
+from rs2004.events import SKILL_NAMES
+from rs2004.traversal import world_state
+from bots.account_leveler.planner import enabled_skills
+assert SKILL_NAMES[18] == 'slayer'
+assert world_state()['skills']['slayer'] == 10
+assert 'slayer' not in enabled_skills
+)python");
+    }
+    else
+    {
+        fixture.Run("assert skills.index('slayer') == -1\nfrom rs2004.events import SKILL_NAMES\nassert 18 not in SKILL_NAMES\n");
+        CHECK_THROWS_WITH(fixture.Run("skills.level('slayer')\n"), ContainsSubstring("Slayer requires revision 291"));
+    }
 }

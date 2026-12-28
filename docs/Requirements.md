@@ -21,7 +21,7 @@ You need a compatible private server and the following values from its deploymen
 
 | Detail | What to obtain |
 |---|---|
-| Revision | `289`, `274` or `225`. This selects the login and packet protocol for the whole process. |
+| Revision | `291`, `289`, `274` or `225`. This selects the login and packet protocol for the whole process. |
 | Endpoint | A hostname or IPv4 address, transport (`ws`, `wss` or `tcp`) and the corresponding port. |
 | Origin | The expected WebSocket origin when the server restricts it. |
 | RSA public key | The server's modulus and exponent, matching those used by its webclient. |

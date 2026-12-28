@@ -5,6 +5,7 @@
 #include "../../Cache/Type/IfComponent_s.hpp"
 #include "../../Cache/Type/LocType_s.hpp"
 #include "../../Cache/Type/NpcType_s.hpp"
+#include "../../Cache/NpcTypeResolver.hpp"
 #include "../../Cache/Type/ObjType_s.hpp"
 #include "../../Config/Type/Revision_e.hpp"
 #include "../../Utils/StringUtils.hpp"
@@ -176,7 +177,13 @@ std::optional<u8> Menus::FindNpcOp(const GameState_s& state, const GameCache_s& 
         return std::nullopt;
     }
 
-    const auto& type = RequireType(cache.FindNpc(npc->type), "NPC", npc->type);
+    const auto visibleId = NpcTypeResolver::ResolveId(cache, state.varps, npc->type);
+    if (visibleId < 0)
+    {
+        return std::nullopt;
+    }
+
+    const auto& type = RequireType(cache.FindNpc(visibleId), "NPC", visibleId);
     return ChooseOption(GetNpcMenu(cache, type.id), text, DescribeType("NPC", type.id, type.name));
 }
 

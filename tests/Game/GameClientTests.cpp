@@ -974,7 +974,7 @@ TEST_CASE("GameClient reconnects when a send meets a dropped connection", "[Game
 
 TEST_CASE("GameClient fetches server CRCs and warns about a stale cache", "[GameClient][CacheCrcs]")
 {
-    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     const auto transport = GENERATE(Transport_e::Ws, Transport_e::Tcp);
     const auto valid = GENERATE(true, false);
     CAPTURE(revision, transport, valid);
@@ -1117,4 +1117,26 @@ TEST_CASE("GameClient can time out or cancel a pending CRC fetch", "[GameClient]
     }
 
     client.Disconnect();
+}
+
+TEST_CASE("Revision 291 reconnects and logs out over TCP and WebSocket", "[GameClient][Revision291]")
+{
+    const auto transport = GENERATE(Transport_e::Ws, Transport_e::Tcp);
+    auto capture = LogCapture{};
+    auto server = FakeGameServer{TestWorld::Send, Revision_e::Rev291, transport};
+    auto client = GameClient{MakeConfig(server), FakeGameServer::MakeCache(Revision_e::Rev291), FakeGameServer::MakeAccount(), capture.GetLogger(), FastOptions()};
+    client.Login();
+    REQUIRE(PumpUntil(client, [&client]
+    {
+        return client.GetState().IsSettled();
+    }));
+    server.SetLoginStatus(15);
+    server.Close();
+    REQUIRE(PumpUntil(client, [&client]
+    {
+        return client.GetLoginCount() == 2 && client.GetState().IsSettled();
+    }));
+    CHECK(server.GetLoginOpcodes() == std::vector<u8>{16, 18});
+    client.Logout();
+    CHECK(client.GetStatus() == ClientStatus_e::LoggedOut);
 }

@@ -34,6 +34,7 @@ MINING: int
 HERBLORE: int
 AGILITY: int
 THIEVING: int
+SLAYER: int
 RUNECRAFT: int
 LAYER_WALL: int
 LAYER_WALL_DECOR: int
@@ -53,6 +54,7 @@ class _Located:
 class Npc(_Located):
     index: int
     id: int
+    type_id: int
     name: Optional[str]
     level: int
     size: int

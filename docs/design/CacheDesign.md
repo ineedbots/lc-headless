@@ -1443,3 +1443,13 @@ Definition decoding is split into `LocTypeDecoder`, `NpcTypeDecoder`, `ObjTypeDe
 `VarpTypeDecoder`, with shared framing/readers in `TypeDecoder` and dropped-opcode reporting in
 `DroppedOpcodes_s`. `GameCache_s` owns shared name/ID lookups so query and binding code use the same
 matching rules. `tests/Cache/TypeDecoderTests.cpp` shares definition builders across decoder tests.
+
+## Revision 291 transformations
+
+Revision 291 shares the 289 cache store and interface formats. Scenery opcode 77
+adds a direct varp selector after the varbit selector; NPC opcode 106 introduces
+the same selector pair and a child list. `TransformSelector` reads per-account
+varps, preferring a present varbit. `LocTypeResolver` and `NpcTypeResolver` return
+-1 for an absent child or invalid selection. Definitions remain immutable and
+shared; NPC queries resolve copies and scenery/collision refresh on varp changes.
+See [Revision291Design.md](Revision291Design.md) for reference provenance.

@@ -12,7 +12,7 @@
 
 struct LoginSettings_s
 {
-    static constexpr auto SUPPORTED_REVISIONS = std::to_array({Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289});
+    static constexpr auto SUPPORTED_REVISIONS = std::to_array({Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291});
 
     BigUInt rsaModulus;
     BigUInt rsaExponent;

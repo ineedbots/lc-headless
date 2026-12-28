@@ -147,7 +147,7 @@ namespace
             const auto locIdx = ReadEntry(config, "loc.idx");
             cache.locs = LocTypeDecoder::Decode(locDat, locIdx, cache.text, cache.revision);
 
-            if (cache.revision == Revision_e::Rev289)
+            if (cache.revision >= Revision_e::Rev289)
             {
                 const auto varbits = config.Read("varbit.dat");
                 if (varbits)

@@ -3,6 +3,7 @@
 #include "Websockets/Events/ApplicationEventPublisher.hpp"
 
 #include "Console/Logger.hpp"
+#include "Config/Type/Revision_e.hpp"
 #include "Game/GameClient.hpp"
 #include "Game/State/Type/GameState_s.hpp"
 #include "Database/FleetDatabase.hpp"
@@ -14,7 +15,7 @@ class ExperienceLog
 public:
     using Clock = std::chrono::steady_clock;
 
-    // The 19 skills, in the game's stat order, as the state holds them.
+    // Indexed by wire stat slot; slot 19 is unused.
     static constexpr auto SKILL_NAMES = std::to_array<std::string_view>({
         "attack",
         "defence",
@@ -34,11 +35,13 @@ public:
         "herblore",
         "agility",
         "thieving",
+        "slayer",
+        "",
         "runecraft",
     });
 
     // The interval must be positive; experienceLogEnabled controls whether the account builds a log.
-    ExperienceLog(std::string accountName, std::chrono::minutes interval, std::shared_ptr<Logger> logger, std::shared_ptr<FleetDatabase> database, std::shared_ptr<ApplicationEventPublisher> events = {});
+    ExperienceLog(std::string accountName, std::chrono::minutes interval, std::shared_ptr<Logger> logger, std::shared_ptr<FleetDatabase> database, std::shared_ptr<ApplicationEventPublisher> events = {}, Revision_e revision = Revision_e::Rev289);
 
     // Called every step. The account's status is recorded on every change, and skills are sampled while it
     // is in game and settled; `settled` is the state's own test, since the stats arrive a tick after the
@@ -82,6 +85,7 @@ private:
     bool WriteSample(Sample_s sample);
     void LogGains(const std::array<s32, GameState_s::STAT_COUNT>& xp, double hours);
 
+    Revision_e m_revision;
     std::string m_accountName;
     std::chrono::minutes m_interval;
     std::shared_ptr<Logger> m_logger;

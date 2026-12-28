@@ -19,7 +19,7 @@ Your own state, and actions on yourself.
 | `game.animating()` | You're playing an animation, such as a swing or a chop |
 | `game.moving()` | You're walking or running |
 | `game.tick()` | Server ticks since the first login. It carries on across reconnects and server restarts, so a tick kept to compare against later stays valid |
-| `game.revision()` | The server revision the client speaks: `225`, `274` or `289` (`login.revision` in `client.jsonc`) |
+| `game.revision()` | The server revision the client speaks: `225`, `274`, `289` or `291` (`login.revision` in `client.jsonc`) |
 | `game.my_name()` | Your name |
 | `game.combat_level()` | Your combat level |
 | `game.attacked_by_player()` | You're in combat and facing a player, which for a bot that doesn't start fights means one attacked you |
@@ -177,3 +177,7 @@ if arrow is not None and arrow.kind == 'npc':
 | `ignores.add(name)`, `ignores.remove(name)` | Adds or removes one |
 
 Private messages and chat arrive as [events](events.md): `on_private_message(sender, msg)` and `on_chat_message(e)`.
+
+Slayer uses skill slot 18 on revision 291. `skills.index("slayer")` returns -1 on
+earlier revisions; named level/XP access raises `ValueError` there. `SLAYER` is
+available as a numeric constant for raw stat reads.

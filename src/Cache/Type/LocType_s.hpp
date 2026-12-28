@@ -6,6 +6,7 @@ struct LocType_s
 
     u16 id = 0;
     u16 multivarbit = 65535;
+    u16 multivarp = 65535;
     std::vector<s32> multiloc;
     u8 width = 1;
     u8 length = 1;

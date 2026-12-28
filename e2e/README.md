@@ -5,6 +5,7 @@ server. They are separate from the fake-server and stdlib tests run by CTest.
 
 | Scenario | Server | Coverage |
 |---|---|---|
+| [Revision 291](revision291/README.md) | Isolated local revision 291 | Protocol, transformations, Slayer, core interactions and an existing quest bot |
 | [Upstream leveler](upstream_leveler/README.md) | Local revision 289 | Higher recipes, a hard-clue Agility prerequisite, sustained crowd relocation and exact paired supply purchases |
 | [Upstream shades](upstream_shades/README.md) | Local revision 289 | Self-supplied serum/oil, Fiyr combat, magic pyres, earned silver-chest reward and restocking |
 | [Upstream market](upstream_market/README.md) | Local revision 289 | Paired seven-kind dump and partial rune plateskirt set sale, exact receipt and retained float |
