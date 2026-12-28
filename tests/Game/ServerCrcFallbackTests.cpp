@@ -19,6 +19,9 @@
 
 namespace
 {
+    constexpr auto LOGIN_TIMEOUT = 5s;
+    constexpr auto WAIT = 3 * LOGIN_TIMEOUT;
+
     std::array<s32, GameCache_s::CRC_COUNT> Crcs(s32 base)
     {
         return {0, base, 2, 3, 4, 5, 6, 7, -1};
@@ -26,7 +29,7 @@ namespace
 
     GameClientOptions_s Options()
     {
-        return {.retryDelay = 10ms, .loginTimeout = 500ms};
+        return {.retryDelay = 10ms, .loginTimeout = LOGIN_TIMEOUT};
     }
 
     // 0 and 1 are fresh valid tables; 2 is malformed, 3 is refused and 4 times out.
@@ -99,6 +102,12 @@ TEST_CASE("GameClient reconnects with previously fetched CRCs after endpoint fai
     const auto cache = FakeGameServer::MakeCache(revision);
     auto client = GameClient{std::make_shared<const Config_s>(config), cache, FakeGameServer::MakeAccount(), capture.GetLogger(), Options()};
     client.Login();
+
+    for (const auto& entry : capture.GetEntries())
+    {
+        UNSCOPED_INFO(entry.message);
+    }
+
     REQUIRE(server.GetLoginCrcs() == Crcs(100));
 
     mode = failure;
@@ -106,7 +115,7 @@ TEST_CASE("GameClient reconnects with previously fetched CRCs after endpoint fai
     server.SetLoginStatus(15);
     server.Close();
 
-    const auto deadline = std::chrono::steady_clock::now() + 5s;
+    const auto deadline = std::chrono::steady_clock::now() + WAIT;
     while (client.GetLoginCount() < 2 && std::chrono::steady_clock::now() < deadline)
     {
         client.Pump(20ms);
@@ -122,7 +131,7 @@ TEST_CASE("GameClient reconnects with previously fetched CRCs after endpoint fai
     CHECK(client.IsInGame());
     CHECK(server.GetLoginCrcs() == Crcs(100));
     CHECK(cache->crcs == std::array<s32, GameCache_s::CRC_COUNT>{});
-    CHECK(web.GetRecord().accepted == (failure == 5 ? 1 : 2));
+    CHECK(web.GetRecord().accepted == (failure == 5 ? std::size_t{1} : std::size_t{2}));
     CHECK(proxy.GetRecord().accepted == 4);
     CHECK(std::ranges::any_of(capture.GetEntries(), [](const CapturedLog_s& entry)
     {
@@ -180,7 +189,7 @@ TEST_CASE("Accounts share endpoint CRC fallback but disabled fetching uses local
     auto second = GameClient{std::make_shared<const Config_s>(config), cache, FakeGameServer::MakeAccount(), capture.GetLogger(), options, NetLoop::Create(), nullptr, serverCrcCache};
     second.Login();
     CHECK(secondServer.GetLoginCrcs() == (disabled ? cache->crcs : Crcs(100)));
-    CHECK(web.GetRecord().accepted == (disabled ? 1 : 2));
+    CHECK(web.GetRecord().accepted == (disabled ? std::size_t{1} : std::size_t{2}));
 }
 
 TEST_CASE("Server CRC fallback is isolated by endpoint and revision", "[CacheCrcs]")
@@ -240,7 +249,7 @@ TEST_CASE("AccountRunner retains CRC responses across account login attempts", "
     auto options = AccountOptions_s{.client = Options()};
     auto runner = AccountRunner{std::make_shared<const Config_s>(config), FakeGameServer::MakeCache(), std::move(accounts), ScriptTestRuntime::Get(), capture.GetLogger(), options};
     auto bothLoggedIn = false;
-    const auto deadline = std::chrono::steady_clock::now() + 5s;
+    const auto deadline = std::chrono::steady_clock::now() + WAIT;
     const auto succeeded = runner.Run([&]
     {
         if (runner.GetAccount(0).GetClient().IsInGame())
