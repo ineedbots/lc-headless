@@ -19,23 +19,37 @@ def challenge_answer(clue_id):
     return _ANSWER_BY_ID.get(clue_id)
 
 
+def challenge_scroll_id(clue_id):
+    return clue_id + 1 if clue_id in _ANSWER_BY_ID else None
+
+
 # Why: the journal is read at solve time, so an account that has finished the quest walks the clue instead of
 # abandoning it, and a clue belongs here only when a quest seals its destination.
 CLUE_GATES = {
+    2811: {'quest': 'Waterfall Quest', 'min_status': 'started', 'reason': 'start Waterfall Quest to board the Baxtorian log raft'},
+    2815: {'quest': 'Dragon Slayer', 'reason': 'dig site is on Crandor'},
+    3582: {'quest': 'Priest in Peril', 'reason': 'Morytania dig site is beyond the Salve barrier'},
+    3584: {'quest': 'Priest in Peril', 'reason': 'Mort Myre dig site is beyond the Salve barrier'},
+    3614: {'quest': 'Priest in Peril', 'reason': 'Ulizius is beyond the Salve barrier'},
+    3615: {'quest': 'Priest in Peril', 'reason': 'Roavar is beyond the Salve barrier'},
     3564: {'quest': 'Regicide', 'reason': 'Lord Iorwerth is in the elf camp'},
     3560: {'quest': 'Regicide', 'reason': 'dig site is in Isafdar'},
     3562: {'quest': 'Regicide', 'reason': 'dig site is in Isafdar'},
 }
 
 
+def meets_clue_quest(id, quest, status):
+    gate = CLUE_GATES.get(id, {})
+    return status == 'complete' or (status == 'in_progress' and gate.get('quest') == quest and gate.get('min_status') == 'started')
+
+
 def clue_gate(id, status):
-    """Why a quest seals this clue's destination, or None. status(quest) is quests.status; only 'complete'
-    opens the gate, since an unloaded tab reads 'unknown'."""
+    """Why a quest seals this clue's destination, or None. Unknown journal state never opens a gate."""
     gate = CLUE_GATES.get(id)
     if gate is None:
         return None
     journal = status(gate['quest'])
-    return None if journal == 'complete' else f"{gate['reason']} ({gate['quest']} reads {journal})"
+    return None if meets_clue_quest(id, gate['quest'], journal) else f"{gate['reason']} ({gate['quest']} reads {journal})"
 
 
 def open_casket_step(casket_obj, casket_id):

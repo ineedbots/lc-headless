@@ -18,8 +18,8 @@ def test_strike_readiness_waits_for_retaliation_and_autocast_before_removing_arm
                 removed.append(name)
                 yield from w.reply()
                 return mode != 'no_room'
-            w.patch(strike, 'equipment', FakeModule(items=lambda: [FakeModule(name='Wizard robe'),
-                FakeModule(name=''), FakeModule(name='Iron platebody')], unequip=unequip))
+            w.patch(strike, 'equipment', FakeModule(items=lambda: [FakeModule(name='Wizard robe', slot=4),
+                FakeModule(name='', slot=0), FakeModule(name='Iron platebody', slot=4)], unequip=unequip))
             rune = QuestObject(w, 'Mind rune')
             rune.count = 1000
             air = QuestObject(w, 'Air rune')
@@ -27,6 +27,31 @@ def test_strike_readiness_waits_for_retaliation_and_autocast_before_removing_arm
             w.pack = [rune, air]
             assert w.run(strike.ready_strikes(w.logs.append)) == (mode == 'ready')
             assert removed == (['Iron platebody'] if mode in ['ready', 'no_room'] else [])
+
+
+def test_strike_readiness_keeps_ammunition_and_requires_room_callback_before_armour():
+    for has_room in [False, True]:
+        with QuestWorld() as w:
+            w.install(strike)
+            calls = []
+            w.patch(strike, 'game', FakeModule(set_auto_retaliate=lambda on: None, auto_retaliate_on=lambda: False))
+            w.patch(strike, 'autocast', FakeModule(armed=lambda: False))
+            w.patch(strike, 'inventory', FakeModule(is_full=lambda: True, count=lambda name: 1000))
+
+            def free_slot():
+                calls.append('food')
+                return has_room
+                yield
+
+            def unequip(name):
+                calls.append(name)
+                return True
+                yield
+
+            w.patch(strike, 'equipment', FakeModule(items=lambda: [FakeModule(name='Bronze arrow', slot=13),
+                FakeModule(name='Iron platebody', slot=4)], unequip=unequip))
+            assert w.run(strike.ready_strikes(w.logs.append, free_slot)) == has_room
+            assert calls == (['food', 'Iron platebody'] if has_room else ['food'])
 
 
 def test_strike_cover_validates_lane_and_stops_for_event_or_failed_walk():

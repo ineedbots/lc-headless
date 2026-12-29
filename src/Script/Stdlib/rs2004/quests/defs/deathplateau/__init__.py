@@ -250,6 +250,8 @@ def open_tenzing_door(log):
 
 
 def read_iou(log):
+    # A queued journal close can cancel the first IOU page.
+    yield from execution.delay_ticks(2)
     if live_id(DEATH_ITEM.COMBINATION.id) > 0:
         return True
     iou = ([i for i in inventory.items() if i.id == DEATH_ITEM.IOU.id] or [None])[0]

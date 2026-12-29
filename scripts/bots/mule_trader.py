@@ -1,6 +1,8 @@
 # Withdraws loads of noted items and trades them to one player, over and over: rs2b0t's MuleTrader (MIT, see
 # thirdparty/rs2b0t). With a location set it walks there first when it's more than 50 tiles off.
 
+from rs2004.market.catalog import live_catalog, noted_id
+
 NO_LOCATION = Tile(0, 0, -1)
 
 SETTINGS = {
@@ -29,6 +31,16 @@ class Target:
 
     def matches(self, item):
         return item.id == self.id or item.id == self.note_id
+
+    def withdraw(self):
+        rows = [row for row in bank.items() if (row.id == self.id if self.id is not None
+                else row.name is not None and row.name.lower() == self.name.lower()) and row.count > 0]
+        if len(rows) != 1:
+            return False
+        row = rows[0]
+        note = self.note_id if self.note_id is not None else noted_id(live_catalog(), row.id)
+        taken = yield from bank.withdraw_x_by_id(row.id, row.count, note if note is not None else row.id)
+        return taken
 
 
 def resolve_targets(labels):
@@ -104,8 +116,6 @@ class MuleTrader(LoopingBot):
             keep_ids = [target.id for target in self.targets if target.id is not None]
             keep_ids += [target.note_id for target in self.targets if target.note_id is not None]
             yield from bank.deposit_all_matching(lambda name, id: name.lower() not in keep_names and id not in keep_ids)
-        yield from bank.set_note_mode(True)
-        yield from execution.delay_ticks(1)
 
         if not any([target.held() or target.available() for target in self.targets]):
             if self.trades > 0:
@@ -119,7 +129,10 @@ class MuleTrader(LoopingBot):
             if inventory.is_full():
                 break
             if target.available():
-                yield from bank.withdraw_load(target.name if target.id is None else target.id)
+                taken = yield from target.withdraw()
+                if not taken:
+                    self.log(f'Could not withdraw {target.name}; retrying')
+                    return
         yield from execution.delay_until(lambda: any([target.held() for target in self.targets]), 3000)
         if any([target.held() for target in self.targets]):
             yield from self.trade_to_player()

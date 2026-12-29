@@ -1,1 +1,6 @@
 from . import clue_requirements as clue_requirements, missing_clue_requirements as missing_clue_requirements
+
+from typing import Any, Sequence
+
+def quest_snapshot(rows: Sequence[Any]) -> dict[str, Any]: ...
+def has_clue_quest(id: int, quest: str, state: Any) -> bool: ...

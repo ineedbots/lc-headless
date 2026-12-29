@@ -16,7 +16,8 @@ from rs2004.quests.data import quest_record
 
 __all__ = ['decide', 'witchshouse']
 
-WH_FOOD = 12
+from rs2004.quests.defs.witchshouse.garden import WH_FOOD_RESERVE, WH_FOODS
+WH_FOOD = WH_FOOD_RESERVE
 KEEP = ['door key', 'key', 'magnet', 'cheese', 'ball', 'diary', 'leather gloves', 'coins'] + list(STRIKE_RUNES) + [staff.name.lower() for staff in FIRE_STAVES]
 
 
@@ -127,7 +128,7 @@ witchshouse = QuestModule(**{
     'grind': list(EXPERIMENT_NAMES),
     'tools': KEEP,
     'read_progress': read_witchs_house_progress,
-    'sustain': Record({'foods': ['Lobster', 'Swordfish', 'Trout'], 'eat_below_hp': 0.6}),
+    'sustain': Record({'foods': WH_FOODS, 'eat_below_hp': 0.6}),
     'gather': Record({
     'cheese': lambda _snap, need: (Record({'kind': 'buy', 'item': WH_NAME.CHEESE, 'qty': need, 'shop': WYDIN, 'est_gp': SHOP_GP})),
     'leather gloves': lambda _snap, need: (Record({'kind': 'buy', 'item': WH_NAME.GLOVES, 'qty': need, 'shop': THESSALIA, 'est_gp': SHOP_GP})),

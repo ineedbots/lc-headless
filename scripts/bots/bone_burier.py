@@ -1,6 +1,10 @@
 # Withdraws bones from the nearest bank and buries them, until the bank has none: rs2b0t's BoneBurier (MIT, see
 # thirdparty/rs2b0t).
 
+from rs2004.execution import event_signal
+
+TUTORIAL_BONES_ID = 2530
+
 SETTINGS = {
     'bone_name': SettingDef('string', 'Bones', 'Bone name (exact)', help='the exact bank item to withdraw and bury, e.g. Bones, Big bones, or Dragon bones'),
 }
@@ -20,10 +24,23 @@ class BoneBurier(LoopingBot):
         self.log(f"BoneBurier; withdrawing and burying exact item '{self.bone_name}'")
 
     def loop(self):
-        if inventory.count(self.bone_name) > 0:
-            yield from self.bury_one()
+        if self.bone_count() > 0:
+            for attempt in range(backpack_capacity()):
+                if event_signal.pending() or self.bone_count() == 0:
+                    return
+                buried = yield from self.bury_one()
+                if not buried:
+                    return
             return
         yield from self.restock()
+
+    def bones(self):
+        wanted = self.bone_name.lower()
+        return [item for item in inventory.items() if item.id != TUTORIAL_BONES_ID and not item.noted
+                and item.name is not None and item.name.lower() == wanted]
+
+    def bone_count(self):
+        return sum([item.count for item in self.bones()])
 
     def on_progress_report(self):
         return {
@@ -31,7 +48,7 @@ class BoneBurier(LoopingBot):
             'Buried': self.burials,
             'Trips': self.trips,
             'Prayer xp': skills.xp('prayer') - self.xp_start,
-            'Pack': inventory.count(self.bone_name),
+            'Pack': self.bone_count(),
         }
 
     def bury_one(self):
@@ -39,24 +56,26 @@ class BoneBurier(LoopingBot):
             closed = yield from bank.close(3000)
             if not closed:
                 self.log('bank did not close; retrying')
-                return
+                return False
 
-        bones = inventory.first(self.bone_name)
-        if bones is None:
-            return
+        rows = self.bones()
+        if not rows:
+            return False
+        bones = rows[0]
 
         self.status = f'burying {self.bone_name}'
-        before = inventory.count(self.bone_name)
+        before = inventory.count_by_id(bones.id)
         if not bones.interact('Bury'):
             self.request_finish(f"'{self.bone_name}' has no Bury action (ops: [{', '.join(bones.actions())}])")
-            return
+            return False
 
-        name = self.bone_name
-        buried = yield from execution.delay_until(lambda: inventory.count(name) < before, 3000)
+        id = bones.id
+        buried = yield from execution.delay_until(lambda: inventory.count_by_id(id) < before, 3000)
         if buried:
-            self.burials += before - inventory.count(self.bone_name)
+            self.burials += before - inventory.count_by_id(id)
         else:
             self.log(f"burying '{self.bone_name}' made no progress; retrying")
+        return buried
 
     def restock(self):
         if self.bank_exhausted:
@@ -79,9 +98,12 @@ class BoneBurier(LoopingBot):
             return
         self.empty_bank_reads = 0
 
-        yield from bank.set_note_mode(False)
+        selected = yield from bank.set_note_mode(False)
+        if not selected:
+            self.log('bank item mode was not acknowledged; retrying')
+            return
         wanted = self.bone_name.lower()
-        banked = [item for item in bank.items() if item.name is not None and item.name.lower() == wanted]
+        banked = [item for item in bank.items() if item.id != TUTORIAL_BONES_ID and item.name is not None and item.name.lower() == wanted]
         if len(banked) == 0:
             yield from self.finish_complete()
             return
@@ -95,15 +117,15 @@ class BoneBurier(LoopingBot):
             return
 
         self.status = f'withdrawing {item.name}'
-        name = self.bone_name
-        before = inventory.count(name)
-        banked_before = bank.count(item.name)
-        if not bank.withdraw(item.name, op):
+        id = item.id
+        before = inventory.count_by_id(id)
+        banked_before = bank.count_by_id(id)
+        if not bank.withdraw_by_id(id, op):
             self.log(f"could not {op} '{item.name}'; retrying")
             return
-        landed = yield from execution.delay_until(lambda: inventory.count(name) > before, 4000)
+        landed = yield from execution.delay_until(lambda: inventory.count_by_id(id) > before, 4000)
         if landed:
-            withdrawn = inventory.count(name) - before
+            withdrawn = inventory.count_by_id(id) - before
             self.bank_exhausted = withdrawn >= banked_before
             self.trips += 1
             self.log(f'bank trip {self.trips}: withdrew {withdrawn} {item.name}')

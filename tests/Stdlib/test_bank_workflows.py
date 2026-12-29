@@ -38,6 +38,7 @@ class BankWorld:
         self.close_responds = True
         self.lands_as_id = None
         self.arrival_limit = None
+        self.note_mode = 0
 
     def __enter__(self):
         self.saved = (vault._core, vault.inventory, execution._core)
@@ -118,7 +119,13 @@ class BankWorld:
     def click_text(self, text, root):
         assert root == 100
         self.clicks.append(text)
+        if self.accept_click and self.respond:
+            self.note_mode = int(text == 'Note')
         return self.accept_click
+
+    def get_varp(self, id):
+        assert id == 115
+        return self.note_mode
 
     def close_interfaces(self):
         self.clicks.append('close')
@@ -452,12 +459,12 @@ def test_backpack_ready_logs_missing_side_snapshot_and_rejects_stale_items():
         assert not world.run(world.bank.backpack_ready())
 
 
-def test_note_mode_waits_a_tick_and_handles_refused_or_closed_interfaces():
+def test_note_mode_checks_selection_and_handles_refused_or_closed_interfaces():
     with BankWorld() as world:
         assert world.run(world.bank.set_note_mode(True))
         assert world.run(world.bank.set_note_mode(False))
         assert world.clicks == ['Note', 'Item']
-        assert [wait.count for wait in world.waits] == [1, 1]
+        assert not world.waits
         world.accept_click = False
         assert not world.run(world.bank.set_note_mode(True))
         world.open = False

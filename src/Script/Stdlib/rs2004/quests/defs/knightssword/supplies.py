@@ -3,6 +3,7 @@
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.dialogue import chat_dialog
+from rs2004.execution import event_signal
 from rs2004.entities import locs
 from rs2004.game import skills
 from rs2004.items import inventory
@@ -64,6 +65,10 @@ def fill_bucket(log):
 
 
 def mix_dough(log):
+    # A journal close queued this tick can cancel the dough prompt.
+    yield from execution.delay_ticks(2)
+    if event_signal.pending():
+        return False
     flour = inventory.first(KS_NAME.POT_OF_FLOUR)
     water = inventory.first(KS_NAME.BUCKET_OF_WATER)
     if not flour or not water:

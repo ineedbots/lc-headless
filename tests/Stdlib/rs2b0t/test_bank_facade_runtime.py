@@ -32,6 +32,7 @@ class BankWorld(Scene):
         self.advance = None
         self.on_click = None
         self.on_answer = None
+        self.note_mode = 0
         spy_on(bank, 'root', returns=5292)
         spy_on(_core, 'get_main_modal', impl=lambda: 5292 if self.open else -1)
         spy_on(_core, 'has_inventory', impl=lambda com: self.ready)
@@ -40,6 +41,8 @@ class BankWorld(Scene):
         spy_on(_core, 'inv_button', impl=self.click)
         spy_on(_core, 'is_count_dialog_open', returns=True)
         spy_on(_core, 'answer_count', impl=self.answer)
+        spy_on(_core, 'get_varp', impl=lambda id: self.note_mode)
+        spy_on(_core, 'click_text', impl=self.select_mode)
         spy_on(execution, 'delay_until', impl=self.wait)
 
     def click(self, item, op):
@@ -49,6 +52,10 @@ class BankWorld(Scene):
     def answer(self, count):
         self.answers.append(count)
         return self.on_answer(count) if self.on_answer is not None else False
+
+    def select_mode(self, text, root):
+        self.note_mode = int(text == 'Note')
+        return True
 
     def wait(self, condition, timeout_ms=6000):
         deadline = self.clock + timeout_ms
@@ -145,7 +152,7 @@ def arbitrary_quantity():
         return True
 
     world.on_answer = answer
-    expect(run_wait(bank.withdraw_x('Herb', 40))).to_be(True)
+    expect(run_wait(bank.withdraw_x(199, 40))).to_be(True)
     expect(world.clicks).to_equal([(199, 0, 5)])
     expect(world.answers).to_equal([40])
 
@@ -201,7 +208,7 @@ def full_or_missing(full):
     world = BankWorld()
     if full:
         world.fill(249, 28)
-    expect(run_wait(bank.withdraw_load('Herb' if full else 'Missing'))).to_be(full)
+    expect(run_wait(bank.withdraw_load(199 if full else 'Missing'))).to_be(full)
     expect(world.clicks).to_equal([])
 
 

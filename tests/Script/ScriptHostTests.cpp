@@ -1307,7 +1307,7 @@ TEST_CASE("ScriptHost withdraws with X and deposits by the bank's options", "[Sc
 def loop():
     ok = yield from bank.wait_ready()
     log('>', 'ready', ok, bank.count('Bones'), bank.items()[0].actions())
-    ok = yield from bank.withdraw_x('bones', 27)
+    ok = yield from bank.withdraw_x(526, 27)
     log('>', 'withdrew', ok, inventory.count('Bones'))
     ok = yield from bank.set_note_mode(True)
     log('>', 'noted', ok)
@@ -1398,6 +1398,17 @@ def loop():
     step();
     REQUIRE(fixture.server.WaitForPacket(ClientProt_e::IfButton));
     CHECK(lastPayload(ClientProt_e::IfButton) == ComBytes(TestCache::BANK_NOTE));
+
+    auto noteMode = Packet{};
+    noteMode.P2(115);
+    noteMode.P1(1);
+    send(ServerProt_e::VarpSmall, noteMode);
+    pumpUntil([&client]
+    {
+        const auto& varps = client.GetState().varps;
+        const auto found = varps.find(115);
+        return found != varps.end() && found->second == 1;
+    });
 
     fixture.SendTick();
     step();

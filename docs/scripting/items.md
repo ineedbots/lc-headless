@@ -7,15 +7,19 @@ The backpack. Names match whole, without regard to case, and surrounding spaces 
 | Method | Gives |
 |---|---|
 | `inventory.items()` | An [`InvItem`](#invitem) per occupied slot |
-| `inventory.first(name)` | The first item with that name, or `None` |
-| `inventory.contains(name)` | Whether there's one |
-| `inventory.count(name)` | The total quantity across every stack and slot |
+| `inventory.first(name, form='any')` | The first item with that name or numeric ID, or `None` |
+| `inventory.contains(name, form='any')` | Whether there's one |
+| `inventory.count(name, form='any')` | The total quantity across every matching stack and slot |
 | `inventory.count_by_id(id)` | The same, by item id |
 | `inventory.used()` | Occupied slots |
 | `inventory.free()` | Empty slots |
 | `inventory.is_full()` | Whether no slot is free |
 
 `backpack_capacity()` is rs2b0t's: how many slots the backpack has, `INVENTORY_SIZE`. rs2b0t reads 0 until its pack interface loads; here the size is known from the start.
+
+`form` is `'any'`, `'unnoted'` or `'noted'`. For usable supplies, use
+`inventory.count('Lobster', 'unnoted')`; notes keep the same display name.
+An invalid form raises `ValueError`.
 
 ```python
 if inventory.is_full():
@@ -43,6 +47,9 @@ if not equipment.contains('Bronze pickaxe'):
 ```
 
 The weapon is the item whose `slot` is 3; [`special.wielded()`](side-tabs.md#special) gives its name.
+
+Equipping ignores notes. Named bows use the catalog's exact unnoted bow ID;
+`equipment.contains` and `equipment.unequip` also accept numeric IDs.
 
 ## `InvItem`
 

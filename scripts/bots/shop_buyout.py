@@ -24,7 +24,7 @@ class ShopPreset:
 SHOP_PRESETS = [
     ShopPreset("Aemad's vials — East Ardougne (Ardougne East bank)", 'Aemad', Tile(2613, 3294, 0), Tile(2655, 3283, 0), None, 'Bank booth', 'Use-quickly'),
     ShopPreset('Mage Arena runes — Lundail (Gundai bank)', 'Lundail', Tile(2535, 4719, 0), Tile(2533, 4714, 0), 'Gundai'),
-    ShopPreset("Betty's runes — Port Sarim (Falador West bank)", 'Betty', Tile(3012, 3258, 0), Tile(2946, 3369, 0)),
+    ShopPreset("Betty's runes — Port Sarim (Draynor bank)", 'Betty', Tile(3012, 3258, 0), Tile(3092, 3243, 0)),
     ShopPreset("Aubury's runes — Varrock (Varrock East bank)", 'Aubury', Tile(3253, 3401, 0), Tile(3251, 3420, 0)),
     ShopPreset("Lowe's arrows — Varrock (Varrock East bank)", 'Lowe', Tile(3231, 3421, 0), Tile(3251, 3420, 0)),
     ShopPreset("Hickton's arrows — Catherby (Catherby bank)", 'Hickton', Tile(2821, 3442, 0), Tile(2809, 3441, 0)),
@@ -36,9 +36,12 @@ SHOP_PRESETS = [
     ShopPreset('Wizard Guild runes — Yanille (Yanille bank)', 'Magic Store owner', Tile(2594, 3090, 1), Tile(2613, 3092, 0)),
 ]
 DEFAULT_PRESET = SHOP_PRESETS[0]
+LEGACY_BETTY_PRESET = "Betty's runes — Port Sarim (Falador West bank)"
 
 
 def preset_by_label(label):
+    if label == LEGACY_BETTY_PRESET:
+        return [p for p in SHOP_PRESETS if p.keeper == 'Betty'][0]
     for p in SHOP_PRESETS:
         if p.label == label:
             return p
@@ -70,7 +73,7 @@ def preset_buyable_names():
 
 
 SETTINGS = {
-    'shop': SettingDef('string', DEFAULT_PRESET.label, 'Shop', options=[p.label for p in SHOP_PRESETS],
+    'shop': SettingDef('string', DEFAULT_PRESET.label, 'Shop', options=[p.label for p in SHOP_PRESETS] + [LEGACY_BETTY_PRESET],
                        help='the shop to buy out — its trade tile and nearest bank are baked in'),
     'budget_gp': SettingDef('number', 250000, 'Total gp to spend', min=100, help='the session budget — the bot stops cleanly once roughly this much has been spent'),
     'per_trip_gp': SettingDef('number', 100000, 'Gp per bank trip', min=100),

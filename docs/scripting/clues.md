@@ -195,6 +195,13 @@ Every leg's notes go into a `ClueTrace`. An abandoned trail logs the trace and k
 `clue_requirements(id)` reports quest names, minimum skill levels and wilderness
 access; `missing_clue_requirements(id, state)` filters quests and skills against
 `state['quests']` completion booleans and `state['levels']`.
+Optional `state['in_progress_quests']` allows the Waterfall raft clue after the
+quest starts. `rs2004.clues.requirements.quest_snapshot(quests.all())` builds both
+quest fields. Crandor requires Dragon Slayer completion; Morytania requires Priest
+in Peril completion; the Brimhaven ropeswing requires Agility 10. Unknown journal
+state does not satisfy a gate. Quest and skill gates are checked before tool
+acquisition. A consumed challenge scroll counts as progress even when the next
+clue has the same ID.
 
 `SolveClueHost` optionally accepts `before_step(id)`: return `'prepare'` to yield
 `'requirements-needed'`, `'abandon'` for a policy refusal, or `None` to continue.

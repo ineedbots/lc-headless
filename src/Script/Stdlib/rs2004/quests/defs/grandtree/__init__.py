@@ -80,13 +80,24 @@ def karamja_fare(snap):
     return (_v4 if _v4 is not None else draw)
 
 
-# Why: the King re-issues twigs whenever none is held, and one already on its pillar counts as neither held nor lost, so only ask with an empty pack at stage 120.
 def next_twig(snap):
     """The next twig to lay, or null when the pack holds none."""
     for index in range(len(GT_PILLARS)):
         if held(snap, GT_PILLARS[index].obj) > 0:
             return index
     return None
+
+
+def twig_prep(snap):
+    if snap.stage != GT_STAGE.GIVEN_TWIGS:
+        return None
+    if not snap.bank_known:
+        return Record({'kind': 'scan_bank'}) if next_twig(snap) is None else None
+    items = [Record({'name': 'Twigs', 'id': pillar.obj, 'qty': 1}) for pillar in GT_PILLARS
+             if not held(snap, pillar.obj) and banked_id(snap, pillar.obj) > 0]
+    if not items:
+        return None
+    return room_for(snap, len(items)) or Record({'kind': 'withdraw', 'items': items})
 
 
 # Why: Anita re-issues the key and the chest re-issues the plans whenever neither the pack nor the bank holds one, so a death between the two only costs a walk.
@@ -144,6 +155,8 @@ def decide_at(snap, rounds_searched):
     if (stage == GT_STAGE.GIVEN_TWIGS or stage == GT_STAGE.UNLOCKED_TRAPDOOR) and not in_caves(snap.tile):
         _v4 = prepare_strikes(snap, keep_list())
         kit = (_v4 if _v4 is not None else demon_kit(snap))
+        if kit is None:
+            kit = twig_prep(snap)
         if kit:
             _v5 = (snap.tile.level if snap.tile is not None else None)
             return (custom("climb down out of Glough's tree for the kit", descend_glough_tree) if ((_v5 if _v5 is not None else 0)) > 0 else kit)

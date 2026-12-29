@@ -39,20 +39,18 @@ def bank_scene(names, stock):
     bot = started({'target_items': names})
     pack = {}
     deliveries = []
-    mode = {'noted': False}
+    ids = {name: 100 + index for index, name in enumerate(stock)}
     spy_on(bank, 'is_open', returns=True)
     spy_on(bank, 'count', impl=lambda name: stock.get(name.lower(), 0))
+    spy_on(bank, 'items', impl=lambda: [Fake(id=ids[name], name=name, count=count) for name, count in stock.items() if count > 0])
+    spy_on(mule, 'live_catalog', returns=Fake(noted_of={id: id + 10000 for id in ids.values()}))
     spy_on(inventory, 'used', impl=lambda: len(pack))
     spy_on(inventory, 'is_full', impl=lambda: len(pack) >= 28)
     spy_on(inventory, 'contains', impl=lambda name: pack.get(name.lower(), 0) > 0)
 
-    def note_mode(on):
-        mode['noted'] = on
-        return result(True)
-
-    def withdraw(name):
-        expect(mode['noted']).to_be(True)
-        key = name.lower()
+    def withdraw(id, count, lands_as_id=None):
+        expect(lands_as_id).to_be(id + 10000)
+        key = [name for name, item_id in ids.items() if item_id == id][0]
         pack[key] = stock[key]
         stock[key] = 0
         return result(True)
@@ -62,8 +60,7 @@ def bank_scene(names, stock):
         pack.clear()
         return result(True)
 
-    spy_on(bank, 'set_note_mode', impl=note_mode)
-    spy_on(bank, 'withdraw_load', impl=withdraw)
+    spy_on(bank, 'withdraw_x_by_id', impl=withdraw)
     spy_on(bot, 'trade_to_player', impl=deliver)
     return bot, deliveries
 
@@ -179,13 +176,14 @@ def bank_ids():
     bot, deliveries = bank_scene(['Half of a key (985)', 'Half of a key (987)', 'Potion (3)', 'Coins (985)'], {})
     stock = {987: 5}
     spy_on(bank, 'count_by_id', impl=lambda id: stock.get(id, 0))
+    spy_on(bank, 'items', impl=lambda: [Fake(id=id, name=key, count=count) for id, count in stock.items()])
     spy_on(inventory, 'count_by_id', returns=0)
-    withdrawn = spy_on(bank, 'withdraw_load', impl=lambda id: result(True))
+    withdrawn = spy_on(bank, 'withdraw_x_by_id', impl=lambda id, count, lands_as_id=None: result(True))
     run_wait(bot.loop())
-    expect(withdrawn.calls).to_equal([(987,)])
+    expect(withdrawn.calls).to_equal([(987, 5, 987)])
     stock[985] = 2
     run_wait(bot.loop())
-    expect(withdrawn.calls).to_equal([(987,), (985,), (987,)])
+    expect(withdrawn.calls).to_equal([(987, 5, 987), (985, 2, 985), (987, 5, 987)])
     expect(bot.targets[2].name).to_be('Potion (3)')
     expect(bot.targets[3].id).to_be(None)
 

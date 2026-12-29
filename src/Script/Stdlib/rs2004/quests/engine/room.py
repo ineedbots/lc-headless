@@ -9,8 +9,8 @@ ROOM_FOOD_FLOOR = 5
 PACK_SLOTS = 28
 COINS_ID = 995
 NO_ROOM = 'no room in the pack'
-# Why: the bank refuses a bloated toad, so a deposit that counts it as junk asks for the same deposit forever.
-UNBANKABLE_IDS = set([2875])
+# The bank refuses bloated toads and genie lamps.
+UNBANKABLE_IDS = set([2875, 2528])
 
 
 def pack_holdings(items):
