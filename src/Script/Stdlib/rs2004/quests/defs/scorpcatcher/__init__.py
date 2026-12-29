@@ -9,7 +9,7 @@ from rs2004.quests.defs.scorpcatcher.dungeon import leave_deep_dungeon, locked_i
 from rs2004.quests.defs.scorpcatcher.legs import CATCH_LEG, ask_the_seer
 from rs2004.quests.defs.scorpcatcher.supplies import TAVERLEY_FOODS, taverley_supplies
 from rs2004.quests.engine.types import banked_id, held_id
-from rs2004.quests.food import FOOD_FLOAT, quest_food
+from rs2004.quests.food import FOOD_FLOAT, QUEST_FOOD_ITEMS, quest_food, quest_food_names
 from rs2004.quests.engine.types import QuestModule
 from rs2004.quests.data import quest_record
 
@@ -24,13 +24,21 @@ def first_cage(counts):
 
 
 # Why: Thormac replaces a cage only when none exists in inventory or bank, so withdraw banked cages first.
+def ask_for_cage(snap):
+    if snap.free_slots is None or snap.free_slots > 0:
+        return Record({'kind': 'talk', 'stop': THORMAC})
+    return Record({'kind': 'deposit', 'keep': scorpcatcher.tools + ['coins'] + quest_food_names(TAVERLEY_FOODS),
+                   'room': 1, 'room_keep': Record({'foods': [item.id for item in QUEST_FOOD_ITEMS]}),
+                   'reason': "room for Thormac's cage"})
+
+
 def decide(snap):
     if snap.journal == 'complete':
         return Record({'kind': 'done'})
     if snap.journal == 'unknown':
         return Record({'kind': 'wait', 'reason': 'quest journal not loaded'})
     if snap.journal == 'not_started':
-        return Record({'kind': 'talk', 'stop': THORMAC})
+        return ask_for_cage(snap) if first_cage(snap.inv_ids) is None else Record({'kind': 'talk', 'stop': THORMAC})
     held = first_cage(snap.inv_ids)
     if held is None:
         if snap.bank_known != True:
@@ -38,7 +46,7 @@ def decide(snap):
         banked = first_cage(snap.bank_ids)
         if banked is not None:
             return Record({'kind': 'withdraw', 'items': [{'name': CAGE_NAME, 'qty': 1, 'id': banked}]})
-        return Record({'kind': 'talk', 'stop': THORMAC})
+        return ask_for_cage(snap)
     if held == CAGE_ID.FULL:
         return Record({'kind': 'talk', 'stop': THORMAC})
     progress = snap.progress

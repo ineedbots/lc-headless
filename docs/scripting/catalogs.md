@@ -640,6 +640,18 @@ The data comes from rs2b0t through `tools/catalogs/export_rs2b0t.ts`, run with B
 | Herblore | RoguesPurse | `rogues_purse.py`, with `bots/roguespurse/logic.py`: searches, identifies and drops herbs by default; `mode=bank` banks full loads. Requires Herblore 3 and Jungle Potion at the Rogues purse stage |
 | Event looting | WanderLooter | `wander_looter.py`, its logic and tasks in `bots/wanderlooter/`: wanders and picks up drops by exact name (Pumpkin by default), without fighting, and leaves alone drops where it took damage |
 
+`ChickenKiller` supports `location='Auto'`, eighteen named surface hotspots, and
+`'Start tile'`. Auto chooses the nearest anchor; recovery preserves the saved
+anchor. Camps with a designated bank use that entry from the local bank catalog.
+The default loot filter is `bones|feather`, matching the singular ground item
+`Feather`. CowKiller keeps its own cow-field location options. The camp table is
+available from `rs2004.catalogs.chickens`; its spawn counts describe upstream map
+data and do not guarantee the same spawns on every supported server revision.
+
+`HillGiant` accepts both `Giant` and `Hill Giant` for targeting and kill tracking,
+combines their loot options, and reports HP and melee XP/hour. Melee totals
+Attack, Strength and Defence. Prayer XP/hour appears when `bury_bones` is enabled.
+
 AutoFighter's `travel_coins` and `travel_items` settings retain and replenish fares and
 one of each travel item at bank visits. `bury_baby_dragon_bones` enables looting and
 burying unnoted Babydragon bones. RangingGuild's `coins_reserve` keeps a minimum coin

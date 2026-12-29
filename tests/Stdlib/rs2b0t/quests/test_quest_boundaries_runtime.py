@@ -131,7 +131,7 @@ def readiness():
     for skill in ['crafting', 'smithing', 'hitpoints', 'prayer', 'woodcutting', 'fletching', 'attack', 'strength', 'defence']:
         scene.stats[skill] = 1
     expect(cannon.warn_dwarf_cannon_readiness()).to_contain('below 40')
-    expect(observatory.warn_observatory_readiness()).to_contain('below the proven profile')
+    expect(observatory.warn_observatory_readiness()).to_be_null()
     expect(scorpion.warn_readiness()).to_contain('Prayer 1')
     expect(fremennik.readiness()).to_contain('needs')
     scene.stats['prayer'] = 99

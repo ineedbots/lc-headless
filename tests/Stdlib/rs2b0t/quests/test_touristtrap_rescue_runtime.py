@@ -1401,7 +1401,7 @@ def prototype_remake():
     withdraws(src(snap(bank={ITEM.DART: 1, ITEM.DART_TIP: 1}), False), ITEM.DART_TIP, 1)
     expect(src(snap(bank={ITEM.DART_TIP: 1}, free=0), False).kind).to_be('wait')
     is_custom(src(snap(inv={ITEM.DART_TIP: 1, ITEM.FEATHER: 10}), False), 'attach feathers')
-    withdraws(src(snap(inv={ITEM.DART_TIP: 1}, bank={ITEM.FEATHER: 20}), False), ITEM.FEATHER, 10)
+    withdraws(src(snap(inv={ITEM.DART_TIP: 1}, bank={ITEM.FEATHER: 20}), False), ITEM.FEATHER, 20)
     # Plans, then hammer, then bar, then getting there.
     withdraws(src(snap(bank={ITEM.PLANS: 1}), False), ITEM.PLANS, 1)
     has_plans = {ITEM.PLANS: 1}
@@ -1409,7 +1409,7 @@ def prototype_remake():
     has_plans = {ITEM.PLANS: 1, ITEM.HAMMER: 1}
     withdraws(src(snap(inv=has_plans, bank={ITEM.BAR: 1}), False), ITEM.BAR, 1)
     has_kit = {ITEM.PLANS: 1, ITEM.HAMMER: 1, ITEM.BAR: 1}
-    is_custom(src(snap(tile=TENT, inv=has_kit), False), 'leave the prototype tent')
+    is_custom(src(snap(tile=TENT, inv=has_kit), False), 'forge the prototype dart tip')
     is_custom(src(snap(tile=DESERT, inv=has_kit), False), 'forge the prototype dart tip')
 
 

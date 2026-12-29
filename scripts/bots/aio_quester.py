@@ -387,7 +387,8 @@ class AIOQuester(TaskBot):
         entries = {}
         for id in PARTNER_QUESTS:
             entries[id] = {'stage': progress[id].stage if id in progress else None, 'has_key': inventory.count_by_id(SOA_ID.STORE_KEY if id == 'blackarmgang' else HERO_ID.MISC_KEY) > 0, 'eligible': id in progress and id in self.picked and self.running_id == id and (self.preparation is None or bool(coordinator.partner(id))),
-                           'queued': id in self.picked and quests.status(quest_record(id).name) != 'complete'}
+                           'queued': id in self.picked and quests.status(quest_record(id).name) != 'complete',
+                           'complete': quests.status(quest_record(id).name) == 'complete'}
         snapshot = {'name': game.my_name() or '', 'world': str(game.world()), 'gang': gang, 'quests': entries, 'active_quest': self.running_id, 'available': game.ingame() and skills.effective('hitpoints') > 0 and not self.died and not self.skip_requested and not self.restart_requested and not self.partnership_paused, 'trade_active': trade.active()}
         at = game.tile()
         snapshot['activity_key'] = json.dumps([self.running_id, progress[self.running_id].stage if self.running_id is not None and self.running_id in progress else None,
@@ -407,6 +408,8 @@ class AIOQuester(TaskBot):
             details = peer['quests'].get(id, {}) if peer else {}
             config.partner_stage = details.get('stage')
             config.partner_has_key = details.get('has_key')
+            if previous != config.partner and coordinator.named_partner_done(id):
+                self.log(id + ': the named partner has completed the quest; looking for another partner')
             if previous != config.partner and config.partner:
                 if id == 'blackarmgang':
                     from rs2004.quests.defs.shieldofarrav.partner import arrav_handoff_state

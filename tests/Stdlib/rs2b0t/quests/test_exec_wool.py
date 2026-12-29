@@ -47,8 +47,8 @@ def _fn6():
         expect(gather_balls(snap([['shears', 1]]), 20).kind).to_be('custom')
         spin = gather_balls(snap([['shears', 1], ['wool', 20]]), 20)
         expect(spin.kind).to_be('custom')
-        expect(spin.name).to_be('spin wool at Falador')
-    test('gatherBalls still returns the same step kinds and the Falador label', _fn7)
+        expect(spin.name).to_be('spin wool at Lumbridge Castle')
+    test('gatherBalls still returns the same step kinds and the Lumbridge Castle label', _fn7)
 
     def _fn8():
         step = gather_balls(snap(), 20)

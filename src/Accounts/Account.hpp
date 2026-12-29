@@ -4,11 +4,13 @@
 #include "../Console/CommandExecution.hpp"
 
 #include "../Cache/Type/GameCache_s.hpp"
+#include "../Cache/ServerCrcCache.hpp"
 #include "../Config/Type/AccountConfig_s.hpp"
 #include "../Config/Type/Config_s.hpp"
 #include "../Console/Type/ConsoleCommand_s.hpp"
 #include "../Console/Logger.hpp"
 #include "../Game/GameClient.hpp"
+#include "../Game/Net/LoginQueue.hpp"
 #include "../Game/Nav/Navigation.hpp"
 #include "../Io/NetLoop.hpp"
 #include "../Script/BotMessenger.hpp"
@@ -47,7 +49,7 @@ public:
     // Long enough to outlast the server's refusal to log out during combat and for 10 seconds after.
     static constexpr auto LOGOUT_TIMEOUT = 30s;
 
-    Account(std::shared_ptr<const Config_s> config, std::shared_ptr<const GameCache_s> cache, AccountConfig_s account, ScriptRuntime& runtime, std::shared_ptr<Logger> logger = Logger::GetDefault(), AccountOptions_s options = {}, BotMessenger* messenger = nullptr, std::shared_ptr<NetLoop> net = NetLoop::Create());
+    Account(std::shared_ptr<const Config_s> config, std::shared_ptr<const GameCache_s> cache, AccountConfig_s account, ScriptRuntime& runtime, std::shared_ptr<Logger> logger = Logger::GetDefault(), AccountOptions_s options = {}, BotMessenger* messenger = nullptr, std::shared_ptr<NetLoop> net = NetLoop::Create(), std::shared_ptr<LoginQueue> loginQueue = {}, std::shared_ptr<ServerCrcCache> serverCrcCache = {});
     ~Account();
 
     Account(const Account&) = delete;

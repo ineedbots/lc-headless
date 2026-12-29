@@ -2,6 +2,8 @@
 their spawn, a sheep sheared at a time, then the lot spun at a wheel."""
 
 from rs2004 import execution
+from rs2004.geometry import Tile
+from rs2004.catalogs.record import Record
 from rs2004.reach import find_scene_target
 from rs2004.dialogue import chat_dialog
 from rs2004.entities import locs, npcs
@@ -10,7 +12,7 @@ from rs2004.navigation import reachability
 from rs2004.quests.engine.types import quest_step
 from rs2004.traversal import traversal
 
-__all__ = ['UNSHEARED_SHEEP_ID', 'WoolSites', 'gather_wool']
+__all__ = ['UNSHEARED_SHEEP_ID', 'WoolSites', 'gather_wool', 'buy_wool']
 
 UNSHEARED_SHEEP_ID = 43
 
@@ -23,6 +25,18 @@ class WoolSites:
         self.wheel_stand = wheel_stand
         self.shears_spawn = shears_spawn
         self.spin_label = spin_label
+
+
+def buy_wool(snap, need, pen):
+    here = snap.tile
+    if not here or here.z >= 6400 or snap.no_progress > 0 or need <= 0 or snap.inv.get('wool', 0) > 0:
+        return None
+    shop = Record({'npc': 'Aemad', 'anchor': Tile(2613, 3293, 0)})
+    def away(to):
+        return max(abs(here.x - to.x), abs(here.z - to.z))
+    if away(shop.anchor) >= away(pen):
+        return None
+    return quest_step('buy', item='Ball of wool', qty=need, shop=shop, est_gp=need * 5)
 
 
 def _shearable(n):

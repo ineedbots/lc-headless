@@ -115,6 +115,7 @@ KELI_PRINT = Record({
     'npc': 'Lady Keli',
     'anchor': PA_TILE.KELI,
     'leash': 8,
+    'away_ms': 90000,
     'prefer': [
     'Heard of you? You are famous in RuneScape!',
     'What is your latest plan then?',

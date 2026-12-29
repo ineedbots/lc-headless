@@ -29,6 +29,7 @@
 #include "Game/State/Type/GameState_s.hpp"
 #include "Game/Type/Tile_s.hpp"
 #include "Io/Packet.hpp"
+#include "Io/NetLoop.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -685,10 +686,10 @@ TEST_CASE("GameClient takes turns reconnecting with the clients that share its l
     auto firstServer = FakeGameServer{TestWorld::Send};
     auto secondServer = FakeGameServer{TestWorld::Send};
     auto options = FastOptions();
-    options.loginQueue = std::make_shared<LoginQueue>(INTERVAL);
+    const auto loginQueue = std::make_shared<LoginQueue>(INTERVAL);
 
-    auto first = GameClient{MakeConfig(firstServer), FakeGameServer::MakeCache(), FakeGameServer::MakeAccount(), capture.GetLogger(), options};
-    auto second = GameClient{MakeConfig(secondServer), FakeGameServer::MakeCache(), FakeGameServer::MakeAccount(), capture.GetLogger(), options};
+    auto first = GameClient{MakeConfig(firstServer), FakeGameServer::MakeCache(), FakeGameServer::MakeAccount(), capture.GetLogger(), options, NetLoop::Create(), loginQueue};
+    auto second = GameClient{MakeConfig(secondServer), FakeGameServer::MakeCache(), FakeGameServer::MakeAccount(), capture.GetLogger(), options, NetLoop::Create(), loginQueue};
 
     // Pumps both clients until each server has seen count logins, and returns when each saw its last.
     const auto pumpUntilLogins = [&](std::size_t count)

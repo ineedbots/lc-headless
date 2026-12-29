@@ -1,6 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/treegnome/supplies.ts (MIT, see thirdparty/rs2b0t)."""
 
 from rs2004 import execution
+from rs2004.quests.exec.chop import axe_held, chop_stopped, chop_tree, tree_stands
 from rs2004.catalogs.loadout import gear_of
 from rs2004.catalogs.record import Record
 from rs2004.catalogs.tasks import sustain
@@ -91,7 +92,9 @@ def chop_logs(log):
     yield from settle_scene()
     stumped = 0
     while inventory.count_by_id(TG_ITEM.LOGS.id) < LOGS_WANTED:
-        tree = locs.query().name('Tree').action('Chop down').within(CHOP_RADIUS).nearest()
+        if chop_stopped(log):
+            return False
+        tree = locs.query().name('Tree').action('Chop down').where(tree_stands).within(CHOP_RADIUS).nearest()
         if not tree:
             # Why: a felled tree is a stump for a few seconds, and the cluster is small enough that all of it can be down at once.
             stumped += 1
@@ -102,9 +105,9 @@ def chop_logs(log):
             continue
         stumped = 0
         before = inventory.count_by_id(TG_ITEM.LOGS.id)
-        if not (tree.interact('Chop down')):
+        chopped = yield from chop_tree(tree, lambda: inventory.count_by_id(TG_ITEM.LOGS.id) > before, CHOP_MS)
+        if not chopped:
             return False
-        yield from execution.delay_until(lambda: inventory.count_by_id(TG_ITEM.LOGS.id) > before, CHOP_MS)
         yield from sustain.run()
     return True
 

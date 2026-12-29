@@ -14,7 +14,7 @@ from rs2004.quests.defs.familycrest.chronozon import BLASTS, SAFESPOT, combine_c
 from rs2004.quests.defs.familycrest.journal import describe_journal, parse_family_crest_journal, read_family_crest_progress
 from rs2004.quests.defs.familycrest.mine import PERFECT_ORE_NEEDED, craft_perfect_jewellery, enter_gold_mine, leave_gold_mine, mine_perfect_gold, mine_region, smelt_perfect_bars
 from rs2004.quests.defs.familycrest.supplies import ANTIPOISON_GP, BLAST_RUNES, CALEB_FISH, CREST_KEEP_IDS, FC_FOODS, FC_OFFICIAL_SKILLS, LEG_BANK, MOULD_GP, RUBY_GP, RUNE_GP, SHOP, TELEPORT_KIT, banked_antipoison, best_bank_pickaxe, coin_top_up, deposit, food_top_up, from_bank, has_pickaxe, has_weapon, held, held_antipoison, held_food, held_name, teleport_kit_plan, teleport_kit_top_up, warn_family_crest_readiness, wield_weapon
-from rs2004.quests.defs.familycrest.supplies import CREST_PART_IDS
+from rs2004.quests.defs.familycrest.supplies import CREST_PART_IDS, gold_mine_room
 from rs2004.quests.pickaxe import quest_pickaxe
 from rs2004.quests.exec.primitives import NpcStop
 from rs2004.quests.exec.prompts import drive_choice, settle_scene
@@ -265,7 +265,7 @@ def decide(snap):
         outstanding = 2 - made
         supply = held(snap, FC_ID.PERFECT_GOLD_BAR) + held(snap, FC_ID.PERFECT_GOLD_ORE)
         if in_mine:
-            if supply < outstanding and held(snap, FC_ID.PERFECT_GOLD_ORE) < PERFECT_ORE_NEEDED:
+            if supply < outstanding and held(snap, FC_ID.PERFECT_GOLD_ORE) < PERFECT_ORE_NEEDED and (snap.free_slots != 0 or held_food(snap) > 0):
                 return custom('mine perfect gold', mine_perfect_gold)
             return custom('climb out of the gold mine', leave_gold_mine)
         if supply < outstanding:
@@ -274,6 +274,9 @@ def decide(snap):
             # Why: scan before deciding "buy from Nurmof", or the bot crosses the map for a pickaxe that was in the bank.
             if not snap.bank_known and (not has_pickaxe(snap) or not has_weapon(snap) or held_food(snap) == 0):
                 return Record({'kind': 'scan_bank', 'bank': LEG_BANK.mine})
+            room = gold_mine_room(snap, PERFECT_ORE_NEEDED - held(snap, FC_ID.PERFECT_GOLD_ORE))
+            if room is not None:
+                return room
             pickaxe = quest_pickaxe(snap)
             if not pickaxe:
                 return Record({'kind': 'buy', 'item': 'Steel pickaxe', 'qty': 1, 'shop': SHOP.NURMOF, 'est_gp': 2000})

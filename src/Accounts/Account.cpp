@@ -25,13 +25,13 @@
 #include "Accounts/Reporting/Type/ProgressReport_s.hpp"
 #include "Type/AccountLogout_s.hpp"
 
-Account::Account(std::shared_ptr<const Config_s> config, std::shared_ptr<const GameCache_s> cache, AccountConfig_s account, ScriptRuntime& runtime, std::shared_ptr<Logger> logger, AccountOptions_s options, BotMessenger* messenger, std::shared_ptr<NetLoop> net)
+Account::Account(std::shared_ptr<const Config_s> config, std::shared_ptr<const GameCache_s> cache, AccountConfig_s account, ScriptRuntime& runtime, std::shared_ptr<Logger> logger, AccountOptions_s options, BotMessenger* messenger, std::shared_ptr<NetLoop> net, std::shared_ptr<LoginQueue> loginQueue, std::shared_ptr<ServerCrcCache> serverCrcCache)
     : m_config{ConfigOverrides::ForAccount(std::move(config), account)}
     , m_account{std::move(account)}
     , m_logger{Logger::CreateNamed(std::move(logger), m_account.name)}
     , m_options{options}
     , m_messenger{messenger}
-    , m_client{m_config, std::move(cache), m_account.credentials, m_logger, m_options.client, std::move(net)}
+    , m_client{m_config, std::move(cache), m_account.credentials, m_logger, m_options.client, std::move(net), std::move(loginQueue), std::move(serverCrcCache)}
     , m_reporting{*m_config, m_account, m_client.GetCache(), m_logger, [this](const ProgressReport_s& report)
 {
     if (m_options.events)

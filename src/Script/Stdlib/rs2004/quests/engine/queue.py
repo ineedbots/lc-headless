@@ -1,6 +1,8 @@
 """Which quest runs next, and the queue's rows: rs2b0t's api/ai/quests/engine/queue.ts (MIT, see thirdparty/rs2b0t)."""
 
-__all__ = ['QueueRow', 'next_quest', 'queue_rows']
+import math
+
+__all__ = ['QueueRow', 'next_quest', 'next_to_prepare', 'training_short', 'queue_rows']
 
 
 class QueueRow:
@@ -23,6 +25,29 @@ def next_quest(order, picked, elig, parked):
         if id not in parked:
             return id
     return ready[0] if len(ready) > 0 else None
+
+
+def _xp_at_level(level):
+    return math.floor(sum([math.floor(n + 300 * 2 ** (n / 7)) for n in range(1, level)]) / 4)
+
+
+def training_short(record, player):
+    return sum([max(0, _xp_at_level(req.level) - _xp_at_level(player.skill_levels.get(req.skill, 1)))
+                for req in (record.requirements.skills or [])])
+
+
+def next_to_prepare(order, record, player, can_prepare):
+    best = None
+    short = None
+    for id in order:
+        candidate = record(id)
+        if candidate is None or not can_prepare(id):
+            continue
+        missing = training_short(candidate, player)
+        if short is None or missing < short:
+            best = id
+            short = missing
+    return best
 
 
 def queue_rows(order, picked, elig, parked, running_id):

@@ -413,7 +413,7 @@ def boards_raft():
     world.locs = [raft(world, ride)]
     expect(run_wait(wf.stage_one_leg(world.log))).to_be(True)
     expect(world.chat.pages).to_equal([])
-    talked = spy_on(wf, 'talk_through', impl=lambda name, prefer, log: result(True))
+    talked = spy_on(wf, 'talk_through', impl=lambda name, prefer, log, gap_ms=None: result(True))
     expect(run_wait(wf.stage_one_leg(world.log))).to_be(True)
     expect(talked.calls[0][0]).to_be('Hudon')
     world.walk_ok = False
@@ -491,10 +491,10 @@ def pebble():
     world.drop(ITEM.GOLRIE_KEY)
     world.hold(ITEM.GOLRIE_KEY, use_on=world.moves(wf.GOLRIE_STAND))
     expect(run_wait(wf.pebble_leg(world.log))).to_be(True)
-    talked = spy_on(wf, 'talk_through', impl=lambda name, prefer, log: result(False))
+    talked = spy_on(wf, 'talk_through', impl=lambda name, prefer, log, gap_ms=None: result(False))
     expect(run_wait(wf.pebble_leg(world.log))).to_be(False)
 
-    def golrie(name, prefer, log):
+    def golrie(name, prefer, log, gap_ms=None):
         world.hold(ITEM.PEBBLE)
         return True
         yield

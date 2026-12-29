@@ -2,6 +2,7 @@
 #include "GameClient.hpp"
 
 #include "../Cache/Type/GameCache_s.hpp"
+#include "../Cache/ServerCrcCache.hpp"
 #include "../Cache/MapDecoder.hpp"
 #include "../Cache/MapSquare.hpp"
 #include "../Config/Type/AccountConfig_s.hpp"
@@ -117,7 +118,7 @@ namespace
     }
 }
 
-GameClient::GameClient(std::shared_ptr<const Config_s> config, std::shared_ptr<const GameCache_s> cache, AccountSettings_s account, std::shared_ptr<Logger> logger, GameClientOptions_s options, std::shared_ptr<NetLoop> net)
+GameClient::GameClient(std::shared_ptr<const Config_s> config, std::shared_ptr<const GameCache_s> cache, AccountSettings_s account, std::shared_ptr<Logger> logger, GameClientOptions_s options, std::shared_ptr<NetLoop> net, std::shared_ptr<LoginQueue> loginQueue, std::shared_ptr<ServerCrcCache> serverCrcCache)
     : m_config{std::move(config)}
     , m_cache{std::move(cache)}
     , m_account{std::move(account)}
@@ -126,6 +127,8 @@ GameClient::GameClient(std::shared_ptr<const Config_s> config, std::shared_ptr<c
     , m_protocol{m_config->login.revision}
     , m_packets{m_protocol}
     , m_net{std::move(net)}
+    , m_loginQueue{std::move(loginQueue)}
+    , m_serverCrcCache{serverCrcCache ? std::move(serverCrcCache) : std::make_shared<ServerCrcCache>()}
     , m_decoder{m_protocol, m_logger}
     , m_map{m_cache}
     , m_retries{options.connectAttempts, options.retryDelay, options.maxRetryDelay}
@@ -536,6 +539,7 @@ bool GameClient::AdvanceCrcRequest(std::chrono::milliseconds maxWait)
         auto bytes = std::vector<u8>(m_crcConnection->Available());
         m_crcConnection->Read(bytes);
         m_loginCrcs = CacheCrcs::Decode(bytes, m_protocol.GetRevision());
+        m_serverCrcCache->Store(m_config->server, m_protocol.GetRevision(), m_loginCrcs);
 
         for (auto index = std::size_t{0}; index < m_loginCrcs.size(); ++index)
         {
@@ -547,7 +551,16 @@ bool GameClient::AdvanceCrcRequest(std::chrono::milliseconds maxWait)
     }
     catch (const std::runtime_error& error)
     {
-        m_logger->Warning("Could not fetch server cache CRCs: {}; using local cache CRCs", error.what());
+        const auto saved = m_serverCrcCache->Find(m_config->server, m_protocol.GetRevision());
+        if (saved)
+        {
+            m_loginCrcs = *saved;
+            m_logger->Warning("Could not fetch server cache CRCs: {}; using previously fetched server cache CRCs", error.what());
+        }
+        else
+        {
+            m_logger->Warning("Could not fetch server cache CRCs: {}; using local cache CRCs", error.what());
+        }
     }
 
     m_crcConnection.reset();
@@ -694,7 +707,7 @@ bool GameClient::ScheduleRetry(std::string_view error, bool retryable)
 
 GameClient::Clock::time_point GameClient::TakeTurn(Clock::time_point earliest) const
 {
-    return m_options.loginQueue ? m_options.loginQueue->Reserve(earliest) : earliest;
+    return m_loginQueue ? m_loginQueue->Reserve(earliest) : earliest;
 }
 
 void GameClient::ProcessInput()

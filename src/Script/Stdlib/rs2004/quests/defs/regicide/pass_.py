@@ -157,6 +157,19 @@ def climb_voyage_well(log):
     return _result16
 
 
+def enter_voyage_temple(stage, log):
+    from rs2004.quests.defs.regicide.pockets import travel_tirannwn
+    walked = yield from travel_tirannwn(RG_TILE.ISAFDAR_ENTRY, 2, stage, log)
+    if not walked:
+        return False
+    cave = yield from find_scene_target(lambda: loc_by_id(RG_LOC.TEMPLE_ENTRANCE, 'Enter', 12))
+    if not cave or not cave.interact('Enter'):
+        log('no cave beside the forest landing')
+        return False
+    result = yield from drive_until(lambda: regicide_area(game.tile()) == 'voyage', [], log, 20000)
+    return result
+
+
 def leave_voyage_temple(log):
     """Out of the voyage temple onto the Isafdar forest floor."""
     _w17 = yield from traversal.walk_resilient(RG_TILE.VOYAGE_EXIT, radius=3, attempts=3, timeout_ms=90000, log=log)

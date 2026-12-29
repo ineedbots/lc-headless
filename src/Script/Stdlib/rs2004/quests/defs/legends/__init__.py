@@ -1,6 +1,7 @@
 """Ported from rs2b0t's src/bot/api/ai/quests/defs/legends/index.ts (MIT, see thirdparty/rs2b0t)."""
 
 import math
+from rs2004.quests.defs.legends.food_room import food_room
 from rs2004 import execution
 from rs2004.catalogs.record import Record
 from rs2004.entities import npcs
@@ -173,6 +174,9 @@ FIGHT_POTS = 3
 def upkeep(snap, food, pots=0):
     """Coin, prayer potions, food and a melee kit, taken only where a booth is reachable."""
     bank = LEG_BANK.karamja
+    room = food_room(snap, food, bank)
+    if room is not None:
+        return room
     _v10 = coin_top_up(snap, None, bank)
     _v11 = (_v10 if _v10 is not None else potion_top_up(snap, pots, bank))
     _v12 = (_v11 if _v11 is not None else ((food_top_up(snap, food, bank) if held_food(snap) < math.ceil(food / 2) else None)))
@@ -185,6 +189,8 @@ JUNK_RESERVE = 4
 
 def make_room(snap, chosen):
     """Make room: at the booth the step was going to anyway, or on the ground."""
+    if chosen.kind == 'deposit':
+        return chosen
     # Why: Deposit before bank or shop errands when useful junk is present; otherwise the planner could repeat a no-op deposit.
     if (chosen.kind == 'withdraw' or chosen.kind == 'buy') and ((snap.free_slots if snap.free_slots is not None else 28)) <= JUNK_RESERVE and junk_held(snap):
         return deposit((chosen.bank if chosen.bank is not None else LEG_BANK.karamja))
