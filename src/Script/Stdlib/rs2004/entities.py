@@ -64,7 +64,7 @@ class _Located:
 
 
 class Npc(_Located):
-    """name, id, level (combat level, 0 for none), index, size, in_combat, health (0 until a hit shows it),
+    """name, id (wire type), type_id (visible form), level (combat level, 0 for none), index, size, in_combat, health (0 until a hit shows it),
     max_health, animation (-1 for none), moving, and target: ('npc' or 'player', index) or None."""
 
     def interact(self, action, walk=True):

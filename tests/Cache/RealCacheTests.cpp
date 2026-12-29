@@ -489,7 +489,7 @@ TEST_CASE("The real cache's shop and trade inventories are told apart by their o
 // Every revision's sequences, timed by its anim frames, for telling when an animation has finished.
 TEST_CASE("The real caches time their animations", "[RealCache]")
 {
-    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     const auto& cache = RealCache::Require(revision);
     CAPTURE(static_cast<u16>(revision));
     REQUIRE(cache.seqLengths.size() > 800);
@@ -518,7 +518,7 @@ TEST_CASE("The real caches time their animations", "[RealCache]")
 
 TEST_CASE("Real cache animation lengths expire entity animations on the correct tick", "[RealCache][SeqDecoder]")
 {
-    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     const auto& cache = RealCache::Require(revision);
     CAPTURE(static_cast<u16>(revision));
     constexpr auto WOODCUTTING_BRONZE_AXE = 879;
@@ -538,9 +538,9 @@ TEST_CASE("Real cache animation lengths expire entity animations on the correct 
 
 TEST_CASE("Real caches validate varbit and multiloc references by revision", "[RealCache]")
 {
-    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     const auto& cache = RealCache::Require(revision);
-    if (revision != Revision_e::Rev289)
+    if (revision < Revision_e::Rev289)
     {
         CHECK(cache.varbits.empty());
         CHECK(std::ranges::none_of(cache.locs, [](const LocType_s& loc)
@@ -558,10 +558,57 @@ TEST_CASE("Real caches validate varbit and multiloc references by revision", "[R
             continue;
         }
 
-        REQUIRE(loc.multivarbit < cache.varbits.size());
+        REQUIRE((loc.multivarbit < cache.varbits.size() || loc.multivarp != 65535));
         for (const auto id : loc.multiloc)
         {
             CHECK((id == -1 || cache.FindLoc(id) != nullptr));
         }
+    }
+}
+
+TEST_CASE("The real 291 cache loads definitions, transforms, maps and interface identities", "[RealCache][Revision291]")
+{
+    const auto& cache = RealCache::Require(Revision_e::Rev291);
+    CHECK(cache.revision == Revision_e::Rev291);
+    CHECK(cache.npcs.size() >= 1679);
+    CHECK(cache.objs.size() >= 4205);
+    CHECK(cache.locs.size() >= 5248);
+    CHECK(cache.varbits.size() >= 201);
+    CHECK(cache.components.size() >= 12200);
+    CHECK_FALSE(cache.squares.empty());
+    CHECK(cache.inventoryComponent == 3214);
+    CHECK(cache.equipmentComponent == 1688);
+    CHECK(cache.logoutComponent == 2458);
+    CHECK(cache.bankComponent == 5382);
+    CHECK(cache.bankInventoryComponent == 2006);
+    CHECK(cache.runVarp == 173);
+    CHECK(cache.FindNpcName(70) == "Turael");
+    REQUIRE(cache.FindComponent(2832));
+    CHECK(cache.FindComponent(2832)->root == 3917);
+
+    auto transformed = std::size_t{0};
+    for (const auto& npc : cache.npcs)
+    {
+        if (npc.multinpc.empty())
+        {
+            continue;
+        }
+
+        ++transformed;
+        CHECK((npc.multivarbit < cache.varbits.size() || npc.multivarp != 65535));
+
+        for (const auto child : npc.multinpc)
+        {
+            CHECK((child == -1 || cache.FindNpc(child) != nullptr));
+        }
+    }
+
+    CHECK(transformed > 0);
+    auto store = CacheStore{RealCache::RequireDirectory(Revision_e::Rev291)};
+    for (auto archive = u16{1}; archive < GameCache_s::CRC_COUNT; ++archive)
+    {
+        const auto bytes = store.Read(CacheStore::ARCHIVES, archive);
+        REQUIRE(bytes);
+        CHECK(cache.crcs[archive] == Packet::GetCrc(*bytes));
     }
 }

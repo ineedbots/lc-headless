@@ -29,7 +29,7 @@ The skill indexes, as [`skills.index(name)`](game.md#skills) and the `skill_xp` 
 | `MAGIC` | 6 | `HERBLORE` | 15 |
 | `COOKING` | 7 | `AGILITY` | 16 |
 | `WOODCUTTING` | 8 | `THIEVING` | 17 |
-| | | `RUNECRAFT` | 20 |
+| `SLAYER` | 18 | `RUNECRAFT` | 20 |
 
 `skills` functions take the lower-case names (`'woodcutting'`), not these numbers.
 

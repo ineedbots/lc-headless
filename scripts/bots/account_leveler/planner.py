@@ -14,7 +14,8 @@ from bots.account_leveler.priority import can_resume_objective, training_priorit
 from bots.account_leveler.types import requirement_key, stock_of
 from bots.account_leveler.combat import scimitar_for
 from bots.account_leveler.funding import coin_plan
-enabled_skills = list(SKILL_NAMES.values())
+# Slayer stats are readable on 291; this bot has no Slayer training adapter.
+enabled_skills = [name for name in SKILL_NAMES.values() if name != 'slayer']
 
 
 def empty_memory():

@@ -2,6 +2,10 @@
 
 ## 1.0.0
 
+- Add revision 291 support, NPC and scenery transformations, and Slayer skill access.
+
+- Correct Runecraft experience reporting to use wire stat slot 20.
+
 - Retain validated server CRC responses in application memory for fallback after
   later fetch failures, shared by accounts using the same endpoint and revision.
   Disabled CRC fetching continues to use only local cache CRCs.

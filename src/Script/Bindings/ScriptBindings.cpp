@@ -75,6 +75,7 @@ namespace
         {"HERBLORE", StatValue(Stat_e::Herblore)},
         {"AGILITY", StatValue(Stat_e::Agility)},
         {"THIEVING", StatValue(Stat_e::Thieving)},
+        {"SLAYER", StatValue(Stat_e::Slayer)},
         {"RUNECRAFT", StatValue(Stat_e::Runecraft)},
         {"LAYER_WALL", static_cast<s64>(LocLayer_e::Wall)},
         {"LAYER_WALL_DECOR", static_cast<s64>(LocLayer_e::WallDecor)},

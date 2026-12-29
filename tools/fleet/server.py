@@ -44,7 +44,7 @@ STOP_TIMEOUT_SECONDS = 40
 SKILLS = [
     'attack', 'defence', 'strength', 'hitpoints', 'ranged', 'prayer', 'magic',
     'cooking', 'woodcutting', 'fletching', 'fishing', 'firemaking', 'crafting',
-    'smithing', 'mining', 'herblore', 'agility', 'thieving', 'runecraft',
+    'smithing', 'mining', 'herblore', 'agility', 'thieving', 'slayer', 'runecraft',
 ]
 
 # The rate covers at most this many minutes back from the newest sample, and needs at least this long.

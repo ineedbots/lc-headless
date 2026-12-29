@@ -1,5 +1,9 @@
 # Revision 289 TCP Protocol
 
+Revision 291 uses the same packet IDs, lengths and payload layouts. Select 291
+explicitly for its login revision and matching cache; see
+[Revision291Design.md](Revision291Design.md) for the reference comparison.
+
 This page is the wire reference for this repository's revision-289 engine
 ([`289server/engine`](../../../289server/engine/src)) and its webclient
 ([`289server/webclient`](../../../289server/webclient/src)). It covers the login handshake, packet

@@ -29,9 +29,12 @@ void PyObjects::FromNpc(py_OutRef out, const Npc_s& npc, u64 tick, const GameCac
     const auto object = NewInstance(out, NPC_CLASS);
     SetInt(object, "id", npc.type);
     SetEntity(object, npc, tick, cache);
-    SetMenu(object, Menus::GetNpcMenu(cache, npc.type));
 
-    const auto* const type = cache.FindNpc(npc.type);
+    const auto visibleId = npc.visibleId == -2 ? npc.type : npc.visibleId;
+    SetInt(object, "type_id", visibleId);
+    SetMenu(object, Menus::GetNpcMenu(cache, visibleId));
+
+    const auto* const type = cache.FindNpc(visibleId);
     if (type == nullptr)
     {
         SetNone(object, "name");

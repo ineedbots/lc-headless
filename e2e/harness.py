@@ -1,4 +1,4 @@
-"""Shared local-289 live acceptance launcher (CPython 3.12+)."""
+"""Shared local-server live acceptance launcher (CPython 3.12+)."""
 
 import argparse
 from contextlib import ExitStack
@@ -26,6 +26,13 @@ def read_json(path):
 
 def git_sha(directory):
     return subprocess.check_output(['git', '-C', str(directory), 'rev-parse', 'HEAD'], text=True).strip()
+
+
+def server_sha(directory):
+    provenance = directory / 'provenance.json'
+    if provenance.exists():
+        return read_json(provenance)['engine_sha']
+    return git_sha(directory)
 
 
 def digest(path):
@@ -75,11 +82,13 @@ def prepare(args, suite):
         if not path.exists():
             raise ValueError(f'Required path is missing: {path}')
     batches = case_batches(list(suite['cases']), suite)
-    login = dict(public_key(server), revision=289, lowMemory=True)
+    login = dict(public_key(server), revision=suite.get('revision', 289), lowMemory=True)
     manifest = {'version': 1, 'repo': str(REPO), 'server': str(server), 'client': str(client),
-                'client_sha': git_sha(REPO), 'engine_sha': git_sha(server), 'binary_sha256': digest(client),
+                'client_sha': git_sha(REPO), 'engine_sha': server_sha(server), 'binary_sha256': digest(client),
                 'tick_ms': 600, 'infinite_run': not args.natural_run, 'prefix': prefix,
-                'suite': suite['name'], 'batches': batches, 'accounts': {case: prefix + case for case in suite['cases']}}
+                'suite': suite['name'], 'revision': suite.get('revision', 289), 'batches': batches, 'accounts': {case: prefix + case for case in suite['cases']}}
+    if (server / 'provenance.json').exists():
+        manifest['server_provenance'] = read_json(server / 'provenance.json')
     run_dir.mkdir(parents=True)
     for folder in ['accounts', 'seed-accounts', 'scripts', 'sessions']:
         (run_dir / folder).mkdir()
@@ -89,7 +98,7 @@ def prepare(args, suite):
     for path in suite['scripts'].glob('*.py'):
         shutil.copy2(path, run_dir / 'scripts' / path.name)
     manifest['scripts_sha256'] = script_hashes(run_dir / 'scripts')
-    config = {'server': {'transport': 'ws', 'host': '127.0.0.1', 'port': args.server_port, 'origin': 'http://localhost'},
+    config = {'server': {'transport': suite.get('transport', 'ws'), 'host': '127.0.0.1', 'port': args.server_port, 'origin': 'http://localhost'},
               'login': login, 'client': {'cacheDirectory': str(args.cache_dir.resolve()),
                                         'navDirectory': str(args.nav_dir.resolve()), 'logLevel': 'info'},
               'scripting': {'scriptsDirectory': str(run_dir / 'scripts'), 'accountsDirectory': str(run_dir / 'accounts'),
@@ -99,13 +108,15 @@ def prepare(args, suite):
                             'accountDataLogEnabled': True, 'experienceLogEnabled': True, 'bankLogEnabled': True,
                             'inventoryLogEnabled': True, 'equipmentLogEnabled': True},
               'http': {'host': '127.0.0.1', 'port': args.operator_port}}
+    if suite.get('fetch_crcs'):
+        config['server']['crcPort'] = suite.get('crc_port', args.server_port)
     if 'world' in suite:
         config['server']['world'] = suite['world']
     write_json(run_dir / 'client.json', config)
     for case, name in manifest['accounts'].items():
         settings = suite['settings'](case, prefix)
         settings.update({'e2e_case': case, 'e2e_infinite_run': not args.natural_run})
-        account = {'username': name, 'password': secrets.token_hex(8), 'randomEvents': True, 'stallMinutes': 25,
+        account = {'username': name, 'password': secrets.token_hex(8), 'randomEvents': suite.get('random_events', True), 'stallMinutes': 25,
                    'runAuto': True, 'script': {'file': suite.get('entry', 'live_quester.py'), 'progressReportMinutes': 1,
                    'settings': {suite.get('bot_name', 'AIOQuester'): settings}}}
         write_json(run_dir / 'accounts' / f'{name}.jsonc', account)
@@ -205,7 +216,7 @@ def run_clients(args, suite, manifest, run_dir, session, cases, client, seeding)
                 config['client']['logFile'] = str(folder / 'client.log')
                 config['http']['port'] = base_port + index
                 write_json(folder / 'client.json', config)
-                write_json(folder / 'version.json', {'client_sha': git_sha(REPO), 'engine_sha': git_sha(Path(manifest['server'])),
+                write_json(folder / 'version.json', {'client_sha': git_sha(REPO), 'engine_sha': server_sha(Path(manifest['server'])),
                                                     'binary_sha256': digest(client), 'scripts_sha256': script_hashes(run_dir / 'scripts'), 'cases': batch})
                 print(f'Batch {index + 1}: {len(batch)} accounts, operator port {base_port + index}\nLog: {folder / "client.log"}', flush=True)
                 log = resources.enter_context((folder / 'console.log').open('w', encoding='utf-8'))
@@ -264,14 +275,14 @@ def execute(args, suite):
 
 
 def main(suite):
-    parser = argparse.ArgumentParser(description='Prepare and execute ' + suite['name'] + ' on local revision 289.')
+    parser = argparse.ArgumentParser(description='Prepare and execute ' + suite['name'] + ' on local revision ' + str(suite.get('revision', 289)) + '.')
     commands = parser.add_subparsers(dest='command', required=True)
     setup = commands.add_parser('prepare', help='Create a fresh local-only run and scratch accounts.')
     setup.add_argument('--run-dir', type=Path, required=True)
-    setup.add_argument('--server-dir', type=Path, default=REPO.parent / '289server/engine')
+    setup.add_argument('--server-dir', type=Path, default=REPO.parent / (str(suite.get('revision', 289)) + 'server') / 'engine')
     setup.add_argument('--prefix', help='Fresh lowercase prefix; default is random.')
     setup.add_argument('--client', type=Path, default=REPO / ('build/windows-msvc/Release/Rs2004Headless.exe' if sys.platform == 'win32' else 'build/linux-clang/Release/Rs2004Headless'))
-    setup.add_argument('--cache-dir', type=Path, default=REPO / 'data/cache')
+    setup.add_argument('--cache-dir', type=Path, default=REPO.parent / '291server/engine/data/pack' if suite.get('revision') == 291 else REPO / 'data/cache')
     setup.add_argument('--nav-dir', type=Path, default=REPO / 'data/nav')
     setup.add_argument('--server-port', type=int, default=80)
     setup.add_argument('--operator-port', type=int, default=8091)

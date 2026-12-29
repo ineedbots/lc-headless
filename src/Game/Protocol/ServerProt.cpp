@@ -359,6 +359,7 @@ const ServerProtTable_s& ServerProt::GetTable(Revision_e revision)
     case Revision_e::Rev274:
         return TABLE_274;
     case Revision_e::Rev289:
+    case Revision_e::Rev291:
         return TABLE_289;
     }
 

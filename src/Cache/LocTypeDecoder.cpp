@@ -118,9 +118,14 @@ namespace
         }
     }
 
-    void ReadMultiloc(Packet& packet, LocType_s& type)
+    void ReadMultiloc(Packet& packet, LocType_s& type, Revision_e revision)
     {
         type.multivarbit = packet.G2();
+
+        if (revision >= Revision_e::Rev291)
+        {
+            type.multivarp = packet.G2();
+        }
 
         const auto count = std::size_t{packet.G1()} + 1;
         for (auto i = std::size_t{0}; i < count; ++i)
@@ -203,7 +208,7 @@ namespace
                 breaksRouteFinding = true;
                 break;
             case MULTILOC:
-                ReadMultiloc(packet, type);
+                ReadMultiloc(packet, type, revision);
                 break;
             default:
                 TypeDecoder::ThrowUnknown(opcode);

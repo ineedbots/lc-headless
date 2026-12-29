@@ -19,6 +19,7 @@
 #include "Io/Packet.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 namespace
 {
@@ -239,7 +240,10 @@ TEST_CASE("WorldMap resolves multilocs and updates collision on varp changes", "
     TestCache::AddLoc(cache, 1, "Base", {"Open"});
     TestCache::AddLoc(cache, 2, "Visible", {"Search"}).width = 2;
     TestCache::AddLoc(cache, 3, "Open").blockWalk = false;
-    cache.locs[1].multivarbit = 0;
+
+    const auto direct = GENERATE(false, true);
+    cache.locs[1].multivarbit = direct ? 65535 : 0;
+    cache.locs[1].multivarp = direct ? 7 : 65535;
     cache.locs[1].multiloc = {2, 3, -1};
     cache.varbits.push_back({.baseVar = 7, .startBit = 2, .endBit = 3});
     const auto tile = Local(40, 40);
@@ -256,15 +260,15 @@ TEST_CASE("WorldMap resolves multilocs and updates collision on varp changes", "
     CHECK(target->width == 2);
     CHECK(map.GetCollision(0).GetFlags(40, 40) != 0);
     CHECK(map.GetCollision(0).GetFlags(41, 40) != 0);
-    state.varps[7] = 4;
+    state.varps[7] = direct ? 1 : 4;
     map.Update(state);
     CHECK(map.GetLoc(tile, LocLayer_e::Ground)->visibleId == 3);
     CHECK(map.GetCollision(0).GetFlags(40, 40) == 0);
-    state.varps[7] = 8;
+    state.varps[7] = direct ? 2 : 8;
     map.Update(state);
     CHECK_FALSE(map.GetLoc(tile, LocLayer_e::Ground));
     CHECK(map.GetLocs(0).empty());
-    state.varps[7] = 12;
+    state.varps[7] = direct ? 3 : 12;
     map.Update(state);
     CHECK_FALSE(map.GetLoc(tile, LocLayer_e::Ground));
     state.varps.clear();

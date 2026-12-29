@@ -40,6 +40,7 @@ namespace
     constexpr auto CONTRAST = u8{101};
     constexpr auto HEAD_ICON = u8{102};
     constexpr auto TURN_SPEED = u8{103};
+    constexpr auto MULTINPC = u8{106};
 
     constexpr auto DROPPED = std::to_array({
         Dropped::DropCounted(MODELS, sizeof(u16)),
@@ -69,6 +70,7 @@ namespace
         Revisioned::AddedIn(CONTRAST, Revision_e::Rev274),
         Revisioned::AddedIn(HEAD_ICON, Revision_e::Rev274),
         Revisioned::AddedIn(TURN_SPEED, Revision_e::Rev274),
+        Revisioned::AddedIn(MULTINPC, Revision_e::Rev291),
     });
 
     void DecodeNpc(Packet& packet, NpcType_s& type, TextPool& text, Revision_e revision)
@@ -108,6 +110,20 @@ namespace
             case SIZE:
                 type.size = packet.G1();
                 break;
+            case MULTINPC:
+            {
+                type.multivarbit = packet.G2();
+                type.multivarp = packet.G2();
+
+                const auto count = std::size_t{packet.G1()} + 1;
+                for (auto i = std::size_t{0}; i < count; ++i)
+                {
+                    const auto id = packet.G2();
+                    type.multinpc.push_back(id == 65535 ? -1 : id);
+                }
+
+                break;
+            }
             case COMBAT_LEVEL:
             {
                 const auto level = packet.G2();

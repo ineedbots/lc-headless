@@ -21,5 +21,6 @@ enum class Stat_e : u8
     Herblore = 15,
     Agility = 16,
     Thieving = 17,
+    Slayer = 18,
     Runecraft = 20,
 };

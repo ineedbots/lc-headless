@@ -236,7 +236,7 @@ TEST_CASE("PLAYER_INFO adds new players relative to the local player", "[PlayerI
 
 TEST_CASE("PLAYER_INFO reads forced movement for local and tracked players", "[PlayerInfoDecoder][ExactMoveCoverage]")
 {
-    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     auto state = Fixtures::PlacedState();
     state.tick = 50;
     state.localPlayer.tile.level = 2;
@@ -279,7 +279,7 @@ TEST_CASE("PLAYER_INFO reads forced movement for local and tracked players", "[P
 
 TEST_CASE("PLAYER_INFO rejects incomplete forced movement without publishing it", "[PlayerInfoDecoder][ExactMoveCoverage]")
 {
-    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     auto bits = BitWriter{};
     bits.Put(1, 1).Put(2, 0).Put(8, 0).Put(11, 2047);
     const auto extended = std::to_array<u8>({0x80, 0x02, 40, 41, 42, 43, 1, 44, 2, 88, 3});
@@ -390,7 +390,7 @@ TEST_CASE("PLAYER_INFO reads extended blocks", "[PlayerInfoDecoder]")
 
 TEST_CASE("PLAYER_INFO reads an NPC-transformed appearance", "[PlayerInfoDecoder]")
 {
-    const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     CAPTURE(static_cast<u16>(revision));
 
     const auto appearance = PlayerInfoDecoder::ReadAppearance(Fixtures::Appearance("frog", 18, revision), revision);
@@ -434,7 +434,7 @@ TEST_CASE("PLAYER_INFO hits from a later tick replace the earlier ones", "[Playe
 
 TEST_CASE("NPC_INFO rejects trailing bytes and duplicate tracked indexes", "[NpcInfoDecoder][CompletionCoverage]")
 {
-    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     const auto indexBits = revision == Revision_e::Rev225 ? 13 : 14;
     auto state = Fixtures::PlacedState();
     auto decoder = NpcInfoDecoder{Protocol{revision}};
@@ -462,7 +462,7 @@ TEST_CASE("NPC_INFO rejects trailing bytes and duplicate tracked indexes", "[Npc
 
 TEST_CASE("NPC_INFO adds, moves and removes NPCs", "[NpcInfoDecoder]")
 {
-    const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     const auto protocol = Protocol{revision};
     CAPTURE(static_cast<u16>(revision));
 
@@ -502,7 +502,7 @@ TEST_CASE("NPC_INFO adds, moves and removes NPCs", "[NpcInfoDecoder]")
 
 TEST_CASE("NPC_INFO reads extended blocks in mask order", "[NpcInfoDecoder]")
 {
-    const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     const auto protocol = Protocol{revision};
     CAPTURE(static_cast<u16>(revision));
 

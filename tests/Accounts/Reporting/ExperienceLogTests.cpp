@@ -221,6 +221,11 @@ TEST_CASE("ExperienceLog writes every skill, in the game's order", "[ExperienceL
     auto previous = std::size_t{0};
     for (const auto& skill : ExperienceLog::SKILL_NAMES)
     {
+        if (skill.empty() || skill == "slayer")
+        {
+            continue;
+        }
+
         const auto found = line.find(std::format("\"{}\":", skill));
         REQUIRE(found != std::string::npos);
         CHECK(found > previous);
@@ -323,4 +328,24 @@ TEST_CASE("ExperienceLog escapes the account name in JSON records", "[Experience
     const auto lines = ReadLines(databasePath, name);
     REQUIRE(lines.size() == 1);
     CHECK(nlohmann::json::parse(lines.front()).at("account").get<std::string>() == name);
+}
+
+TEST_CASE("ExperienceLog maps Slayer and Runecraft to their wire slots", "[ExperienceLog][Revision291]")
+{
+    auto folder = TempFolder{"rs2004-revision291-experience"};
+    auto capture = LogCapture{};
+    auto database = std::make_shared<FleetDatabase>(folder.GetPath() / "fleet.sqlite", FleetDatabase::Mode_e::Inline);
+    auto log = ExperienceLog{"s291", 1min, capture.GetLogger(), database, {}, Revision_e::Rev291};
+    auto state = GameState_s{};
+    state.stats[18] = {.xp = 1154, .level = 10, .baseLevel = 10};
+    state.stats[19] = {.xp = 99999, .level = 99, .baseLevel = 99};
+    state.stats[20] = {.xp = 496, .level = 5, .baseLevel = 5};
+    log.Step(Clock::now(), state, ClientStatus_e::InGame, true);
+
+    const auto records = ReadLines(log.GetDatabasePath(), "s291");
+    REQUIRE(records.size() == 1);
+    const auto record = nlohmann::json::parse(records[0]);
+    CHECK(record["skills"]["slayer"]["xp"] == 1154);
+    CHECK(record["skills"]["runecraft"]["xp"] == 496);
+    CHECK(record["skills"].size() == 20);
 }

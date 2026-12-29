@@ -2,7 +2,7 @@
 
 [Back to README](../README.md) · [Requirements](Requirements.md) · [Configuration](Configuration.md) · [Running](Running.md) · [Building](Building.md)
 
-LostCity Headless maintains game state from server packets and exposes it to Python scripts. It does not render a game window. It targets LostCity private servers using revisions 289, 274 or 225; see the [protocol references](design/tcp-protocol-289.md) for packet details, with separate references for [274](design/tcp-protocol-274.md) and [225](design/tcp-protocol-225.md).
+LostCity Headless maintains game state from server packets and exposes it to Python scripts. It does not render a game window. It targets LostCity private servers using revisions 291, 289, 274 or 225; see the [protocol references](design/tcp-protocol-289.md) for packet details, with separate references for [274](design/tcp-protocol-274.md) and [225](design/tcp-protocol-225.md).
 
 ## Connections and accounts
 
@@ -26,6 +26,7 @@ Revision differences still matter:
 
 | Revision | Script considerations |
 |---|---|
+| 291 | Shares 289's wire protocol; matching 291 cache adds NPC/scenery transformations and Slayer. New-content automation is outside the bundled 289 catalogs. |
 | 289 | The bundled catalogs and walker data are based on this revision. |
 | 274 | Content introduced after 274 is absent. Map differences can affect routes from the bundled walker data. |
 | 225 | Later content is absent. The protocol does not report membership, so traversal plans as on a free world. The player menu is fixed. |
@@ -56,3 +57,9 @@ The API provides facades such as `inventory`, `bank`, `npcs`, `game` and `traver
 | Bot messages | Send JSON-compatible data between account scripts in the same process. | [Messaging API](scripting/console-and-messages.md#messages-between-scripts) |
 
 Scripts share a process and are stepped cooperatively. Blocking work delays other accounts; use the API's waits rather than `time.sleep()`. The script watchdog limits calls into Python during normal execution. A paused debugger pauses the whole process, so debugging requires selecting a single account.
+
+Revision 291 shares 289's wire protocol and adds per-account NPC transformations,
+extended scenery transformations, and Slayer stat access. Existing content
+compatibility and live validation are recorded in the
+[291 design](design/Revision291Design.md). Dedicated Slayer automation and new
+291 quest bots are separate features.

@@ -169,6 +169,7 @@ namespace
         case Revision_e::Rev274:
             return {revision, SERVER_ROWS_274, CLIENT_ROWS_274, ZONE_OPCODES_274, CLIENT_ONLY_225};
         case Revision_e::Rev289:
+        case Revision_e::Rev291:
             return {revision, SERVER_ROWS_289, CLIENT_ROWS_289, ZONE_OPCODES_289, CLIENT_ONLY_225};
         }
 
@@ -194,7 +195,7 @@ TEST_CASE("Each revision's server table matches the engine's for all 256 opcodes
     static_assert(SERVER_ROWS_274.size() == 69);
     static_assert(SERVER_ROWS_289.size() == 69);
 
-    const auto rows = GetRows(GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289));
+    const auto rows = GetRows(GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291));
     const auto protocol = Protocol{rows.revision};
     CAPTURE(static_cast<u16>(rows.revision));
 
@@ -221,7 +222,7 @@ TEST_CASE("Each revision's client table matches the engine's", "[Protocol]")
     static_assert(CLIENT_ROWS_274.size() == 82);
     static_assert(CLIENT_ROWS_289.size() == 82);
 
-    const auto rows = GetRows(GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289));
+    const auto rows = GetRows(GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291));
     const auto protocol = Protocol{rows.revision};
     CAPTURE(static_cast<u16>(rows.revision));
 
@@ -248,7 +249,7 @@ TEST_CASE("Each revision's client table matches the engine's", "[Protocol]")
 
 TEST_CASE("Each revision lacks the client packets it doesn't have", "[Protocol]")
 {
-    const auto rows = GetRows(GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289));
+    const auto rows = GetRows(GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291));
     const auto protocol = Protocol{rows.revision};
     CAPTURE(static_cast<u16>(rows.revision));
 
@@ -264,7 +265,7 @@ TEST_CASE("Each revision lacks the client packets it doesn't have", "[Protocol]"
 
 TEST_CASE("Each revision marks exactly the zone sub-packets", "[Protocol]")
 {
-    const auto rows = GetRows(GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289));
+    const auto rows = GetRows(GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291));
     const auto protocol = Protocol{rows.revision};
     CAPTURE(static_cast<u16>(rows.revision));
 

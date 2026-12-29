@@ -10,7 +10,7 @@
 
 TEST_CASE("Server CRC tables preserve signed values and validate the complete response", "[CacheCrcs]")
 {
-    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289);
+    const auto revision = GENERATE(Revision_e::Rev225, Revision_e::Rev274, Revision_e::Rev289, Revision_e::Rev291);
     const auto expected = std::array<s32, GameCache_s::CRC_COUNT>{0, -1, 123, -2147483647 - 1, 2147483647, 5, 6, 7, 8};
     auto packet = Packet{};
     auto checksum = u32{1234};
