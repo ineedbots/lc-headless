@@ -77,6 +77,8 @@ class World:
         self.used_fn = None
 
     def install(self):
+        from rs2004.tabs import quests
+        spy_on(quests, 'status', returns='complete')
         world = self
         spy_on(reader, 'count_dialog_open', lambda: world.count_dialog)
         spy_on(reader, 'main_modal', lambda: -1)

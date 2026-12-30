@@ -58,7 +58,7 @@ def _casterly(name):
     return False
 
 
-def ready_strikes(log):
+def ready_strikes(log, free_slot=None):
     """Retaliation off, autocast off, and melee gear taken off; True when a Strike can be cast. Use with yield
     from."""
     game.set_auto_retaliate(False)
@@ -73,8 +73,13 @@ def ready_strikes(log):
         if not disarmed:
             return False
     for item in equipment.items():
-        if not item.name or _casterly(item.name):
+        if item.slot == 13 or not item.name or _casterly(item.name):
             continue
+        if free_slot is not None and inventory.is_full():
+            freed = yield from free_slot()
+            if not freed:
+                log(f'need room to remove {item.name} before casting')
+                return False
         removed = yield from equipment.unequip(item.name)
         if not removed:
             log(f'need room to remove {item.name} before casting')

@@ -379,6 +379,7 @@ class AccountLeveler(LoopingBot):
             'stock': self._stock.total(list(inventory.items()) + list(equipment.items())),
             'bank_ready': self._stock.ready,
             'quests': {quest.name: quest.status == 'complete' for quest in quests.all()},
+            'in_progress_quests': [quest.name for quest in quests.all() if quest.status == 'in_progress'],
             'dragon_stage': self._dragon_stage,
             'jungle_stage': self._jungle_stage,
             'prefer_owned_melee': self.settings.bool('prefer_owned_melee', False),

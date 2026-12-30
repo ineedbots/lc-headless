@@ -72,8 +72,14 @@ def ghost_and_skull(log):
                 yield from chat_dialog.continue_()
             yield from modals.close_if_open()
         if npcs.query().name('Restless ghost').within(8).nearest() is None:
-            log('no ghost after opening or searching the coffin — re-check next loop')
-            return False
+            coffin = locs.query().name('Coffin').action('Close').within(6).nearest()
+            if coffin is None or event_signal.pending() or not coffin.interact('Close'):
+                log('no ghost after opening or searching the coffin — re-check next loop')
+                return False
+            yield from execution.delay_until(lambda: npcs.query().name('Restless ghost').within(8).nearest() is not None or event_signal.pending(), 5000)
+            if event_signal.pending() or npcs.query().name('Restless ghost').within(8).nearest() is None:
+                log('no ghost after closing the coffin — re-check next loop')
+                return False
     talked = yield from talk_through('Restless ghost', GHOST_PREFER, log)
     if not talked:
         return False

@@ -63,9 +63,12 @@ class InvItem:
         return f'InvItem(id={self.id}, name={self.name}, count={self.count}, slot={self.slot})'
 
 
-def _named(items, name):
-    wanted = name.strip().lower()
-    return [item for item in items if item.name is not None and item.name.lower() == wanted]
+def _named(items, name, form='any'):
+    if form not in ('any', 'unnoted', 'noted'):
+        raise ValueError('item form must be any, unnoted or noted')
+    wanted = name if isinstance(name, int) else name.strip().lower()
+    return [item for item in items if (item.id == wanted if isinstance(wanted, int) else item.name is not None and item.name.lower() == wanted)
+            and (form == 'any' or bool(getattr(item, 'noted', False)) == (form == 'noted'))]
 
 
 class _Inventory:
@@ -74,16 +77,16 @@ class _Inventory:
     def items(self):
         return _core.get_inventory(INVENTORY)
 
-    def first(self, name):
-        found = _named(self.items(), name)
+    def first(self, name, form='any'):
+        found = _named(self.items(), name, form)
         return found[0] if found else None
 
-    def contains(self, name):
-        return self.first(name) is not None
+    def contains(self, name, form='any'):
+        return self.first(name, form) is not None
 
-    def count(self, name):
+    def count(self, name, form='any'):
         """The total quantity, across stacks and slots."""
-        return sum([item.count for item in _named(self.items(), name)])
+        return sum([item.count for item in _named(self.items(), name, form)])
 
     def count_by_id(self, id):
         return sum([item.count for item in self.items() if item.id == id])
@@ -110,14 +113,19 @@ class _Equipment:
     def equip(self, name):
         """Wields, wears or equips the item from the backpack, and waits for it to be worn; True at once when it's
         already worn, as rs2b0t's. Use with yield from."""
-        result = yield from self._equip(lambda: self.contains(name), lambda: inventory.first(name))
+        from rs2004.catalogs._production import BOW_TIERS
+        bows = [bow for bow in BOW_TIERS if bow['name'].lower() == name.strip().lower()]
+        if bows:
+            result = yield from self.equip_by_id(bows[0]['id'])
+            return result
+        result = yield from self._equip(lambda: self.contains(name), lambda: inventory.first(name, 'unnoted'))
         return result
 
     def equip_by_id(self, id):
         """Equips the exact item ID and waits for it to be worn. Use with yield from."""
         def find():
             for item in inventory.items():
-                if item.id == id:
+                if item.id == id and not getattr(item, 'noted', False):
                     return item
             return None
 

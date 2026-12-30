@@ -211,10 +211,13 @@ class _Bank:
         """Withdraws as notes, or as items. Opening the bank sets items, so set it after."""
         if not self.is_open():
             return False
+        selected = lambda: _core.get_varp(115) == int(on)
+        if selected():
+            return True
         if not _core.click_text('Note' if on else 'Item', self.root()):
             return False
-        yield from execution.delay_ticks(1)
-        return True
+        yield from execution.delay_until(lambda: not self.is_open() or selected(), 2500)
+        return self.is_open() and selected()
 
     def items(self):
         return _core.get_inventory(BANK) if self.is_open() else []
@@ -261,15 +264,39 @@ class _Bank:
         arrived = yield from execution.delay_until(lambda: landed() >= target or (landed() > before and inventory.is_full()), LOAD_TIMEOUT_MS)
         return arrived
 
-    def withdraw_x(self, name, count):
+    def withdraw_x(self, name, count, form='unnoted'):
         """Withdraws count of the item, or all there is, with Withdraw 1, 5 or 10 where one fits and X
         otherwise, and waits for them to land. Use with yield from."""
-        result = yield from self._withdraw_x(_named(self.items(), name), count, lambda: inventory.count(name))
+        if form not in ('unnoted', 'noted'):
+            raise ValueError('withdrawal form must be unnoted or noted')
+        if count <= 0:
+            return True
+        if isinstance(name, int):
+            item = _with_id(self.items(), name)
+        else:
+            matches = [item for item in self.items() if item.name and item.name.lower() == name.strip().lower()]
+            if len(matches) != 1:
+                return False
+            item = matches[0]
+        if item is None:
+            return False
+        lands = item.id
+        if form == 'noted':
+            from rs2004.market.catalog import live_catalog, noted_id
+            lands = noted_id(live_catalog(), item.id)
+            if lands is None:
+                return False
+        result = yield from self.withdraw_x_by_id(item.id, count, lands)
         return result
 
     def withdraw_x_by_id(self, id, count, lands_as_id=None):
         """The same by id. In note mode the backpack gets the note, a different id: give it as lands_as_id."""
         lands = id if lands_as_id is None else lands_as_id
+        if count <= 0:
+            return True
+        selected = yield from self.set_note_mode(lands != id)
+        if not selected:
+            return False
         result = yield from self._withdraw_x(_with_id(self.items(), id), count, lambda: inventory.count_by_id(lands))
         return result
 
@@ -277,10 +304,14 @@ class _Bank:
         """Fills the backpack from one bank item, named or by id: Withdraw All, or else X for the free slots.
         Waits for the whole load to land, not just the first of it."""
         ready = yield from self.wait_ready(READY_TIMEOUT_MS)
+        selected = yield from self.set_note_mode(False)
         by_id = isinstance(name, int)
         item = _with_id(self.items(), name) if by_id else _named(self.items(), name)
-        if not ready or item is None or item.count <= 0:
+        if not ready or not selected or item is None or item.count <= 0:
             return False
+        if not by_id:
+            if len([row for row in self.items() if row.name and row.name.lower() == name.strip().lower()]) != 1:
+                return False
         free = inventory.free()
         if free <= 0:
             return True
@@ -326,7 +357,7 @@ class _Bank:
         yield from execution.delay_until(lambda: not self.is_open() or landed(), LOAD_TIMEOUT_MS)
         return landed()
 
-    def deposit_all_matching(self, matches, batch_size=1):
+    def deposit_all_matching(self, matches, batch_size=1, stop_on_stall=False):
         """Deposits every backpack item for which matches(name, id) holds, a stack at a time with Deposit All,
         waiting for each batch to change. batch_size is 1 or 5. A nameless item is passed as ''."""
         if batch_size not in (1, 5):
@@ -358,7 +389,7 @@ class _Bank:
                 return all([not any([row.slot == slot and row.id == id and row.count == count for row in current]) for slot, id, count in batch])
 
             changed = yield from execution.delay_until(lambda: not self.is_open() or settled(), DEPOSIT_TIMEOUT_MS)
-            if not self.is_open() or (not changed and batch_size > 1):
+            if not self.is_open() or (not changed and (stop_on_stall or batch_size > 1)):
                 return
 
     def _opened(self):

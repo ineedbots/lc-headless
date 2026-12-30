@@ -52,7 +52,8 @@ def food_forms(food_name):
 
 
 def is_food_item(name, food_name):
-    return (name or '').lower() in food_forms(food_name)
+    forms = food_forms(food_name) if isinstance(food_name, str) else food_name
+    return (name or '').lower() in forms
 
 
 def is_edible_food(item, food_name):

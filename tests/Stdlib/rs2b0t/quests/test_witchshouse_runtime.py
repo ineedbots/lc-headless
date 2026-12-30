@@ -182,6 +182,7 @@ test('Witch diary retries are bounded and reset before a successful pickup and r
 
 
 def ball_after_catch():
+    spy_on(garden.inventory, 'is_full', returns=False)
     state = {'tile': SPOT.THROWN_OUT, 'ball': 0}
     spy_on(garden.game, 'tile', impl=lambda: state['tile'])
     spy_on(garden, 'held', impl=lambda id: state['ball'] if id == OBJ.BALL else 0)
@@ -239,7 +240,7 @@ test('Witch replaces a missing shed key at the fountain before using it on the s
 def shapeshifter_fight():
     state = {'form': -1, 'won': False, 'casts': []}
     spy_on(garden.game, 'tile', returns=SPOT.BALL)
-    spy_on(garden, 'ready_strikes', impl=lambda log: result(True))
+    spy_on(garden, 'ready_strikes', impl=lambda log, free_slot=None: result(True))
     spy_on(garden, 'enter_shed', impl=lambda log: result(True))
     spy_on(garden, 'settle_scene', impl=instant_ticks)
     spy_on(garden, 'clear_boxes', impl=instant_ticks)
@@ -278,7 +279,7 @@ test('Witch summons a missing shapeshifter and repositions through all four form
 
 def fight_stops(interrupted):
     def run():
-        spy_on(garden, 'ready_strikes', impl=lambda log: result(True))
+        spy_on(garden, 'ready_strikes', impl=lambda log, free_slot=None: result(True))
         spy_on(garden._core, 'step_time', returns=0)
         spy_on(garden.game_messages, 'mark', returns=1)
         spy_on(garden.game_messages, 'saw_since', returns=False)

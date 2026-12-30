@@ -690,6 +690,18 @@ Buy 1 attempt on each server tick, cycling through selected empty items when
 several are eligible. Successful purchases still count toward the session budget.
 The shop closes for banking; the former `recheck_seconds` setting is removed.
 
+Betty's Port Sarim preset uses Draynor bank. The old label naming Falador West
+remains a valid saved setting and resolves to the same Draynor route.
+
+### BoneBurier
+
+`bots/bone_burier.py` buries an acknowledged load in one cooperative loop, without
+adding its normal loop delay between bones. It stops the batch on a pending event,
+a refused action or a three-second acknowledgement timeout, and caps each pass at
+the backpack capacity. Tutorial bones (ID 2530) and notes are never buried.
+Bank withdrawals, arrival checks and exhaustion accounting use the selected bone
+ID, so tutorial bones with the same display name do not block completion.
+
 ### TickWoodcutter
 
 Active chopping allows three-tick batches even when the tree fails the local
@@ -738,8 +750,9 @@ See the [local acceptance test](../../e2e/tick_woodcutter/README.md).
 
 ### MuleTrader item lists
 
-`bots/mule_trader.py` withdraws the available `target_items` in list order, with note
-mode enabled, and offers them together to `target_player`. Missing items are skipped;
+`bots/mule_trader.py` withdraws the available `target_items` in list order, using
+notes where the cache provides them, and offers them together to `target_player`.
+Items without a note retain their natural form. Missing items are skipped;
 when the backpack fills, remaining items wait for the next bank trip. The bot stops
 when none of the configured items remain in the backpack or bank. It logs out
 normally if the server confirmed at least one trade during the run. Otherwise it
@@ -761,6 +774,9 @@ For items with the same name, use `Name (ID)` with the unnoted bank ID. The exam
 selects both key halves. Keep just one of those entries to trade only that half.
 MuleTrader matches the corresponding note automatically. Literal item names take
 precedence, and an unknown name and ID combination is treated as a literal name.
+Each withdrawal selects Item/Note mode and confirms the exact landed ID through
+the bank facade. A name matching several bank rows requires an explicit ID;
+failed withdrawals keep the current load for retry rather than starting a trade.
 
 `target_items` also accepts a comma-separated string. An empty list (the default)
 uses the legacy `target_item` setting, which still defaults to `Rune essence`, so

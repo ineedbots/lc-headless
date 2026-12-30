@@ -13,6 +13,9 @@ from rs2004.quests.food import QUEST_RATIONS, ration_loadout
 from rs2004.catalogs.combat import FOOD_OPTIONS, food_heal_amount
 from rs2004.game import skills
 from rs2004.quests.pickaxe import quest_pickaxes
+from rs2004.quests.defs.shieldofarrav.journal import SOA_STAGE
+from rs2004.quests.defs.horror.areas import HD_STAGE
+from rs2004.quests.defs.horror.journal import HD_FLAG
 
 __all__ = ['quest_food_request', 'quest_preparation_request']
 
@@ -92,7 +95,7 @@ def allowed_food(id, name):
     return name.lower() not in MATERIAL_FOOD.get(id, []) and (id != 'horror' or food_heal_amount(name) >= 12)
 
 
-MIXED_FOOD_KITS = set(['upass', 'regicide', 'legends', 'ikov', 'elemental_workshop', 'crest', 'horror'])
+MIXED_FOOD_KITS = set(['upass', 'regicide', 'legends', 'ikov', 'elemental_workshop', 'crest', 'horror', 'itwatchtower'])
 MATERIAL_FOOD.squire = ['redberry pie', 'half a redberry pie']
 MATERIAL_FOOD.tbwt.append('cooked karambwan')
 
@@ -101,8 +104,6 @@ def quest_food_request(module, configured, stock=None):
     if stock is None:
         stock = {}
     id = module.record.id
-    if id == 'waterfall':
-        return None
     if id == 'desertrescue' and not (configured and configured.strip()):
         return None
     _v1 = FOOD_COUNTS.get(id)
@@ -121,6 +122,8 @@ def quest_food_request(module, configured, stock=None):
     fallback = FIXED_FOOD.get(id) or (accepted[0] if accepted else ('Lobster' if mixed else next(iter([name for name in sustain_foods if name in allowed]), 'Trout')))
     stocked = sorted([name for name in allowed if stock.get(name.lower(), 0) > 0], key=food_heal_amount, reverse=True)
     full = [name for name in stocked if stock.get(name.lower(), 0) >= count]
+    if id == 'waterfall' and not full:
+        return None
     # Only cookable fish can be replenished by the preparation producer.
     cookable = set(['Shrimps', 'Sardine', 'Herring', 'Anchovies', 'Trout', 'Pike', 'Salmon', 'Tuna', 'Lobster', 'Bass', 'Swordfish', 'Shark', 'Cod', 'Mackerel'])
     partial = [name for name in stocked if name in cookable]
@@ -135,6 +138,8 @@ def quest_preparation_request(module, food_name, status, stock=None, stock_ids=N
         return None
     id = module.record.id
     if id == 'desertrescue' and status == 'in_progress':
+        return None
+    if id == 'blackarmgang' and progress is not None and progress.stage in (SOA_STAGE.PHOENIX_JOINED, SOA_STAGE.BLACKARM_JOINED):
         return None
     levels = {}
 
@@ -218,6 +223,8 @@ def quest_preparation_request(module, food_name, status, stock=None, stock_ids=N
                 skill('fishing', 53)
                 if not has('Oily fishing rod', 'Blamish oil'):
                     skill('herblore', 25)
+    if id == 'horror' and count('Nails') < 8 and (status == 'not_started' or (progress is not None and progress.stage == HD_STAGE.STARTED and HD_FLAG.BRIDGE not in progress.flags)):
+        skill('smithing', 34)
     if id == 'ikov' and (status == 'not_started' or (progress is not None and progress.stage < IKOV_STAGE.KILLED_WARRIOR)):
         bow = ([bow for bow in IKOV_BOWS if (stock_ids.get(bow.id, 0) > 0 if stock_ids is not None else has(bow.name))] or [None])[0]
         if bow is not None:
@@ -237,7 +244,7 @@ def quest_preparation_request(module, food_name, status, stock=None, stock_ids=N
         doses = sum([count(f'Agility potion({dose})') * dose for dose in [1, 2, 3, 4]])
         if doses < 4:
             items.append(Record({'item': 'Agility potion(3)', 'count': count('Agility potion(3)') + math.ceil((4 - doses) / 3)}))
-    food = quest_food_request(module, food_name, stock)
+    food = None if id in ('waterfall', 'haunted', 'prince') else quest_food_request(module, food_name, stock)
     if food and id in MIXED_FOOD_KITS and count(food.item) < food.count:
         portions = ration_loadout(food.count, lambda item: count(item.name) if allowed_food(id, item.name) else 0)
         if portions and sum([portion.qty for portion in portions]) == food.count:

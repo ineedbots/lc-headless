@@ -13,6 +13,12 @@ from rs2004.market._data import ITEM_ALIASES, NAME_COLLISIONS, NAME_SYNONYMS, UN
 from rs2004.market._text import is_digits, key
 
 UNTRADEABLE = set(UNTRADEABLE_IDS)
+AMBIGUOUS_NAMES = set([group['name'].lower() for group in NAME_COLLISIONS])
+
+
+def ambiguous_item_name(name):
+    """Whether a plain cache name needs an exact item ID to select it safely."""
+    return name.strip().lower() in AMBIGUOUS_NAMES
 
 
 def tradeable(id):

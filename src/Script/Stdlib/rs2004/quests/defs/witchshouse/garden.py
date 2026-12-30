@@ -3,6 +3,7 @@
 import _core
 from rs2004 import execution
 from rs2004.catalogs.record import Record
+from rs2004.catalogs.combat import food_heal_amount
 from rs2004.catalogs.tasks import sustain
 from rs2004.dialogue import modals
 from rs2004.entities import ground_items, npcs
@@ -27,6 +28,9 @@ FIGHT_MS = 900000
 SPAWN_TICKS = 25
 KILLED = 'kill the shapeshifter once and for all'
 NOTHING_IN_FOUNTAIN = 'nothing in the fountain'
+WH_FOOD_RESERVE = 12
+SINGLE_BITE_FOODS = ['Lobster', 'Swordfish', 'Trout', 'Shrimps']
+WH_FOODS = SINGLE_BITE_FOODS + ['Cake']
 
 
 def experiment():
@@ -194,9 +198,20 @@ def fight_experiment(log):
     return won()
 
 
+def free_shed_slot():
+    food = [row for row in inventory.items() if not row.noted and row.name in WH_FOODS]
+    if len(food) <= WH_FOOD_RESERVE:
+        return False
+    single = sorted([row for row in food if row.name in SINGLE_BITE_FOODS], key=lambda row: food_heal_amount(row.name))
+    if not single or not single[0].interact('Eat'):
+        return False
+    freed = yield from execution.delay_until_ticks(lambda: inventory.free() > 0, 5)
+    return freed
+
+
 def kill_experiment(log):
     """Unlock the shed and take the fight through to the kill message."""
-    _w13 = yield from ready_strikes(log)
+    _w13 = yield from ready_strikes(log, free_shed_slot)
     if not (_w13):
         return False
     _w14 = yield from enter_shed(log)
@@ -239,6 +254,11 @@ def take_ball(log):
     if not ball:
         log('no ball on the shed floor. It respawns on its map timer')
         return False
+    if inventory.is_full():
+        freed = yield from free_shed_slot()
+        if not freed:
+            log('no room for the ball')
+            return False
     if not (ball.interact('Take')):
         return False
     _result21 = yield from execution.delay_until(lambda: held(WH_OBJ.BALL) > 0, 8000)

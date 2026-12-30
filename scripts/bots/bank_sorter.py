@@ -23,14 +23,17 @@ def quest_categories(found):
     Why: no name rule can tell a live quest item from a dead one, because that lives in the journal."""
     out = {}
     for f in found:
-        out[f.id] = 'questObsolete' if f.status == 'complete' else 'questLive'
+        out[f.id] = 'junk' if f.quest is None else ('questObsolete' if f.droppable else 'questLive')
     return out
 
 
 def report_line(found):
     """Why: the live harness shows a bounded number of log lines per poll, so one line per item reads as silence."""
-    parts = [f'{f.name} ({f.quest}, {f.status})' for f in found]
-    return f"BankSorter: quest leftovers — {'; '.join(parts) or 'none'}"
+    parts = []
+    for f in found:
+        source = f' ({f.quest}, {f.status})' if f.quest else ''
+        parts.append(f"{f.name}{source} #{f.id} {'drop' if f.droppable else 'keep'}")
+    return f"BankSorter: quest leftovers and junk | {' | '.join(parts) or 'none'}"
 
 
 def summary_line(result, found, dropped):

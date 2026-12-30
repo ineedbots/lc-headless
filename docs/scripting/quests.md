@@ -559,9 +559,22 @@ partial ship repair or later replacement. The delegated bot restores the previou
 policy on stop. AccountLeveler forwards its Wilderness setting to this option.
 Witch's House checks for a usable fire staff before buying Fire Strike runes, and preserves
 fire staves while preparing inventory.
+Its room pass can eat the weakest excess single-bite food to remove gear or take
+the ball, retaining twelve food slots. Casting preparation keeps ammunition and
+accepts an optional `free_slot` generator callback through `ready_strikes`.
 Revision 289 shares its journal page before and after finding the magnet. A held
 magnet is taken to the mouse; only the mouse's explicit wrong-magnet refusal causes
 it to be discarded and replaced. The garden journal establishes the unlocked-door stage.
+
+Grand Tree retrieves banked twigs by ID before asking for replacements, descending
+from Glough's tree for bank work as needed. Dough mixing and IOU reading wait two
+ticks for queued journal closes. Restless Ghost can close an open coffin to summon
+an absent ghost after the existing Search retry.
+
+Preparation leaves joined Shield of Arrav partners at their handoff, requests
+Smithing 34 only while Horror still needs its bridge nails, and supports mixed
+Watch Tower food. Waterfall can draw a full owned food supply without forcing its
+production. Genie lamps and bloated toads are excluded from quest bank deposits.
 
 ## Recovery and preparation invariants
 

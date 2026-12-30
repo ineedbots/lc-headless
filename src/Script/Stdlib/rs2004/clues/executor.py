@@ -15,7 +15,7 @@ from rs2004.dialogue import chat_dialog, modals
 from rs2004.duel import fight_arena_at, in_duel_challenge_area, leave_clue_duel
 from rs2004.entities import ground_items, locs, npcs
 from rs2004.execution import event_signal
-from rs2004.game import game, reader
+from rs2004.game import game, reader, skills
 from rs2004.items import equipment, inventory
 from rs2004.messages import game_messages
 from rs2004.quests.exec import primitives
@@ -26,7 +26,7 @@ from rs2004.tabs import quests
 from rs2004.traversal import traversal
 from rs2004.clues import puzzle_box
 from rs2004.clues.acquire import ensure_coord_tools, ensure_extra_items, ensure_gate_items, ensure_spade
-from rs2004.clues.data import CASKET_IDS, CLUE_DB, DIG_ANCHORS, KILL_ANCHORS, TALK_ANCHORS, challenge_answer, clue_gate, identify_step
+from rs2004.clues.data import CASKET_IDS, CLUE_DB, DIG_ANCHORS, KILL_ANCHORS, TALK_ANCHORS, challenge_answer, challenge_scroll_id, clue_gate, identify_step
 from rs2004.clues.guardian import GuardianEncounter, GuardianProtection, died_since, hard_kit_snapshot, sustain_until
 from rs2004.clues.plan import GUARDIAN_MIN_SHARKS, ClueTrace, hard_clue_kit, push_trace_ring
 from rs2004.clues.steps import HANS_WAIT_SPOT, PILOT_CLUE, solve_hans, solve_mountain_pilot
@@ -507,6 +507,13 @@ class ClueExecutor:
 
     # Whether a step can go
 
+    def _gate_reason(self, step):
+        if step['type'] == 'open-casket':
+            return None
+        if step['id'] == 2805 and skills.level('agility') < 10:
+            return f"Brimhaven ropeswing requires Agility 10 (have {skills.level('agility')})"
+        return clue_gate(step['id'], quests.status)
+
     def _block_reason(self, step):
         kind = step['type']
         if kind != 'open-casket':
@@ -549,10 +556,16 @@ class ClueExecutor:
         """True when the step progressed, False when it didn't, or why it stopped."""
         tracked = tracked_id(step)
         before = _held_counts()
+        challenge = challenge_scroll_id(tracked)
         guarded = step['type'] == 'dig' and bool(step.get('guardian'))
 
         def progressed():
-            return tracked not in _held_ids() or (not guarded and _gained_since(before))
+            after = _held_counts()
+            if tracked not in after:
+                return True
+            if challenge is not None and challenge in before and challenge not in after:
+                return True
+            return not guarded and _gained_since(before)
 
         for attempt in range(STEP_ATTEMPTS):
             if self.guardian_halt is not None:
@@ -732,9 +745,10 @@ class ClueExecutor:
                 if missing:
                     tlog(f"Kharazi jungle needs {'+'.join(missing)}; banking for tools")
                     return 'supplies-needed'
-            blocked = self._block_reason(step)
+            gated = self._gate_reason(step)
+            blocked = gated or self._block_reason(step)
             if blocked:
-                if self.acquire_tries < 2:
+                if not gated and self.acquire_tries < 2:
                     acquired = yield from self._try_acquire(step, tlog)
                     if acquired:
                         self.acquire_tries += 1

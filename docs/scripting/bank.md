@@ -41,10 +41,10 @@ Item names match whole, without regard to case. Option names match without regar
 |---|---|
 | `bank.withdraw(name, op='Withdraw 1')` | Uses the option on the bank item once. Doesn't wait. `False` without the item or option |
 | `bank.withdraw_by_id(id, op='Withdraw 1')` | The same by id |
-| `bank.withdraw_x(name, count)` | **Wait.** Withdraws `count`, or all there is if fewer. Uses Withdraw 1, 5 or 10 when `count` is one of those, otherwise Withdraw X and answers the count dialog. Waits up to 4 seconds for the items to land (or for the backpack to fill). `True` when they did |
-| `bank.withdraw_x_by_id(id, count, lands_as_id=None)` | **Wait.** The same by id. In note mode the backpack receives the note, which has a different id: pass that as `lands_as_id` |
+| `bank.withdraw_x(name, count, form='unnoted')` | **Wait.** Accepts a name or numeric ID, selects the requested form, withdraws `count` or available stock, and confirms arrival by exact ID. A name must select exactly one bank row; use numeric IDs whenever variant identity matters. `form='noted'` resolves the note ID from the cache and refuses items without a note |
+| `bank.withdraw_x_by_id(id, count, lands_as_id=None)` | **Wait.** The same by ID. Selects Item by default; passing a different `lands_as_id` selects Note and confirms that exact note ID |
 | `bank.withdraw_load(name)` | **Wait.** Fills the backpack from one item, by name or id: Withdraw All where it has one, else X for the free slots. Waits up to 4 seconds for the whole load to land. `True` straight away, without a click, when the backpack is already full |
-| `bank.set_note_mode(on)` | **Wait.** Withdraws as notes (`True`) or items (`False`). Opening the bank resets this to items, so set it after opening |
+| `bank.set_note_mode(on)` | **Wait.** Selects notes (`True`) or items (`False`) and confirms varp 115 within 2.5 seconds. Already selected modes succeed without clicking. A refused click, closed bank or missing acknowledgement returns `False` |
 
 ### Depositing
 
@@ -53,7 +53,7 @@ Item names match whole, without regard to case. Option names match without regar
 | `bank.deposit(name, op='Deposit 1')` | Uses the option on the backpack item beside the bank once. Doesn't wait |
 | `bank.deposit_x_by_id(id, count)` | **Wait.** Deposits exactly `count` of the item ID using All, 1/5/10 or X, then verifies the backpack quantity. Returns `False` on insufficient stock, refusal, timeout or bank closure. Nonpositive counts succeed without clicking |
 | `bank.deposit_inventory()` | **Wait.** Deposits everything |
-| `bank.deposit_all_matching(matches, batch_size=1)` | **Wait.** Deposits matching stacks with Deposit All, serially by default or in batches of 5 distinct IDs. Waits up to 2 seconds for every dispatched slot/count to change. Batches of 5 stop on incomplete acknowledgement; serial mode retains its bounded retry behavior. Bank closure stops either mode. A nameless item is passed as `''`. Handles up to 32 rounds a call; other batch sizes raise `ValueError` |
+| `bank.deposit_all_matching(matches, batch_size=1, stop_on_stall=False)` | **Wait.** Deposits matching stacks with Deposit All, serially by default or in batches of 5 distinct IDs. Waits up to 2 seconds for every dispatched slot/count to change. Batches of 5 and `stop_on_stall=True` stop on incomplete acknowledgement; other serial calls retain bounded retries. Bank closure stops either mode. A nameless item is passed as `''`. Handles up to 32 rounds a call; other batch sizes raise `ValueError` |
 
 `matches` is usually one of the [deposit rules](#deposit-rules):
 
@@ -183,7 +183,7 @@ if opened:
 | `plan_bank_sort(items, overrides=None, force=None)` | The plan alone, for items with `slot`, `id`, `name` and `cost`: `mode` (`'swap'` or `'insert'`, or `force`'s), `moves` (each `from_` and `to`), `layout` (the ids in sorted order) and `unmatched`. The slots must run 0 to n-1, as the server keeps them; otherwise nothing is planned |
 | `sortable_bank_items()` | The open bank's items as the planner reads them, with the cache's value as their cost |
 | `CATEGORY_ORDER` | `coins`, `runes`, `staves`, `ammunition`, `weapons`, `armour`, `rangedArmour`, `food`, `potions`, `jewellery`, `herbs`, `oresBarsGems`, `logs`, `supplies`, `tools`, `teleports`, `questLive`, `questObsolete`, `junk`: rs2b0t's names |
-| `QUEST_JUNK`, `find_quest_junk(banked, status_of)` | The items finished quests leave behind (`id`, `name`, `quest`), and those among `banked`, each with its quest's `status_of(quest)` and `droppable`: the quest is complete |
+| `QUEST_JUNK`, `BANK_WASTE`, `find_quest_junk(banked, status_of)` | Known quest leftovers and burnt/rotten food. Findings have `id`, `name`, `quest`, `status` and `droppable`. Quest items require completion; ordinary waste has `quest=None`, `status=None` and is eligible regardless of the journal. Partner certificates and reusable Heroes keys are retained |
 | `BANK_INSERT_VARP` | 304, the bank's Swap/Insert setting: 1 inserts |
 
 The server goes by the bank's own Swap/Insert setting, not the drag packet's mode, so `sort_bank` presses the Swap or Insert button (found by its label) and waits for the varp before it drags. [`InvItem.move_to(slot, insert=False)`](items.md#invitem) drags one item. `rs2004.banksort` also has the rules themselves: `category_of(item)`, `is_unmatched(item)`, `rank_within(category, item)`, `longest_increasing_subsequence(values)`, `apply_move(order, move, mode)` and `set_arrange_mode(mode)`.

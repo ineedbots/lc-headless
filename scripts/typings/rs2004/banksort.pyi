@@ -2,7 +2,7 @@
 
 from typing import Any, Callable, Optional, Sequence
 
-from __builtins__ import (ARRANGE_INSERT_COM, ARRANGE_SWAP_COM, BANK_INSERT_VARP, CATEGORY_ORDER, QUEST_JUNK, Wait, find_quest_junk, plan_bank_sort,
+from __builtins__ import (ARRANGE_INSERT_COM, ARRANGE_SWAP_COM, BANK_INSERT_VARP, BANK_WASTE, CATEGORY_ORDER, QUEST_JUNK, Wait, find_quest_junk, plan_bank_sort,
                           sort_bank, sortable_bank_items)
 
 UNRANKED: int

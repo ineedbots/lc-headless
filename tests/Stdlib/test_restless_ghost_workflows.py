@@ -31,6 +31,11 @@ class GhostObject:
             if self.world.search_accepts:
                 self.world.pending_search = True
             return self.world.search_accepts
+        if self.name == 'Coffin' and op == 'Close':
+            if self.world.spawn_ghost_on_close:
+                self.world.scene.append(GhostObject(self.world, 'Restless ghost', ['Talk-to']))
+            self.ops = ['Open']
+            return True
         assert self.name == 'Coffin' and op == 'Open'
         if self.world.open_accepts:
             self.world.pending_open = True
@@ -70,6 +75,7 @@ class GhostWorld(DialogueWorld):
         self.respawn_at = None
         self.spawn_ghost_on_open = False
         self.spawn_ghost_on_search = False
+        self.spawn_ghost_on_close = False
         self.search_accepts = True
         self.pending_search = False
 
@@ -355,9 +361,18 @@ def test_open_coffin_failed_search_is_bounded_and_never_claims_a_ghost():
             world.coffin.ops = ['Close', 'Search']
             world.search_accepts = accepted
             assert world.trip() is False
-            assert world.interactions == [('Coffin', 'Search')]
+            assert world.interactions == [('Coffin', 'Search'), ('Coffin', 'Close')]
             assert world.talks == [] and len(world.walks) == 1
-            assert world.now <= 5500
+            assert world.now <= 10500
+
+
+def test_open_coffin_close_summons_ghost_after_failed_search():
+    with GhostWorld() as world:
+        world.scene = []
+        world.coffin.ops = ['Close', 'Search']
+        world.spawn_ghost_on_close = True
+        assert world.trip() and world.carried is world.skull
+        assert world.interactions == [('Coffin', 'Search'), ('Coffin', 'Close'), ('Skull', 'Take')]
 
 
 def test_open_coffin_with_live_ghost_does_not_search_or_close_it():
