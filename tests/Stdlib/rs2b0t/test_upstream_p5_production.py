@@ -267,11 +267,14 @@ def gem_refusal():
     from bots import gem_cutter as gems
     scene = Scene(Tile(3200, 3200, 0))
     scene.item(1755, 'Chisel')
-    gem = Fake(key='sapphire', name='Sapphire', uncut_id=1623)
     marked = []
     finished = []
-    bot = Fake(log=scene.log, targets=lambda: [gem], mark_empty=lambda gem: marked.append(gem.key),
-               request_finish=lambda reason: finished.append(reason), trips=0)
+    bot = gems.GemCutter()
+    bot.settings = SettingsBag({'gems': ['Sapphire'], 'fast_bank': False})
+    spy_on(bot, 'log', impl=scene.log)
+    spy_on(bot, 'request_finish', impl=lambda reason: finished.append(reason))
+    bot.on_start()
+    spy_on(bot, 'mark_empty', impl=lambda gem: marked.append(gem.key))
     spy_on(gems, 'nearest_bank', returns={'name': 'test', 'tile': {'x': 3200, 'z': 3200, 'level': 0}})
     spy_on(gems, 'open_bank_access', impl=answer(True))
     spy_on(bank, 'wait_ready', impl=answer(True))
@@ -284,6 +287,9 @@ def gem_refusal():
     expect(marked).to_equal([])
     expect(finished).to_equal([])
     spy_on(bank, 'count_by_id', returns=0)
+    run_wait(gems.BankTrip(bot).execute())
+    run_wait(gems.BankTrip(bot).execute())
+    expect(marked).to_equal([])
     run_wait(gems.BankTrip(bot).execute())
     expect(marked).to_equal(['sapphire'])
 

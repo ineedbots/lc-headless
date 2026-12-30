@@ -3,6 +3,7 @@
 # valuable carried.
 
 import time
+import _core
 
 CHISEL_ID = 1755
 CRUSHED_GEMSTONE_ID = 1633
@@ -10,6 +11,7 @@ BOOTH = {'name': 'Bank booth', 'op': 'Use-quickly'}
 # Chisel uses queued in one go.
 MAX_SPAM = 60
 MAX_BANK_MS = 15000
+EMPTY_CONFIRMATIONS = 3
 
 
 class GemDef:
@@ -36,6 +38,7 @@ GEMS = [
 GEM_OPTIONS = [g.name for g in GEMS]
 
 SETTINGS = {
+    'fast_bank': SettingDef('boolean', True, 'Instant bank leg', help='queue chisel and gem withdrawals with bank closure after confirmed deposits; fall back to confirmed withdrawals on a miss'),
     'gems': SettingDef('string[]', [], 'Gems to cut', options=GEM_OPTIONS,
                        help='check specific gems to restrict the run; leave all unchecked to cut every gem your Crafting level allows — the bot deposits everything from your pack into the bank each cycle, including non-gems, so start with nothing valuable carried'),
 }
@@ -92,14 +95,15 @@ class Cut(Task):
 
         bot.status = f'cutting {target_gem.name}s'
         start_xp = skills.xp('crafting')
-        for _ in range(MAX_SPAM):
+        for _ in range(min(MAX_SPAM, inventory.count_by_id(target_gem.uncut_id))):
             if inventory.count_by_id(target_gem.uncut_id) == 0 or inventory.count_by_id(CHISEL_ID) == 0:
                 break
             tool.use_on(target_item)
         yield from execution.delay_until(lambda: skills.xp('crafting') > start_xp, 3000)
         if bot.take_refusal():
             bot.deny(target_gem)
-        yield from execution.delay_ticks(1)
+        if bot.count_eligible_uncuts() > 0:
+            yield from execution.delay_ticks(1)
 
 
 class BankTrip(Task):
@@ -133,9 +137,29 @@ class BankTrip(Task):
         ready = yield from bank.wait_ready()
         if not ready:
             return
+        if inventory.count_by_id(CHISEL_ID) == 1 and bot.count_eligible_uncuts() > 0:
+            yield from bank.close()
+            return
         bot.log('depositing inventory (keeping chisel)')
+        occupied = inventory.used()
         yield from bank.deposit_all_matching(lambda name, id: id != CHISEL_ID)
-        yield from execution.delay_ticks(1)
+        deposited = occupied - inventory.used()
+        if any([item.id != CHISEL_ID for item in inventory.items()]):
+            bot.log('deposit did not complete; retrying the trip')
+            return
+        if bot.fast_bank:
+            stocked = yield from bot.fast_bank_trip()
+            if stocked:
+                bot.trips += 1
+                bot.log(f"banked @ {known['name']} (instant)")
+                return
+            if not bank.is_open():
+                reopened = yield from open_bank_access(known, known.get('access') or BOOTH, bot.log)
+                if not reopened:
+                    return
+                ready = yield from bank.wait_ready()
+                if not ready:
+                    return
 
         if inventory.count_by_id(CHISEL_ID) == 0:
             bot.log('withdrawing chisel')
@@ -146,13 +170,13 @@ class BankTrip(Task):
                 return
 
         withdrew = 0
-        deposited = 0
         for gem in bot.targets():
             if not bank.ready() or inventory.free() <= 0:
                 break
             if bank.count_by_id(gem.uncut_id) == 0:
-                bot.mark_empty(gem)
+                bot.note_missing(gem)
                 continue
+            bot.note_present(gem)
             before = inventory.count_by_id(gem.uncut_id)
             taken = yield from bank.withdraw_x_by_id(gem.uncut_id, inventory.free())
             if not taken:
@@ -178,6 +202,8 @@ class GemCutter(TaskBot):
     def on_start(self):
         self.denied = []
         self.confirmed_empty = []
+        self.empty_reads = {}
+        self.fast_bank = self.settings.bool('fast_bank', True)
         self.planned_level = -1
         self.trips = 0
         self.status = 'starting'
@@ -231,6 +257,63 @@ class GemCutter(TaskBot):
     def mark_empty(self, gem):
         self.confirmed_empty.append(gem.key)
         self.log(f'{gem.name} confirmed empty in bank; skipping on future trips')
+
+    def note_missing(self, gem):
+        if gem.key in self.confirmed_empty:
+            return
+        streak = self.empty_reads.get(gem.key, 0) + 1
+        self.empty_reads[gem.key] = streak
+        if streak >= EMPTY_CONFIRMATIONS:
+            self.mark_empty(gem)
+        else:
+            self.log(f'{gem.name} not in the bank ({streak}/{EMPTY_CONFIRMATIONS}); checking again next trip')
+
+    def note_present(self, gem):
+        self.empty_reads.pop(gem.key, None)
+
+    def fast_bank_trip(self):
+        if not bank.ready():
+            return False
+        selected = yield from bank.set_note_mode(False)
+        if not selected:
+            return False
+        chisels = inventory.count_by_id(CHISEL_ID)
+        if chisels > 1:
+            return False
+        if chisels == 0:
+            tools = [row for row in bank.items() if row.id == CHISEL_ID and row.count > 0]
+            if not tools or withdraw_op(tools[0].actions(), '1') is None:
+                return False
+        draws = []
+        missing = []
+        for gem in self.targets():
+            rows = [row for row in bank.items() if row.id == gem.uncut_id and row.count > 0]
+            if not rows:
+                missing.append(gem)
+                continue
+            self.note_present(gem)
+            op = withdraw_op(rows[0].actions(), 'all')
+            if op is None:
+                return False
+            draws.append((gem, op))
+        if not draws:
+            return False
+        if chisels == 0 and not bank.withdraw_by_id(CHISEL_ID, withdraw_op(tools[0].actions(), '1')):
+            return False
+        for gem, op in draws:
+            if not bank.withdraw_by_id(gem.uncut_id, op):
+                return False
+        _core.close_interfaces()
+        landed = yield from execution.delay_until(lambda: inventory.count_by_id(CHISEL_ID) == 1 and self.count_eligible_uncuts() > 0, 1500)
+        if not landed:
+            self.log('instant bank missed; using the confirmed route')
+            return False
+        closed = yield from bank.close()
+        if not closed:
+            return False
+        for gem in missing:
+            self.note_missing(gem)
+        return True
 
     def peek_cuttable(self):
         """The first eligible uncut gem in the pack, lowest level first."""

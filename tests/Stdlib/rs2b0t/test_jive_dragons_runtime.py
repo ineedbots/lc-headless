@@ -651,9 +651,19 @@ def melee_nearby(site, x, z):
     expect(any([event[0] == 'Walk' for event in world.events])).to_be(False)
 
 
-test_each([['taverley-blue', 2898, 9788], ['heroes-blue', 2925, 9908],
+test_each([['taverley-blue', 2898, 9788], ['taverley-black', 2824, 9822], ['heroes-blue', 2925, 9908],
            ['gutanoth-blue', 2588, 9440], ['brimhaven-iron', 2728, 9440]])(
     '%s melee attacks nearby prey without returning to the anchor', melee_nearby)
+
+
+def black_chase_styles():
+    from rs2004.hunting.sites import TAVERLEY_BLACK
+    expect(combat.chases_target(TAVERLEY_BLACK, 'melee')).to_be(True)
+    expect(combat.chases_target(TAVERLEY_BLACK, 'range')).to_be(False)
+    expect(combat.chases_target(TAVERLEY_BLACK, 'mage')).to_be(False)
+
+
+test('black dragon melee chases while ranged and magic retain the safespot', black_chase_styles)
 
 
 
