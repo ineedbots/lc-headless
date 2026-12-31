@@ -24,6 +24,10 @@ def burier(scene):
     spy_on(bot, 'request_finish')
     spy_on(bones, 'backpack_capacity', returns=28)
     spy_on(event_signal, 'pending', returns=False)
+    def delay(ms):
+        scene.clock += ms
+        yield
+    spy_on(execution, 'delay', impl=delay)
     bot.on_start()
     return bot
 
@@ -64,17 +68,18 @@ def stopped_batch(mode):
     for n in range(3):
         scene.item(526, 'Bones', actions=['Bury'], effect=bury)
     run_wait(bot.loop())
-    expect(calls).to_equal(['Bury'])
+    expect(calls).to_equal(['Bury'] * (100 if mode == 'stalled' else 1))
     expect(bot.burials).to_be(1 if mode == 'event' else 0)
     expect(len(bot.request_finish.calls)).to_be(1 if mode == 'refused' else 0)
 
 
-test_each(['event', 'stalled', 'refused'])('burial batch stops on %s without retrying the whole load', stopped_batch)
+test_each(['event', 'stalled', 'refused'])('burial batch yields on events and bounds a %s load', stopped_batch)
 
 
 def bank_bones():
     scene = Scene(Tile(3093, 3243))
     bot = burier(scene)
+    bot.fast_bank = False
     rows = [Fake(id=2530, name='Bones', count=100, actions=lambda: ['Withdraw All']),
             Fake(id=526, name='Bones', count=3, actions=lambda: ['Withdraw All'])]
     spy_on(banking, 'bank_nearest', impl=lambda *args, **kwargs: result(True))

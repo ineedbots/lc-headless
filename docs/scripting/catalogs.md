@@ -695,12 +695,31 @@ remains a valid saved setting and resolves to the same Draynor route.
 
 ### BoneBurier
 
-`bots/bone_burier.py` buries an acknowledged load in one cooperative loop, without
-adding its normal loop delay between bones. It stops the batch on a pending event,
-a refused action or a three-second acknowledgement timeout, and caps each pass at
-the backpack capacity. Tutorial bones (ID 2530) and notes are never buried.
+`bots/bone_burier.py` rereads the pack every 100 ms, retrying ignored bury clicks
+while the server completes the previous action. It stops on a pending event or
+refused action, returns after ten seconds without progress, and limits each pass
+to sixty seconds. Tutorial bones (ID 2530) and notes are never buried.
 Bank withdrawals, arrival checks and exhaustion accounting use the selected bone
 ID, so tutorial bones with the same display name do not block completion.
+
+`fast_bank` defaults to `true`: after confirming Item mode, the bot queues a
+Withdraw-All and bank closure together, then checks the exact ID and Bury action
+of the received bones. A miss reopens the bank and uses confirmed withdrawal.
+Set `fast_bank` to `false` to keep the confirmed withdrawal route throughout.
+
+### GemCutter
+
+`bots/gem_cutter.py` also accepts `fast_bank` (default `true`). It confirms deposits
+before queuing chisel/gem withdrawals and bank closure, acknowledges Item mode,
+and verifies exact gem and chisel IDs before counting the trip. A miss reopens
+the bank as needed and uses confirmed withdrawals. Set `fast_bank` to `false`
+for confirmed withdrawals throughout. Each trip recalculates the nearest bank,
+so failed access does not preserve a cached destination.
+
+Three consecutive ready-bank checks without a gem confirm it depleted. Visible
+stock resets that gem's miss streak, including when a withdrawal fails; unready
+banks never count as depletion. Cutting queues at most the number of uncut gems
+held and skips the settle tick when the pack is done.
 
 ### TickWoodcutter
 

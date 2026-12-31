@@ -52,6 +52,9 @@ class Acceptance(LoopingBot):
             yield from bank.set_note_mode(False)
             yield from bank.withdraw_x_by_id(995, 66)
             yield from bank.close()
+            # The booth can leave us outside the partner helper's two-tile request range.
+            arrived = yield from traversal.walk_resilient(maker.DEFAULT_SPOT, radius=1, attempts=3, timeout_ms=60000, log=self.log)
+            assert arrived, 'buyer trade rendezvous'
             yield from execution.delay_ticks(3)
             chat.say('buying 5 rune sets')
             yield from execution.delay_ticks(12)

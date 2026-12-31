@@ -148,12 +148,12 @@ def _uses_safespot(style):
     return style != 'melee'
 
 
-_BLUE_SITES = [TAVERLEY_BLUE.key, HEROES_BLUE.key, GUTANOTH_BLUE.key]
+_MELEE_CHASE_SITES = [TAVERLEY_BLUE.key, TAVERLEY_BLACK.key, HEROES_BLUE.key, GUTANOTH_BLUE.key]
 
 
 def chases_target(site, style):
     """Whether the style walks to its target here rather than holding a tile."""
-    return chase_mode(style, site.fire_at_range == True or site.key in _BLUE_SITES)
+    return chase_mode(style, site.fire_at_range == True or site.key in _MELEE_CHASE_SITES)
 
 
 def _holds_anchor(site, style):
@@ -408,7 +408,7 @@ class Fight(Task):
             # Why: rs2b0t takes the biter only on the blue sites, but Brimhaven is single combat too, and a metal dragon
             # breathing from ten tiles made every click on the chosen one "I'm already under attack!" for the 90s
             # the stall skip takes: one kill in 25 minutes live.
-            if (site.key in _BLUE_SITES or site.fire_at_range == True) and style == 'melee':
+            if (site.key in _MELEE_CHASE_SITES or site.fire_at_range == True) and style == 'melee':
                 dying = _first(field, lambda n: n.index == self.engaged and _dying(n))
                 if dying is not None:
                     yield from self._idle()
