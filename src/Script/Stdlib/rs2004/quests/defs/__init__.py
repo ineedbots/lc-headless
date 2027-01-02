@@ -30,7 +30,7 @@ ORDER = [
     'elementalworkshop', 'deathplateau', 'trollstronghold', 'eadgar', 'plaguecity', 'biohazard', 'hazeelcult',
     'tribaltotem', 'sheepherder', 'familycrest', 'horror', 'scorpcatcher', 'fightarena', 'chompybird', 'seaslug',
     'murder', 'treegnome', 'grandtree', 'ikov', 'digsite', 'upass', 'regicide', 'fremenniktrials', 'dragonslayer',
-    'heroquest', 'legends',
+    'heroquest', 'legends', 'routequest',
 ]
 
 
@@ -349,8 +349,14 @@ def _legends():
     return legends
 
 
+
+def _routequest():
+    from rs2004.quests.defs.routequest import routequest
+    return routequest
+
 # The ported quests: file, record id, loader.
 _PORTED = {
+    'routequest': ('routequest', _routequest),
     'upass': ('upass', _upass),
     'regicide': ('regicide', _regicide),
     'legends': ('legends', _legends),
