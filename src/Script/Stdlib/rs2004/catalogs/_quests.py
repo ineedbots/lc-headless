@@ -717,4 +717,14 @@ QUESTS = [
         },
         "items": [],
     },
+    {
+        "id": "routequest",
+        "name": "In Search of the Myreque",
+        "quest_points": 2,
+        "requirements": {
+            "skills": [{"skill": "agility", "level": 25}],
+            "quests": ["druidspirit"],
+        },
+        "items": [],
+    },
 ]
